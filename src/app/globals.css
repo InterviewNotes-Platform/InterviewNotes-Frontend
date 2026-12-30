@@ -674,8 +674,11 @@ html[data-reader-sidebar-override="closed"] [data-reader][data-reader-sidebar-st
 
 /* The build-up derivation's steps-as-text belongs to the Build-it-up lane alone: in Follow a request it
    would answer with the wrong walkthrough, so the lane state on the diagram root hides the sibling block. */
-[data-flow-root][data-flow-lane="request"] ~ [data-buildup-text] {
-  display: none;
+@media screen {
+  [data-flow-root][data-flow-lane="request"] ~ [data-buildup-text],
+  [data-flow-print-request-text] {
+    display: none;
+  }
 }
 /* Before hydration the narrow frame has already replaced the drawing with its ordered list; the SVG-only
    selection hint must not promise interaction there. The exact frame-width case is handled by the island. */

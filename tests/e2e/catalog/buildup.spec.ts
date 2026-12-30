@@ -155,6 +155,28 @@ test("steps as text follows the lane: build-up rows in Build it up, request rows
    await expect(page.getByRole("button", { name: "Steps as text" })).toBeVisible();
 });
 
+test("print keeps the build-up and request ordered text after lane and What-if changes", async ({ page }) => {
+   await page.goto(route);
+   const external = page.locator("[data-flow-root] ~ [data-buildup-text]");
+   await page.locator("[data-flow-lanes]").first().getByRole("button", { name: "Follow a request" }).click();
+   await expect(external).toBeHidden();
+   const requestBody = page.locator("[data-flow-root] [data-buildup-text-body]").first();
+   await expect(requestBody).toBeHidden();
+   await page.emulateMedia({ media: "print" });
+   await expect(external).toBeVisible();
+   await expect(external.locator("[data-buildup-text-body]")).toBeVisible();
+   await expect(requestBody).toBeVisible();
+   await page.emulateMedia({ media: "screen" });
+
+   await page.getByRole("group", { name: "Diagram views" }).getByRole("button", { name: "What if…" }).click();
+   const printRequest = page.locator("[data-flow-print-request-text]");
+   await expect(printRequest).toBeHidden();
+   await page.emulateMedia({ media: "print" });
+   await expect(printRequest).toBeVisible();
+   await expect(printRequest.getByText("The synthetic alpha client sends a request the beta admission accepts.")).toBeVisible();
+   await page.emulateMedia({ media: "screen" });
+});
+
 test("selecting a part in the build-up lane keeps the step and highlights the part", async ({ page }) => {
    // Integrator review of the first head: the part view hid every line and lit nothing, because the lane
    // filled its visibility and lit sets only for step views. The kept step — visible parts, lines and

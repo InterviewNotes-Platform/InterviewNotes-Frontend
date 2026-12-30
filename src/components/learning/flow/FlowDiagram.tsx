@@ -1463,20 +1463,27 @@ export function FlowDiagram({
 
          {/* The request lane's own ordered text (FE-3R §5), reusing the same disclosure as the build-up
              lane. It carries the served text-equivalent row for the selected normal-flow or drill step;
-             What if already carries its complete answer in the page, so there are no scenario steps here. */}
-         {!inBuildup && effectiveMode !== "whatif" && activeSteps.length > 0 ? (
-            <BuildupStepsDisclosure>
-               <ol className="m-0 list-none space-y-3 p-0">
-                  {activeSteps.map((stepEntry) => {
-                     const textBody = activeScenario?.textByStepId?.[stepEntry.stepId] ?? stepEntry.explanation;
-                     return (
-                        <li key={stepEntry.stepId} className="text-body-sm">
-                           <span className="font-semibold">{stepEntry.title}.</span> <span className="text-muted-foreground">{textBody}</span>
-                        </li>
-                     );
-                  })}
-               </ol>
-            </BuildupStepsDisclosure>
+             What if already carries its own answer on screen, so the ordered walkthrough is print-only there. */}
+         {!inBuildup && activeSteps.length > 0 ? (
+            (() => {
+               const requestText = (
+                  <BuildupStepsDisclosure>
+                     <ol className="m-0 list-none space-y-3 p-0">
+                        {activeSteps.map((stepEntry) => {
+                           const textBody = activeScenario?.textByStepId?.[stepEntry.stepId] ?? stepEntry.explanation;
+                           return (
+                              <li key={stepEntry.stepId} className="text-body-sm">
+                                 <span className="font-semibold">{stepEntry.title}.</span> <span className="text-muted-foreground">{textBody}</span>
+                              </li>
+                           );
+                        })}
+                     </ol>
+                  </BuildupStepsDisclosure>
+               );
+               // What if's own answer is the screen text for that mode; print still carries the complete
+               // ordered walkthrough with the rest of the static page.
+               return effectiveMode === "whatif" ? <div data-flow-print-request-text="">{requestText}</div> : requestText;
+            })()
          ) : null}
 
          {/* Full screen (item 5): zoom from 50 % to 200 % in 25 % steps plus Fit; focus starts on Close. */}
