@@ -150,6 +150,22 @@ describe("the after-attempt reflection", () => {
       await waitFor(() => expect(puts).toHaveLength(2), { timeout: 2000 });
    }, 10_000);
 
+   it("writes a pending draft when the composer unmounts inside the autosave delay", async () => {
+      const repo = repository();
+      const puts: PreparationDraftPutInput[] = [];
+      const realPut = repo.putDraft.bind(repo);
+      repo.putDraft = async (key, input) => {
+         puts.push(input);
+         return realPut(key, input);
+      };
+      const view = render(<AfterAttemptPreparation attemptId="attempt-synthetic" contentId="problem.synthetic" repository={repo} />);
+      await screen.findByLabelText(/What went wrong/);
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Reflection typed just before leaving" } });
+      view.unmount();
+      await waitFor(() => expect(puts).toHaveLength(1));
+      expect(puts[0].payload).toMatchObject({ title: "Reflection typed just before leaving", resource: { kind: "practice_attempt", id: "attempt-synthetic" } });
+   });
+
    it("can autosave a partial draft before the required title exists", async () => {
       const repo = repository();
       const puts: PreparationDraftPutInput[] = [];
