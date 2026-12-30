@@ -182,6 +182,7 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
    const rubric: ReferenceRubricOut[] = load.kind === "ready" ? load.data.rubric : [];
    // The reflection is preparation experience: while that feature is off, the existing review starts exactly at compare.
    const steps = reviewStepIds(reviewable, rubric, preparationExperienceEnabled());
+   const compareIndex = steps.indexOf("compare");
    const [jumpReturn, setJumpReturn] = useState<{ targetId: string; controlId: string } | null>(null);
    const [at, setAt] = useState(0);
    const step = steps[Math.min(at, steps.length - 1)];
@@ -239,7 +240,7 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                   // Both resolved surfaces live in the compare view; the diagram sits above the stage sections there.
                   const targetId = locator.surface === "diagram" ? "review-diagram" : `review-stage-${locator.position}`;
                   setJumpReturn({ targetId, controlId });
-                  if (at === 1) {
+                  if (at === compareIndex) {
                      // Already in the compare view: nothing else moves focus, so the jump can take it directly.
                      requestAnimationFrame(() => {
                         const target = document.getElementById(targetId);
@@ -248,7 +249,7 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                      });
                   } else {
                      pendingJump.current = targetId;
-                     go(1);
+                     go(compareIndex);
                   }
                }}
             />
@@ -340,7 +341,7 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                   <Card title={dimension.stage && isKnownPosition(dimension.stage) ? `Your work · ${STAGE_COPY[dimension.stage].label}` : "Your work"}>
                      {dimension.stage && isKnownPosition(dimension.stage) ? <StageText detail={detail} position={dimension.stage} /> : <p className="m-0 text-body text-muted-foreground">This dimension draws on your whole answer.</p>}
                      <p className="m-0 mt-3">
-                        <button type="button" className="min-h-11 text-supporting text-primary underline" onClick={() => go(1)}>
+                        <button type="button" className="min-h-11 text-supporting text-primary underline" onClick={() => go(compareIndex)}>
                            Compare your diagram and the reference
                         </button>
                      </p>
@@ -378,7 +379,7 @@ export function AttemptReview({ detail, onChanged }: { detail: AttemptDetailOut;
                   <PastebackCardLoader
                      detail={detail}
                      onGoToStage={(position) => {
-                        go(1);
+                        go(compareIndex);
                         requestAnimationFrame(() => document.getElementById(`review-stage-${position}`)?.scrollIntoView());
                      }}
                   />

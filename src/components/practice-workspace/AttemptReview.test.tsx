@@ -12,7 +12,8 @@ vi.mock("next/link", async () => {
    return { default: ({ prefetch, ...props }: ComponentProps<"a"> & { prefetch?: boolean }) => createElement("a", { "data-prefetch": String(prefetch), ...props }) };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
-vi.mock("@/lib/preparation/flag", () => ({ preparationExperienceEnabled: () => true }));
+const preparationFlag = vi.hoisted(() => ({ enabled: true }));
+vi.mock("@/lib/preparation/flag", () => ({ preparationExperienceEnabled: () => preparationFlag.enabled }));
 vi.mock("@/components/practice-graph/DiagramEditorLoader", async () => {
    const { createElement } = await import("react");
    return { DiagramEditorLoader: (props: { readOnly: boolean }) => createElement("div", { "data-diagram-stub": "review", "data-readonly": String(props.readOnly) }) };
@@ -46,7 +47,7 @@ function holdSelfReviewPuts(inner: typeof fetch) {
    return { fetchImpl, release: () => held.splice(0).forEach((go) => go()), pending: () => held.length };
 }
 
-async function rig(status: Exclude<AttemptStatus, "active">, reference?: (calls: number) => { status: number; body?: unknown }, wrap: (inner: typeof fetch) => typeof fetch = (inner) => inner) {
+async function rig(status: Exclude<AttemptStatus, "active">, reference?: (calls: number) => { status: number; body?: unknown }, wrap: (inner: typeof fetch) => typeof fetch = (inner) => inner, includeAfter = true) {
    const api = createFakePracticeApi();
    const store = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
    installFakeDiagram(api, store);
@@ -64,8 +65,10 @@ async function rig(status: Exclude<AttemptStatus, "active">, reference?: (calls:
          <AttemptRoute attemptId={id} />
       </PracticeGate>
    );
-   await screen.findByRole("heading", { level: 1, name: "After this attempt" });
-   fireEvent.click(screen.getByRole("button", { name: "Your work and the reference" }));
+   if (includeAfter) {
+      await screen.findByRole("heading", { level: 1, name: "After this attempt" });
+      fireEvent.click(screen.getByRole("button", { name: "Your work and the reference" }));
+   }
    await screen.findByRole("heading", { level: 1, name: "Your work and the reference" });
    return { api, store, id, client, calls: (route: string) => api.requests.filter((r) => r.route === route) };
 }
@@ -91,6 +94,20 @@ describe("the review of an ended attempt (T15, Design B)", () => {
       expect(await screen.findByRole("heading", { level: 1, name: "After this attempt" })).toBeInTheDocument();
       expect(screen.getByText(/Nothing copies your answer or the reference/)).toBeInTheDocument();
       expect(screen.queryByRole("region", { name: "Your submitted work" })).toBeNull();
+   });
+
+   it("keeps comparison navigation at the first step when the preparation reflection is off", async () => {
+      preparationFlag.enabled = false;
+      try {
+         await rig("submitted", ok({ rubric: [DIM()] }), undefined, false);
+         expect(screen.queryByRole("button", { name: "After the attempt" })).toBeNull();
+         fireEvent.click(await screen.findByRole("button", { name: /Dimension 1/ }));
+         await screen.findByRole("heading", { level: 1, name: "Does the candidate frame the problem?" });
+         fireEvent.click(screen.getByRole("button", { name: "Compare your diagram and the reference" }));
+         expect(await screen.findByRole("heading", { level: 1, name: "Your work and the reference" })).toBeInTheDocument();
+      } finally {
+         preparationFlag.enabled = true;
+      }
    });
 
    it("compares the saved work with the entitled reference, rendering blocks as text only", async () => {
