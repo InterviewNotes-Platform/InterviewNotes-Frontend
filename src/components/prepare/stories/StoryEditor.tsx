@@ -311,7 +311,7 @@ function StoryForm({ initial, client }: { initial: Story; client: PrepClient }) 
                   {STORY_NOT_FOUND} Your text is still here, but it cannot be saved to a story that is not in your Story Bank.
                </p>
             )}
-            {write.phase === "signin" && <SignIn doing="save this story" to={here} />}
+            {write.phase === "signin" && <SignIn doing="save this story" to={here} keep="Your text is still here; copy it if you want to keep it." />}
             {write.phase === "unknown" && (
                <div role="alert" className="space-y-3">
                   <p className="text-body text-foreground">We could not confirm whether your changes were saved. Check the saved story before saving again.</p>

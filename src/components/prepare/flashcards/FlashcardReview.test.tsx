@@ -81,12 +81,15 @@ describe("the flashcard review", () => {
 
    it("Space turns the card and the number keys choose", async () => {
       const { container } = await renderReview();
-      act(() => {
+      // A native document event is outside React's own event system: a synchronous act() only schedules the
+      // flush, and the concurrent renderer commits when it is scheduled — under a busy machine, after the
+      // next assertion already ran. Awaiting act empties the work queue deterministically; it is not time-based.
+      await act(async () => {
          document.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
       });
       const back = container.querySelector("[data-flashcard-back]") as HTMLElement;
       expect(back.hasAttribute("inert")).toBe(false);
-      act(() => {
+      await act(async () => {
          document.dispatchEvent(new KeyboardEvent("keydown", { key: "3", bubbles: true }));
       });
       expect(container.querySelector("[data-flashcard-pill]")).not.toBeNull();
@@ -108,20 +111,22 @@ describe("the flashcard review", () => {
 
    it("a modified or repeated key never reviews: Cmd+1 is the browser's, a held key is one choice", async () => {
       const { container } = await renderReview();
-      act(() => {
+      await act(async () => {
          document.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
       });
       // Space with a modifier does not turn, and neither does a repeat.
-      act(() => {
+      // The negative assertions keep their strength only because the flush is awaited: after it, a pill
+      // the modified key wrongly produced would be committed and visible here.
+      await act(async () => {
          document.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true, metaKey: true }));
       });
       expect(container.querySelector("[data-flashcard-pill]")).toBeNull();
-      act(() => {
+      await act(async () => {
          document.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true, ctrlKey: true }));
       });
       expect(container.querySelector("[data-flashcard-pill]")).toBeNull();
       // The plain key still chooses.
-      act(() => {
+      await act(async () => {
          document.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }));
       });
       expect(container.querySelector("[data-flashcard-pill]")).not.toBeNull();

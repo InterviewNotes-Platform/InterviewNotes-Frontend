@@ -97,7 +97,7 @@ export function NewStory(props: StoryApiProps) {
                   {attempt.message}
                </p>
             )}
-            {attempt.phase === "signin" && <SignIn doing="save this story" to={PREPARE_STORY_NEW_HREF} />}
+            {attempt.phase === "signin" && <SignIn doing="save this story" to={PREPARE_STORY_NEW_HREF} keep="Your text is still here; copy it if you want to keep it." />}
             {attempt.phase === "unknown" && (
                <Button type="button" variant="outline" onClick={() => setAttempt({ phase: "idle" })}>
                   I checked: no story was saved. Allow creating again
