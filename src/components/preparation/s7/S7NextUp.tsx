@@ -27,8 +27,8 @@ function useRetry(): [number, () => void] {
 export function S7NextUp({ repository: injected }: { repository?: PreparationRepository }) {
    const repository = injected ?? preparationRepository();
    const signin = useSignin();
-   if (!repository) return <PreparationUnavailable />;
    if (signin === "checking" || signin !== "signed-in") return null;
+   if (!repository) return <PreparationUnavailable />;
    return <NextUpReads repository={repository} />;
 }
 

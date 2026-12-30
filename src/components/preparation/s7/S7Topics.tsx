@@ -130,7 +130,14 @@ function TopicOverview({
          {progress.kind === "failed" ? <SectionFailed label="Your topics" onRetry={retryProgress} /> : null}
          {progress.kind === "ready" ? (
             progress.value.skill_labels.length === 0 ? (
-               <EmptyTopics next={next} retryNext={retryNext} />
+               <>
+                  <EmptyTopics next={next} retryNext={retryNext} />
+                  {progress.value.topic_keys.length > 0 ? (
+                     <div className="mt-7">
+                        <OwnNotes rows={progress.value.topic_keys} onOpenOwn={onOpenOwn} />
+                     </div>
+                  ) : null}
+               </>
             ) : (
                <div className="mt-5 grid gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(280px,0.8fr)] lg:items-start">
                   <SkillPlate entries={progress.value.skill_labels.map((row) => ({ label: row.label, state: row.state }))} onOpenSkill={onOpenSkill} />

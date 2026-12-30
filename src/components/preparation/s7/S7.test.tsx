@@ -182,6 +182,18 @@ describe("S7 topic overview and one-topic views", () => {
       expect(labels.findIndex((text) => text.startsWith("Explaining:"))).toBeLessThan(labels.findIndex((text) => text.startsWith("unknown_future_dimension:")));
    });
 
+   it("still renders owner topic-note rows when no skill topics have evidence yet", async () => {
+      const repository = fixturePreparationRepository();
+      const progress = cloneProgress();
+      progress.skill_labels = [];
+      repository.readProgress = async () => progress;
+      render(<S7Topics repository={repository} />);
+      expect(await screen.findByText("No topics yet")).toBeTruthy();
+      expect(screen.getByText("They appear after you practise.")).toBeTruthy();
+      expect(screen.getByText("From your own notes")).toBeTruthy();
+      expect(screen.getByText("caching")).toBeTruthy();
+   });
+
    it("opens the exact skill topic, keeps AI review and self-review rows separate and counts negative input observations only", async () => {
       const repository = fixturePreparationRepository();
       const progress = cloneProgress();
