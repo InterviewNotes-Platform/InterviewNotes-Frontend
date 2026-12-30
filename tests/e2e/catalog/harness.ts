@@ -97,6 +97,15 @@ export const READER_ORIGIN = `http://localhost:${READER_PORT}`;
 export const READER_CATALOG_ORIGIN = `http://127.0.0.1:${READER_CATALOG_PORT}`;
 export const ITEM_API_ORIGIN = `http://127.0.0.1:${ITEM_API_PORT}`;
 
+/**
+ * A second preparation-capable build with the practice workspace compile-time flag on. It is separate because
+ * the signed-in reader build deliberately remains practice-off: practice controls would change ordinary reader
+ * traffic and prefetch behavior. Only B1 practice-comparison browser tests use this origin.
+ */
+export const B1_PORT = 3132;
+export const B1_DIST = ".next-b1";
+export const B1_ORIGIN = `http://localhost:${B1_PORT}`;
+
 /** The production build once more against a private fault-injectable double, so the cache-invalidation pins own their reads, their cache and their copies. */
 export const INVALIDATION_API_PORT = 3130;
 export const INVALIDATION_PORT = 3131;

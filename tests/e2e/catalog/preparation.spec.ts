@@ -1,4 +1,4 @@
-import { expect, ITEM_API_ORIGIN, READER_ORIGIN, test } from "./harness";
+import { expect, B1_ORIGIN, ITEM_API_ORIGIN, READER_ORIGIN, test } from "./harness";
 
 /**
  * The preparation surfaces against the harness double of `/me/prep/preparation/*` — the same contract
@@ -59,18 +59,22 @@ test.describe("signed in", () => {
    });
 
 
-   test("compare attempts renders own review first and immutable written feedback separately", async ({ page }) => {
-      await page.goto("/practice/attempts/11111111-1111-4111-8111-111111111111/compare/22222222-2222-4222-8222-222222222222");
-      const main = page.getByRole("main");
-      await expect(main.getByRole("heading", { level: 1, name: "Compare attempts" })).toBeVisible();
-      await expect(main.getByRole("tab", { name: "Your review" })).toHaveAttribute("aria-selected", "true");
-      await expect(main.getByText("Prior exposure recorded")).toBeVisible();
-      await expect(main.getByText("Met").first()).toBeVisible();
-      await expect(main.getByText(/stronger than|weaker than/i)).toHaveCount(0);
-      await main.getByRole("tab", { name: "Written feedback" }).click();
-      await expect(main.getByText("Earlier harness feedback comment.")).toBeVisible();
-      await expect(main.getByText("Later harness feedback comment.")).toBeVisible();
-      await expect(main.getByText("The way AI checks an attempt changed. Read each one on its own.").first()).toBeVisible();
+   test.describe("on the practice-enabled build", () => {
+      test.use({ baseURL: B1_ORIGIN });
+
+      test("compare attempts renders own review first and immutable written feedback separately", async ({ page }) => {
+         await page.goto("/practice/attempts/11111111-1111-4111-8111-111111111111/compare/22222222-2222-4222-8222-222222222222");
+         const main = page.getByRole("main");
+         await expect(main.getByRole("heading", { level: 1, name: "Compare attempts" })).toBeVisible();
+         await expect(main.getByRole("tab", { name: "Your review" })).toHaveAttribute("aria-selected", "true");
+         await expect(main.getByText("Prior exposure recorded")).toBeVisible();
+         await expect(main.getByText("Met").first()).toBeVisible();
+         await expect(main.getByText(/stronger than|weaker than/i)).toHaveCount(0);
+         await main.getByRole("tab", { name: "Written feedback" }).click();
+         await expect(main.getByText("Earlier harness feedback comment.")).toBeVisible();
+         await expect(main.getByText("Later harness feedback comment.")).toBeVisible();
+         await expect(main.getByText("The way AI checks an attempt changed. Read each one on its own.").first()).toBeVisible();
+      });
    });
 
    test("the progress home carries the ordinary skills-over-time link", async ({ page }) => {
