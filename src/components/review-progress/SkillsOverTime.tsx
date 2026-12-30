@@ -6,6 +6,7 @@ import { preparationRepository } from "@/lib/preparation/client";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import type { SkillEvidenceAttempt, SkillEvidenceChangeReason, SkillEvidenceRead, SkillEvidenceSeries, SkillEvidenceSkill, SkillEvidenceSupport } from "@/lib/preparation/types";
 import { usePreparationRead, useSignin, SectionFailed, SignInState } from "@/components/preparation/reads";
+import { useSessionOwner } from "@/hooks/use-session-owner";
 import { PreparationUnavailable } from "@/components/preparation/PreparationUnavailable";
 import { FeedbackStatusMark, OwnMark, feedbackWords, markWords } from "./marks";
 import { ProblemPicture, SkillMark, skillInlineStyle, skillVisual } from "./skillVisuals";
@@ -49,12 +50,20 @@ function orderedUniqueAttempts(rows: SkillEvidenceSkill[], seniority: string | n
 export function SkillsOverTime({ repository: injected }: { repository?: PreparationRepository }) {
    const repository = injected ?? preparationRepository();
    const signin = useSignin();
-   const [attempt, retry] = useRetry();
-   const state = usePreparationRead(repository, (repo) => repo.readSkillEvidence(), attempt);
+   const owner = useSessionOwner();
 
    if (!repository) return <PreparationUnavailable />;
    if (signin === "checking") return <p role="status" className="mt-6 text-sm text-muted-foreground">Checking your sign-in…</p>;
-   if (signin !== "signed-in") return <SignInState path="/progress/skills" holds="Skill evidence is part of your private progress." />;
+   if (signin !== "signed-in" || owner === null) return <SignInState path="/progress/skills" holds="Skill evidence is part of your private progress." />;
+   if (owner === undefined) return <p role="status" className="mt-6 text-sm text-muted-foreground">Checking your sign-in…</p>;
+   // The key is the session identity itself: another signed-in learner starts from nothing, never the prior learner's rows.
+   return <SkillsRead key={owner} repository={repository} />;
+}
+
+function SkillsRead({ repository }: { repository: PreparationRepository }) {
+   const [attempt, retry] = useRetry();
+   const state = usePreparationRead(repository, (repo) => repo.readSkillEvidence(), attempt);
+
    if (state.kind === "loading") return <p role="status" className="mt-6 text-sm text-muted-foreground">Reading skill evidence…</p>;
    if (state.kind === "unauthenticated") return <SignInState path="/progress/skills" holds="Skill evidence is part of your private progress." />;
    if (state.kind === "failed" && state.featureOff) {

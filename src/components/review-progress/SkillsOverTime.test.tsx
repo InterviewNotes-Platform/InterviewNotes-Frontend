@@ -1,12 +1,21 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { fixturePreparationRepository, FIXTURE_SKILL_EVIDENCE } from "@/lib/preparation/fixture";
 import { PreparationReadError } from "@/lib/preparation/real-client";
 import type { SkillEvidenceRead } from "@/lib/preparation/types";
 
-const session = vi.hoisted(() => ({ signedIn: true }));
+const session = vi.hoisted(() => ({ signedIn: true, userId: "tester", listeners: [] as ((event: string, value: { user: { id: string } } | null) => void)[] }));
 vi.mock("@/lib/supabase/client", () => ({
-   createClient: () => ({ auth: { getSession: () => Promise.resolve({ data: { session: session.signedIn ? { user: { id: "tester" } } : null }, error: null }) } }),
+   createClient: () => ({
+      auth: {
+         getSession: () => Promise.resolve({ data: { session: session.signedIn ? { user: { id: session.userId } } : null }, error: null }),
+         onAuthStateChange: (listener: (event: string, value: { user: { id: string } } | null) => void) => {
+            session.listeners.push(listener);
+            listener("INITIAL_SESSION", session.signedIn ? { user: { id: session.userId } } : null);
+            return { data: { subscription: { unsubscribe: () => undefined } } };
+         },
+      },
+   }),
 }));
 vi.mock("next/link", async () => {
    const { createElement } = await import("react");
@@ -36,6 +45,26 @@ describe("B1 skills over time", () => {
       expect(row.textContent).toContain("Written feedback:");
       expect(screen.queryByRole("heading", { name: /readiness/i })).toBeNull();
       expect(screen.getByText("13 skills with nothing recorded yet")).toBeTruthy();
+   });
+
+   it("starts again from nothing when the signed-in learner changes", async () => {
+      let reads = 0;
+      const repository = {
+         ...fixturePreparationRepository(),
+         readSkillEvidence: async () => {
+            reads += 1;
+            return reads === 1 ? FIXTURE_SKILL_EVIDENCE : fixturePreparationRepository("new").readSkillEvidence();
+         },
+      };
+      render(<SkillsOverTime repository={repository} />);
+      expect(await screen.findByRole("button", { name: /Architecture/ })).toBeTruthy();
+      session.userId = "other-learner";
+      act(() => {
+         for (const listener of session.listeners) listener("SIGNED_IN", { user: { id: "other-learner" } });
+      });
+      expect(await screen.findByText("Your map starts here")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /Architecture/ })).toBeNull();
+      expect(reads).toBe(2);
    });
 
    it("treats the skill-evidence feature refusal as feature-off, not empty evidence", async () => {
