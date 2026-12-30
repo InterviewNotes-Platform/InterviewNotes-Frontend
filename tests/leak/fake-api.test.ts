@@ -249,3 +249,35 @@ describe("fixture values are served as authored", () => {
       for (const released of body.sections) expect(Object.keys(released).sort()).toEqual(["body", "id", "title", "type"]);
    });
 });
+
+describe("the flashcard double is production-consistent: a scheduling row is the only way a card is ever due", () => {
+   const headers = { Authorization: "Bearer e2e-unentitled-access-token", "content-type": "application/json" };
+   const review = (card: string, version: number, key: string) =>
+      fetch(`${origin}/me/prep/preparation/flashcards/items/knowledge.harness-flashcards/cards/${card}/reviews`, {
+         method: "POST",
+         headers: { ...headers, "idempotency-key": key },
+         body: JSON.stringify({ outcome: "knew_it", expected_version: version }),
+      });
+
+   it("seeds due entries only from rows, echoes them into writes, creates fresh rows at version 0, and honours the date", async () => {
+      // The seed: two cards carry a row as if reviewed once before — the only shape a due entry can have.
+      const due = await fetch(`${origin}/me/prep/preparation/flashcards/due`, { headers }).then((r) => r.json());
+      expect(due.items.length).toBe(2);
+      for (const item of due.items) expect(typeof item.version).toBe("number");
+      // A write that echoes the read version lands; one that guesses does not.
+      const item = due.items[0];
+      expect((await review(item.card_id, item.version, "leak-pin-aaaaaaaaaaaa")).status).toBe(204);
+      expect((await review(item.card_id, item.version, "leak-pin-bbbbbbbbbbbb")).status).toBe(409);
+      // The third harness card never had a row: absent from the due read, present in the deck with no state,
+      // and its first review is the contract's version 0 — never the impossible due-then-409 shape.
+      expect(due.items.some((candidate: { card_id: string }) => candidate.card_id === "harness-first-failure")).toBe(false);
+      const deck = await fetch(`${origin}/me/prep/preparation/flashcards/items/knowledge.harness-flashcards`, { headers }).then((r) => r.json());
+      const fresh = deck.items.find((candidate: { card_id: string }) => candidate.card_id === "harness-first-failure");
+      expect(fresh.state).toBeNull();
+      expect((await review("harness-first-failure", 0, "leak-pin-cccccccccccc")).status).toBe(204);
+      expect((await review("harness-first-failure", 0, "leak-pin-dddddddddddd")).status).toBe(409);
+      // The read honours the requested date: nothing was due before the seed's yesterday.
+      const past = await fetch(`${origin}/me/prep/preparation/flashcards/due?date=2020-01-01`, { headers }).then((r) => r.json());
+      expect(past.items.length).toBe(0);
+   });
+});
