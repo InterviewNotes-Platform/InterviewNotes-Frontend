@@ -96,6 +96,25 @@ function StageFieldEntry({
 }
 
 /**
+ * The id of a part that was just added and picked — every adding path selects what it adds — or null. The diagram's first
+ * population never counts (nothing arrives selected), nor does undoing a delete (the restore is not selected). Derived at
+ * render time from the editor's own state history, so callers can adjust their own state during render.
+ */
+export function useFreshlyAddedNode(editor: GraphEditor | null): string | null {
+   const nodes = editor?.draft.graph.nodes ?? [];
+   const selection = editor?.selection ?? null;
+   const [seen, setSeen] = useState<Set<string> | null>(null);
+   if (seen === null) {
+      setSeen(new Set(nodes.map((n) => n.id)));
+      return null;
+   }
+   const fresh = selection?.kind === "node" && !seen.has(selection.id) && nodes.some((n) => n.id === selection.id) ? selection.id : null;
+   const next = new Set(nodes.map((n) => n.id));
+   if (next.size !== seen.size || [...next].some((id) => !seen.has(id))) setSeen(next);
+   return fresh;
+}
+
+/**
  * The margin of the approved screen-6 design: every writing surface beside the drawing — one entry per part of the diagram,
  * one per written field of the active stage, and the stage guide. Picking a part on the canvas opens its entry; opening an
  * entry picks the part. The Outline (the contract's keyboard and phone editing surface, §5.4) is the margin's second view.
@@ -123,11 +142,17 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
       setPrevPosition(position);
       setOpenEntry(`field:${fields[0]?.key}`);
    }
+   const freshlyAdded = useFreshlyAddedNode(editor);
    const [prevSelection, setPrevSelection] = useState(selection);
    if (selection !== prevSelection) {
       setPrevSelection(selection);
       if (selection && editor) setOpenEntry(`${selection.kind}:${selection.id}`);
    }
+
+   // Adding a part asks for its name in the margin, so the note must exist: the Outline view yields to the notes when one is
+   // added. (A folded margin unfolds the same way — that half lives in MarginBoard, which owns the fold.) The detection is a
+   // render-time adjustment of the margin's own state; the editor's naming focus retries across frames until the note exists.
+   if (freshlyAdded && view !== "notes") setView("notes");
 
    const toggle = (key: string, select?: { kind: "node" | "edge" | "boundary"; id: string }) => {
       const opening = openEntry !== key;
@@ -144,7 +169,14 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
       // Two presentations of one state: the strip (768 to 1279 px, the contract's folding range, §5.1) is a vertical column beside
       // the drawing; on a phone it is a full-width "Your notes" block under it. Either way a save problem stays visible and one
       // press opens the margin to resolve it.
-      const trouble = stage.phase !== "idle" && stage.phase !== "saving" && (stage.phase !== "terminal" || Object.keys(diffStage(stage.draft, stage.saved)?.set_fields ?? {}).length > 0 || !!stage.note);
+      // Exactly the states SaveTrouble renders for — never the ordinary idle, saving or saved of a healthy save loop.
+      const trouble =
+         stage.phase === "offline" ||
+         stage.phase === "invalid" ||
+         stage.phase === "signin" ||
+         stage.phase === "gone" ||
+         stage.phase === "conflict" ||
+         (stage.phase === "terminal" && (Object.keys(diffStage(stage.draft, stage.saved)?.set_fields ?? {}).length > 0 || !!stage.note));
       return (
          <aside aria-label="Notes in the margin" className="flex w-full flex-row flex-wrap items-center gap-1 border-t border-border px-2 py-2 md:w-12 md:shrink-0 md:flex-col md:flex-nowrap md:border-t-0 md:border-l md:px-0">
             <h2 className="m-0 w-full px-1 text-supporting font-semibold tracking-wide text-muted-foreground uppercase md:sr-only">Your notes</h2>

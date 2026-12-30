@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import { DiagramEditorView } from "@/components/practice-graph/DiagramEditor";
 import { useGraphEditorMaybe } from "@/components/practice-graph/useGraphEditor";
@@ -11,7 +11,7 @@ import type { DiagramEngine, Refusal } from "@/lib/practice-graph/diagramSave";
 import type { MlSubsection } from "@/lib/practice-workspace/stages";
 import type { StageEngine } from "@/lib/practice-workspace/stageSave";
 import type { Position, ChallengeOut } from "@/lib/practice-workspace/types";
-import { MarginPanel } from "./MarginPanel";
+import { MarginPanel, useFreshlyAddedNode } from "./MarginPanel";
 import type { useStageGuide } from "./useStageGuide";
 
 export type MarginDiagram =
@@ -30,14 +30,14 @@ interface Props {
    guide: ReturnType<typeof useStageGuide>;
    challenge: ChallengeOut | null;
    ownQuestionsSaved: boolean;
-   marginFolded: boolean;
-   onFoldMargin: (folded: boolean) => void;
+   /** Incremented by the skip link: the margin unfolds so the written field exists to focus. */
+   unfoldNonce: number;
    previous: Position | null;
    next: Position | null;
    onGo: (position: Position) => void;
 }
 
-function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, stageEngine, mlSubsections, guide, challenge, ownQuestionsSaved, marginFolded, onFoldMargin, previous, next, onGo }: Omit<Props, "diagram"> & { editor: import("@/components/practice-graph/useGraphEditor").GraphEditor | null; diagram: MarginDiagram }) {
+function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, stageEngine, mlSubsections, guide, challenge, ownQuestionsSaved, marginFolded, onFoldMargin, previous, next, onGo }: Omit<Props, "diagram" | "unfoldNonce"> & { marginFolded: boolean; onFoldMargin: (folded: boolean) => void; editor: import("@/components/practice-graph/useGraphEditor").GraphEditor | null; diagram: MarginDiagram }) {
    const confirmLargeDelete = useCallback(
       (count: number) => window.confirm(`Deleting this component also deletes ${count - 1} connections. That is more than the ${LIMITS.max_tombstoned_elements} elements the server can keep for restoring, so once it is saved it cannot be undone. Delete it?`),
       [],
@@ -74,13 +74,25 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
  * beside it — under it at full width on a phone. The editor state is hoisted here, so the canvas, the margin's notes and the
  * Outline share one draft, one selection and one undo history, and React Flow stays inside the attempt route's own chunk.
  */
-export function MarginBoard({ diagram, readOnly, canvasOverlay, ...margin }: Props) {
+export function MarginBoard({ diagram, readOnly, canvasOverlay, unfoldNonce, ...margin }: Props) {
    // The tree is stable across the diagram read: the hook runs behind an inert engine until the real one exists, so the margin
    // never remounts — text typed while the diagram loads keeps its focus, the open entry and the Notes/Outline view.
    const editor = useGraphEditorMaybe(diagram.kind === "ready" ? diagram.engine : null, readOnly);
+   // The fold lives here: the strip exists only in the contract's folding range (768 to 1279 px, §5.1) — wider starts open
+   // beside the drawing, and a phone starts open under it, folding to a full-width "Your notes" block rather than a column.
+   const [marginFolded, setMarginFolded] = useState(() => typeof window !== "undefined" && window.innerWidth >= 768 && window.innerWidth < 1280);
+   // Two render-time adjustments of that own state: the skip link's nonce unfolds so the written field exists to focus, and a
+   // freshly added part unfolds so its note exists for the naming focus (the notes half of the pair lives in the margin).
+   const [seenNonce, setSeenNonce] = useState(unfoldNonce);
+   if (seenNonce !== unfoldNonce) {
+      setSeenNonce(unfoldNonce);
+      if (marginFolded) setMarginFolded(false);
+   }
+   const freshlyAdded = useFreshlyAddedNode(editor);
+   if (freshlyAdded && marginFolded) setMarginFolded(false);
    return (
       <ReactFlowProvider>
-         <Frame editor={editor} diagram={diagram} readOnly={readOnly} canvasOverlay={canvasOverlay} {...margin} />
+         <Frame editor={editor} diagram={diagram} readOnly={readOnly} canvasOverlay={canvasOverlay} marginFolded={marginFolded} onFoldMargin={setMarginFolded} {...margin} />
       </ReactFlowProvider>
    );
 }

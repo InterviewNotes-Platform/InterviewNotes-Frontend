@@ -208,4 +208,43 @@ describe("the margin of the approved screen-6 arrangement", () => {
       fireEvent.click(alertButton);
       expect(within(margin()).getByRole("group", { name: "Save problem" })).toBeInTheDocument();
    });
+
+   it("the folded strip shows no warning in the ordinary saved state", async () => {
+      await open();
+      fireEvent.change(screen.getByRole("textbox", { name: "Restate the task" }), { target: { value: "saved words" } });
+      // The save succeeds (the fake server is healthy): the strip must not cry wolf.
+      await vi.waitFor(() => expect(screen.getByText("Saved", { exact: true })).toBeInTheDocument(), { timeout: 8000 });
+      fireEvent.click(screen.getByRole("button", { name: "Fold the margin" }));
+      expect(screen.queryByRole("button", { name: /There is a save problem/ })).not.toBeInTheDocument();
+   });
+
+   it("adding a part unfolds the folded margin straight onto its note, so the naming focus has somewhere to land", async () => {
+      const { editor } = await open();
+      fireEvent.click(screen.getByRole("button", { name: "Fold the margin" }));
+      expect(within(margin()).queryByRole("textbox", { name: "Name" })).not.toBeInTheDocument();
+      act(() => editor().apply((draft) => addNode(draft, "service", { label: "Inventory service", at: { x: 300, y: 100 } }), { select: (r) => ({ kind: "node", id: r.id }) }));
+      // The margin unfolds by itself and the new part's note is open.
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Fold the margin" })).toBeInTheDocument());
+      const node = editor().draft.graph.nodes.find((n) => n.label === "Inventory service")!;
+      expect(document.querySelector(`[data-margin-note="${node.id}"]`)).not.toBeNull();
+   });
+
+   it("adding a part with the Outline view open switches to the notes and opens its note", async () => {
+      const { editor } = await open();
+      fireEvent.click(within(margin()).getByRole("button", { name: "Outline" }));
+      expect(within(margin()).getByRole("searchbox", { name: "Search the outline" })).toBeInTheDocument();
+      act(() => editor().apply((draft) => addNode(draft, "service", { label: "Billing service", at: { x: 300, y: 100 } }), { select: (r) => ({ kind: "node", id: r.id }) }));
+      await vi.waitFor(() => expect(within(margin()).queryByRole("searchbox", { name: "Search the outline" })).not.toBeInTheDocument());
+      const node = editor().draft.graph.nodes.find((n) => n.label === "Billing service")!;
+      expect(document.querySelector(`[data-margin-note="${node.id}"]`)).not.toBeNull();
+   });
+
+   it("the diagram's first population never unfolds a folded margin", async () => {
+      const { editor } = await open();
+      fireEvent.click(screen.getByRole("button", { name: "Fold the margin" }));
+      // Restoring a part through undo does not select it — the margin stays folded.
+      const node = editor().draft.graph.nodes.find((n) => n.label === "Loans service")!;
+      act(() => editor().select({ kind: "node", id: node.id }));
+      expect(screen.queryByRole("button", { name: "Fold the margin" })).not.toBeInTheDocument();
+   });
 });
