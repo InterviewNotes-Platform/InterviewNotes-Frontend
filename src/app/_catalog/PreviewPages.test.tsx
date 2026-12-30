@@ -103,6 +103,8 @@ describe("a preview deployment", () => {
     ])("stays noindex when its metadata cannot be loaded ($status)", async (failure) => {
       getCatalogItemMeta.mockResolvedValue(failure);
       getCatalogTrack.mockResolvedValue(failure);
+      // The item metadata falls back to the read the page renders; it fails here too — nothing answers.
+      getCatalogItem.mockResolvedValue(failure);
       expect(await lessonModule.generateMetadata(params("foo"))).toEqual({ robots: NOINDEX });
       expect(await trackModule.generateMetadata(params("foo"))).toEqual({ robots: NOINDEX });
    });
@@ -191,10 +193,15 @@ describe("a production deployment", () => {
       expect(screen.getByRole("link", { name: "prod" })).toHaveAttribute("href", "https://interviewnotes.io/lessons/other");
    });
 
-   it("leaves metadata empty, not noindex, when the lookup fails", async () => {
+   it("is noindex, never an indexable notice, when the lookup fails", async () => {
+      // Premise repaired with the gate reversal: empty was right while the startup gate answered these pages
+      // with a noindex 503 before any render; now the retry experience is itself the page a crawler meets,
+      // and a thin retry notice must never enter the index as the page's content. Both reads fail here:
+      // no copy exists, so nothing can answer — the one case the notice is what a crawler gets.
       getCatalogItemMeta.mockResolvedValue({ status: "unavailable", cause: "upstream" });
       getCatalogTrack.mockResolvedValue({ status: "unavailable", cause: "upstream" });
-      expect(await lessonModule.generateMetadata(params("foo"))).toEqual({});
-      expect(await trackModule.generateMetadata(params("foo"))).toEqual({});
+      getCatalogItem.mockResolvedValue({ status: "unavailable", cause: "transport" });
+      expect(await lessonModule.generateMetadata(params("foo"))).toEqual({ robots: NOINDEX });
+      expect(await trackModule.generateMetadata(params("foo"))).toEqual({ robots: NOINDEX });
    });
 });
