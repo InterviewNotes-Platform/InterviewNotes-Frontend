@@ -1,3 +1,5 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+
 import { expireCatalogCache } from "@/lib/catalog/client";
 import { purgeSnapshotStore } from "@/lib/catalog/snapshot";
 
@@ -23,7 +25,10 @@ export async function POST(request: Request): Promise<Response> {
    }
    const authorization = request.headers.get("authorization") ?? "";
    const presented = authorization.startsWith("Bearer ") ? authorization.slice("Bearer ".length) : "";
-   if (!presented || presented !== secret) {
+   // The comparison is constant-time on digests, so the answer does not leak how much of a guess was right,
+   // and hashing first keeps it constant-time however long the guess is.
+   const digest = (value: string) => createHash("sha256").update(value).digest();
+   if (!presented || !timingSafeEqual(digest(presented), digest(secret))) {
       return new Response(null, { status: 401 });
    }
    try {
