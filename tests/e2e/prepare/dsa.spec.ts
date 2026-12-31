@@ -1,6 +1,5 @@
 import type { Page, Route } from "@playwright/test";
-import { expect, test as base } from "../catalog/harness";
-import { ITEM_API_ORIGIN } from "../catalog/harness";
+import { expect, ITEM_API_ORIGIN, test as base } from "../catalog/harness";
 import { PREPARE_ORIGIN } from "./ports";
 
 /*
