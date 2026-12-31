@@ -366,6 +366,8 @@ export default defineConfig({
                 API_URL: PREPARE_API_ORIGIN,
                 NEXT_PUBLIC_API_URL: ITEM_API_ORIGIN,
                 NEXT_PUBLIC_PREP_ENABLED: "true",
+                NEXT_PUBLIC_PREPARATION_EXPERIENCE_ENABLED: "true",
+                NEXT_PUBLIC_DSA_CURRICULUM_ENABLED: "true",
                 CATALOG_PREVIEW_TOKEN: "",
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
