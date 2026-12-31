@@ -38,6 +38,7 @@ export function useAutosave<Row extends { id: string; version: number }>(config:
    const dirtyRef = useRef<Record<string, unknown>>({});
    const rowRef = useRef(row);
    const savingRef = useRef(false);
+   const inFlightRef = useRef<Promise<boolean> | null>(null);
    const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
    const draftVersionRef = useRef<number>(0);
    const draftReadyRef = useRef<Promise<void>>(Promise.resolve());
@@ -73,13 +74,21 @@ export function useAutosave<Row extends { id: string; version: number }>(config:
       }
    };
 
-   const flush = async () => {
-      if (savingRef.current) return;
+   /* True only when the server then holds everything typed, as the row or as its crash-net draft's
+      contents written through: the leave guard's settlement depends on the answer being honest. */
+   const flush = async (): Promise<boolean> => {
+      while (inFlightRef.current) await inFlightRef.current;
       const dirty = dirtyRef.current;
-      if (Object.keys(dirty).length === 0) return;
+      if (Object.keys(dirty).length === 0) return true;
+      /* No await between the wait loop and this assignment, so only one save ever runs. */
+      let release!: (verdict: boolean) => void;
+      inFlightRef.current = new Promise<boolean>((resolve) => {
+         release = resolve;
+      });
       savingRef.current = true;
       setSaveState("saving");
       const sending = { ...dirty };
+      let outcome: boolean;
       try {
          const draftVersion = await writeDraft();
          const body = config.patch(sending, rowRef.current.version, draftVersion);
@@ -108,12 +117,32 @@ export function useAutosave<Row extends { id: string; version: number }>(config:
                void flush();
             }, 300);
          }
+         outcome = true;
       } catch (error) {
          if (error instanceof PreparationReadError && error.conflict) setSaveState("conflict");
          else setSaveState("failed");
+         outcome = false;
       } finally {
          savingRef.current = false;
       }
+      inFlightRef.current = null;
+      release(outcome);
+      return outcome;
+   };
+
+   /* The leave guard's settlement: everything typed reaches the server before the page lets go, and the
+      answer is false whenever it does not — the guard then asks rather than quietly dropping the words. */
+   const settle = async (): Promise<boolean> => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      for (let attempt = 0; attempt < 20; attempt++) {
+         if (inFlightRef.current) {
+            await inFlightRef.current;
+            continue;
+         }
+         if (Object.keys(dirtyRef.current).length === 0) return true;
+         if (!(await flush())) return false;
+      }
+      return Object.keys(dirtyRef.current).length === 0;
    };
 
    /* On open, read the draft. A draft whose base version matches this row is restored into the dirty map;
@@ -172,11 +201,31 @@ export function useAutosave<Row extends { id: string; version: number }>(config:
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, []);
 
-   /* Once the row is gone, nothing pending may write for it again: the delete paths cancel before they report. */
-   const cancel = () => {
+   /* Once the row is gone, nothing pending may write for it again: the delete paths cancel before the
+      request, and hand the pending words back so a failed delete can restore them. */
+   const cancel = (): Record<string, unknown> => {
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = null;
+      const pending = dirtyRef.current;
       dirtyRef.current = {};
+      if (Object.keys(pending).length > 0) setSaveState("settled");
+      return pending;
+   };
+
+   /* A delete that failed puts the cancelled words back — never over anything typed since. */
+   const restore = (fields: Record<string, unknown>) => {
+      const keys = Object.keys(fields);
+      if (keys.length === 0) return;
+      const merged = { ...dirtyRef.current };
+      for (const key of keys) {
+         if (!(key in merged)) merged[key] = fields[key];
+      }
+      dirtyRef.current = merged;
+      setSaveState("dirty");
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => {
+         void flush();
+      }, 300);
    };
 
    return {
@@ -184,6 +233,10 @@ export function useAutosave<Row extends { id: string; version: number }>(config:
       edit,
       retry: flush,
       cancel,
+      restore,
+      settle,
+      /** True while the server lacks typed words or a write is in the air or unconfirmed. */
+      hasPendingWork: saveState === "dirty" || saveState === "saving" || saveState === "failed" || saveState === "conflict",
       /** Fields restored from a draft; null until the draft read settles. Editors mount their inputs once `draftSettled`. */
       restored: restored ?? {},
       draftSettled,

@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import type { ConversationPlan, InterviewJournalEntry, PlanKind, PlanStatus } from "@/lib/preparation/types";
 import { PLAN_KINDS, PLAN_STATUSES } from "@/lib/preparation/types";
+import { useLeaveGuard } from "@/components/prepare/editor/useLeaveGuard";
 import { useAutosave } from "./autosave";
 import { KIND_WORDS, PLAN_PARTS, SENSITIVITY_NOTE, STATUS_WORDS } from "./copy";
 import { planAsText, planFactLine } from "./shared";
@@ -115,13 +116,26 @@ function PlanForm({
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [focusFirstEmpty, draftSettled]);
 
+   /* Signing out or leaving the page with unconfirmed words settles first: the server must hold them
+      before the page lets go, the same contract the preparation editors follow. */
+   useLeaveGuard({ active: autosave.hasPendingWork, settle: autosave.settle });
+   useEffect(() => {
+      if (!autosave.hasPendingWork) return;
+      const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+      window.addEventListener("beforeunload", ask);
+      return () => window.removeEventListener("beforeunload", ask);
+   }, [autosave.hasPendingWork]);
+
    const doDelete = async () => {
       setDeleting(true);
+      /* Cancel before the request, not after: a timer fired mid-delete would otherwise write the deleted
+         row's words into a draft. The pending words come back if the delete fails. */
+      const pending = autosave.cancel();
       try {
          await repository.deleteConversationPlan(current.id, current.version);
-         autosave.cancel();
          onDeleted(current.id);
       } catch {
+         autosave.restore(pending);
          setDeleting(false);
          setConfirmingDelete(false);
       }

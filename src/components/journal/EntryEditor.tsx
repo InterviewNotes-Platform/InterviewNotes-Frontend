@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import type { InterviewJournalEntry, JournalFormat, JournalOutcome, JournalStage } from "@/lib/preparation/types";
 import { JOURNAL_FORMATS, JOURNAL_OUTCOMES, JOURNAL_STAGES } from "@/lib/preparation/types";
+import { useLeaveGuard } from "@/components/prepare/editor/useLeaveGuard";
 import { useAutosave } from "./autosave";
 import { ENTRY_PARTS, FORMAT_WORDS, OUTCOME_WORDS, QUESTIONS_NOTE, SENSITIVITY_NOTE, STAGE_WORDS } from "./copy";
 import { entryAsText, entryFactLine } from "./shared";
@@ -88,13 +89,26 @@ function EntryForm({
       }
    };
 
+   /* Signing out or leaving the page with unconfirmed words settles first: the server must hold them
+      before the page lets go, the same contract the preparation editors follow. */
+   useLeaveGuard({ active: autosave.hasPendingWork, settle: autosave.settle });
+   useEffect(() => {
+      if (!autosave.hasPendingWork) return;
+      const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+      window.addEventListener("beforeunload", ask);
+      return () => window.removeEventListener("beforeunload", ask);
+   }, [autosave.hasPendingWork]);
+
    const doDelete = async () => {
       setDeleting(true);
+      /* Cancel before the request, not after: a timer fired mid-delete would otherwise write the deleted
+         row's words into a draft. The pending words come back if the delete fails. */
+      const pending = autosave.cancel();
       try {
          await repository.deleteJournalEntry(current.id, current.version);
-         autosave.cancel();
          onDeleted(current.id);
       } catch {
+         autosave.restore(pending);
          setDeleting(false);
          setConfirmingDelete(false);
       }
