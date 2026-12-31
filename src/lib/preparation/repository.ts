@@ -7,7 +7,7 @@
  */
 
 import type { FlashcardDeck, FlashcardDueRead, FlashcardOutcome } from "./flashcards";
-import type { ConfidenceCreateInput, ConfidencePatchInput, ConversationPlan, ConversationPlanCreateInput, ConversationPlanList, ConversationPlanPatchInput, ExternalProblemList, GoalProgress, InterviewJournalEntry, InterviewJournalEntryList, JournalEntryCreateInput, JournalEntryPatchInput, JournalOutcome, JournalStage, MistakeCreateInput, MistakeList, MistakePatchInput, MockSessionList, NextProblems, PlanStatus, PreparationConfidence, PreparationConfidenceList, PreparationDraft, PreparationDraftPutInput, PreparationGoalPatch, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionCompletionInput, RevisionScheduleList, SkillEvidenceRead } from "./types";
+import type { MixedMock, MockInterviewContent, MockInterviewCreateInput, MockInterviewList, MockLookbackLine, MockLookbackLineCreateInput, MockLookbackLineList, MockLookbackLinePatchInput, MockSession, ConfidenceCreateInput, ConfidencePatchInput, ConversationPlan, ConversationPlanCreateInput, ConversationPlanList, ConversationPlanPatchInput, ExternalProblemList, GoalProgress, InterviewJournalEntry, InterviewJournalEntryList, JournalEntryCreateInput, JournalEntryPatchInput, JournalOutcome, JournalStage, MistakeCreateInput, MistakeList, MistakePatchInput, MockSessionList, NextProblems, PlanStatus, PreparationConfidence, PreparationConfidenceList, PreparationDraft, PreparationDraftPutInput, PreparationGoalPatch, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionCompletionInput, RevisionScheduleList, SkillEvidenceRead } from "./types";
 
 export type PreparationWriteOptions = {
    /** Supply the same key for every retry of one user action; a fresh one is generated when omitted. */
@@ -57,6 +57,25 @@ export type PreparationRepository = {
     * Every released published card due on or before today — the read paginates (`limit` at most 100), and a
     * sitting must cover every due card, so the seam pages through them all before answering.
     */
+   /* ---- mock interviews (mock-rounds amendment 2026-12-31). The unified list, the atomic create and the
+      content read are contract routes not yet on backend dev; every other method names a route that is. */
+   listMockInterviews(options?: { limit?: number; offset?: number }): Promise<MockInterviewList>;
+   readMockInterviewContent(): Promise<MockInterviewContent>;
+   readMixedMock(mixedMockId: string): Promise<MixedMock>;
+   /** Atomic whole-mock creation `in.prep-mixed-mock-create/2`: one write, no loose rounds when it fails. */
+   createMockInterview(input: MockInterviewCreateInput, options?: PreparationWriteOptions): Promise<MixedMock>;
+   /** "End the mock" — the server stores it as abandonment; neither route deletes learner work. */
+   endMockInterview(mixedMockId: string): Promise<MixedMock>;
+   deleteMockInterview(mixedMockId: string, version: number): Promise<void>;
+   skipMockRound(mixedMockId: string, position: number): Promise<MixedMock>;
+   /** Manual completion exists for coding and Behavioral wrappers only; design rounds end at their attempt boundary. */
+   completeMockSession(mockSessionId: string): Promise<MockSession>;
+   /** "End the round" for a started round — the work stays in its owning surface. */
+   stopMockSession(mockSessionId: string): Promise<MockSession>;
+   listMockLookbackLines(options?: { kind?: string; ticked?: boolean; mixedMockId?: string; mockSessionId?: string; limit?: number; offset?: number }): Promise<MockLookbackLineList>;
+   createMockLookbackLine(input: MockLookbackLineCreateInput, options?: PreparationWriteOptions): Promise<MockLookbackLine>;
+   patchMockLookbackLine(lineId: string, patch: MockLookbackLinePatchInput): Promise<MockLookbackLine>;
+   deleteMockLookbackLine(lineId: string, version: number): Promise<void>;
    readFlashcardsDue(date?: string): Promise<FlashcardDueRead>;
    /**
     * One review on the fixed ladder. `expectedVersion` is 0 for a card with no row; the write answers 204
