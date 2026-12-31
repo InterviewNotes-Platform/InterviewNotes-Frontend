@@ -20,7 +20,7 @@ import { trackIdentity } from "@/lib/catalog/trackFamily";
  */
 
 export type CardState =
-   | { status: "loading" }
+   | { status: "loading"; waitingLine?: string | null }
    | { status: "ready"; model: NextStepModel; onRetry?: () => void; autoRetryLine?: string | null };
 
 function Action({ action, primary }: { action: { label: string; href: string }; primary: boolean }) {
@@ -70,7 +70,7 @@ export function NextStepCard({ state, areaLabel }: { state: CardState; areaLabel
                <div className="h-6 w-2/3 animate-pulse rounded bg-border" />
                <div className="h-4 w-1/3 animate-pulse rounded bg-border" />
                <div className="h-11 w-40 animate-pulse rounded-md bg-border" />
-               {slow ? <p className="m-0 text-supporting text-muted-foreground">Still loading. This can take up to half a minute.</p> : null}
+               {state.status === "loading" && state.waitingLine ? <p className="m-0 text-supporting text-muted-foreground">{state.waitingLine}</p> : slow ? <p className="m-0 text-supporting text-muted-foreground">Still loading. This can take up to half a minute.</p> : null}
                <span className="sr-only">Loading the next step.</span>
             </div>
          ) : (

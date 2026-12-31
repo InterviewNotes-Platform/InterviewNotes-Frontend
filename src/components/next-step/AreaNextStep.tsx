@@ -5,7 +5,7 @@ import { NextStepCard, QuietGroup, QuietRow, type CardState } from "./NextStepCa
 import { useLearnerReads } from "./useLearnerReads";
 import { usePremiumEntitlement } from "@/components/layout/usePremiumEntitlement";
 import { relativeSaved, resolveLearn, resolvePractice, resolveProgress, type LearnerReads } from "@/lib/next-step/resolve";
-import { useAutoRetry } from "./useAutoRetry";
+import { useAutoRetry, useAutoRetryState } from "./useAutoRetry";
 import { preparationExperienceEnabled } from "@/lib/preparation/flag";
 import type { SearchIndex } from "@/lib/search/searchIndex";
 
@@ -191,10 +191,15 @@ function practiceRows(index: SearchIndex | null, reads: Parameters<typeof resolv
 export function ProgressNextStep() {
    const state = useLearnerReads();
    const reads = usePremiumReads(state.status === "ready" ? state.reads : EMPTY_READS);
-   const card: CardState =
+   const base: CardState =
       state.status === "loading"
          ? { status: "loading" }
          : { status: "ready", model: resolveProgress(reads, resolveLearn(state.index, reads), state.index), onRetry: state.retry };
+   const auto = useAutoRetryState(autoPhase(base), base.status === "ready" ? base.onRetry : undefined);
+   // A cold API first fails the catalog read. Progress waits through the automatic retries as loading, with the
+   // countdown as its honest status, and only shows the Tracks failure when those retries are exhausted.
+   const holdingColdStart = base.status === "ready" && state.status === "ready" && state.index === null && base.model.retry === true && auto.waiting;
+   const card: CardState = holdingColdStart ? { status: "loading", waitingLine: auto.line } : base.status === "ready" ? { ...base, autoRetryLine: auto.line } : base;
 
    const rows = useMemo(() => (state.status === "ready" ? progressRows(reads) : null), [state, reads]);
    return (
