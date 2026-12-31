@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Disclosure } from "@/components/ui/disclosure";
 import { KNOWLEDGE_GROUPS, explorerHref, type ExplorerQuery, type KnowledgeGroup } from "@/lib/catalog/knowledge";
+import { visibleTopics } from "@/lib/catalog/practice";
 import { cn } from "@/lib/utils";
 
 /** The four editorial entry points: links, not cards. The current one is marked; none prefetches, as each reads the list. */
@@ -38,10 +39,12 @@ const CARD_TOPIC_LIMIT = 3;
 
 /** A card's topics as one quiet line of plain text, never chips or links; the rest stay reachable through "Browse by topic". */
 export function CardTopics({ tags }: { tags: readonly string[] }) {
+   const visible = visibleTopics(tags);
+   if (visible.length === 0) return null;
    return (
       <>
          <span className="sr-only">Topics: </span>
-         {tags.slice(0, CARD_TOPIC_LIMIT).map((tag, index) => (
+         {visible.slice(0, CARD_TOPIC_LIMIT).map((tag, index) => (
             <Fragment key={`${index}:${tag}`}>
                {index > 0 ? <span aria-hidden="true"> · </span> : null}
                {tag}

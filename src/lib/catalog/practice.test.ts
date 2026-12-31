@@ -127,6 +127,10 @@ describe("problemTopics", () => {
       ).toEqual(["kebab-ok", "ranking"]);
    });
 
+   it("never lists the internal practice tags, which steer the offering and are not topics", () => {
+      expect(problemTopics([meta({ tags: ["practice-ready", "practice-ai-ready", "ranking"] }), meta({ tags: ["practice-ready"] })])).toEqual(["ranking"]);
+   });
+
    it("is empty for no Problems, or Problems with no tags", () => {
       expect(problemTopics([])).toEqual([]);
       expect(problemTopics([meta({ tags: [] })])).toEqual([]);
