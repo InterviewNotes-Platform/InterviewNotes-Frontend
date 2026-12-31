@@ -1071,6 +1071,14 @@ async function fullscreen(browser, fakes) {
       check("fullscreen phone: the card turns to landscape", rotated === "rotated", rotated);
       // No writing: the margin strip shows parts for looking, never the fields.
       check("fullscreen phone: no written field is open in the looking glass", (await dialog.locator("[data-fields=node] textarea").count()) === 0);
+      // The canvas resolves against the rotated sheet, never the viewport: page-era phone heights would clip it past the bar.
+      const contained = await page.evaluate(() => {
+         const board = document.querySelector("[data-margin-board]")?.getBoundingClientRect();
+         const canvas = document.querySelector(".pg-canvas")?.getBoundingClientRect();
+         if (!board || !canvas) return "missing";
+         return canvas.height <= board.height + 2 && canvas.width <= board.width + 2 ? "contained" : `canvas ${Math.round(canvas.width)}x${Math.round(canvas.height)} in board ${Math.round(board.width)}x${Math.round(board.height)}`;
+      });
+      check("fullscreen phone: the canvas is contained in the rotated sheet", contained === "contained", String(contained));
       await shot(page, "fullscreen-phone-light");
       // Picking a part in the looking glass shows its note read-only with the way to write.
       await page.locator(".react-flow__node", { hasText: "Answer service" }).first().click();

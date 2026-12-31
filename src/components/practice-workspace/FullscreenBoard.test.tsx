@@ -222,4 +222,25 @@ describe("full screen on a phone", () => {
       expect(screen.queryByRole("dialog", { name: "Your drawing, full screen" })).not.toBeInTheDocument();
       expect(await screen.findByRole("textbox", { name: /what it does|explanation/i })).toBeInTheDocument();
    });
+
+   it("writing returns to the part's note even when the margin was on the Outline", async () => {
+      stubMatchMedia(true);
+      await open();
+      // The margin on its Outline view: the writing surfaces are hidden behind the switch.
+      fireEvent.click(screen.getByRole("button", { name: "Outline" }));
+      fireEvent.click(fullScreenButton());
+      const fs = dialog();
+      fireEvent.click(within(fs).getByRole("button", { name: /Loans service: open its note/ }));
+      fireEvent.click(within(fs).getByRole("button", { name: "Write" }));
+      // Upright, the learner asked to write the note — landing on the Outline would leave it nowhere.
+      expect(screen.queryByRole("dialog", { name: "Your drawing, full screen" })).not.toBeInTheDocument();
+      expect(await screen.findByRole("textbox", { name: /what it does|explanation/i })).toBeInTheDocument();
+   });
+
+   it("the strip scrolls its icons when the parts outgrow it", async () => {
+      await open();
+      fireEvent.click(fullScreenButton());
+      const strip = dialog().querySelector("[aria-label='Notes in the margin']");
+      expect(strip?.className).toContain("overflow-y-auto");
+   });
 });

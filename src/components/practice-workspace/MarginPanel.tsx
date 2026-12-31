@@ -292,7 +292,7 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
          stage.phase === "conflict" ||
          (stage.phase === "terminal" && (Object.keys(diffStage(stage.draft, stage.saved)?.set_fields ?? {}).length > 0 || !!stage.note));
       return (
-         <aside aria-label="Notes in the margin" className={fullscreen ? "flex w-12 shrink-0 flex-col flex-nowrap items-center gap-1 border-l border-border px-0 py-2" : "flex w-full flex-row flex-wrap items-center gap-1 border-t border-border px-2 py-2 md:w-12 md:shrink-0 md:flex-col md:flex-nowrap md:border-t-0 md:border-l md:px-0"}>
+         <aside aria-label="Notes in the margin" className={fullscreen ? "flex min-h-0 w-12 shrink-0 flex-col flex-nowrap items-center gap-1 overflow-y-auto border-l border-border px-0 py-2" : "flex w-full flex-row flex-wrap items-center gap-1 border-t border-border px-2 py-2 md:min-h-0 md:w-12 md:shrink-0 md:flex-col md:flex-nowrap md:overflow-y-auto md:border-t-0 md:border-l md:px-0"}>
             {fullscreen ? null : <h2 className="m-0 w-full px-1 text-supporting font-semibold tracking-wide text-muted-foreground uppercase md:sr-only">Your notes</h2>}
             {/* On a phone the looking glass is for reading: unfolding into writing is never offered inside it —
                 writing returns the page upright instead (contract 5.1). On a computer the margin may unfold beside the drawing. */}
