@@ -242,7 +242,7 @@ test.describe("dsa practice pages", () => {
       await page.goto("/prepare/dsa");
       await expect(page.getByRole("heading", { level: 1, name: "DSA practice" })).toBeVisible();
       await expect(page.getByRole("button", { name: /Beginner 30/ })).toBeVisible();
-      await expect(page.getByText("1 of 30")).toBeVisible();
+      await expect(page.getByText("1 of 30 solved")).toBeVisible();
       await expect(page.getByRole("heading", { name: "Pairwise Ledger" })).toBeVisible();
       await expect(page.getByText("next in your path").first()).toBeVisible();
    });

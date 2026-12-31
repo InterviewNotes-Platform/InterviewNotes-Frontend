@@ -134,14 +134,15 @@ const test = base.extend<{ visualDsa: object }>({
 });
 test.use({ baseURL: PREPARE_ORIGIN, identity: "unentitled" });
 
-test("screenshots of both pages at the three widths in light and dark", async ({ page }, testInfo) => {
+test("screenshots of both pages at the three widths in light and dark", async ({ page, visualDsa }, testInfo) => {
+   void visualDsa;
    for (const width of [390, 768, 1440]) {
       for (const scheme of ["light", "dark"] as const) {
          await page.setViewportSize({ width, height: 1000 });
          await page.emulateMedia({ colorScheme: scheme });
          await page.goto("/prepare/dsa");
          await expect(page.getByRole("heading", { level: 1, name: "DSA practice" })).toBeVisible();
-         await expect(page.getByText("4 of 30")).toBeVisible();
+         await expect(page.getByText("4 of 30 solved")).toBeVisible();
          await page.screenshot({ path: testInfo.outputPath(`home-${width}-${scheme}.png`), fullPage: true });
          await page.goto("/prepare/dsa/questions/IN-DSA-901");
          await page.getByRole("button", { name: "Start question" }).click();
