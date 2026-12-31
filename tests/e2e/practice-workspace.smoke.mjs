@@ -690,7 +690,7 @@ async function run() {
       ["changed constraint 320 light", () => changedConstraintFlow(browser, fakes, { width: 320, height: 700 })],
    ];
    try {
-      for (const [name, scenario] of scenarios.filter(([name]) => !process.env.SMOKE_ONLY || name.includes(process.env.SMOKE_ONLY))) {
+      for (const [name, scenario] of scenarios.filter(([name]) => !process.env.SMOKE_ONLY || process.env.SMOKE_ONLY.split(",").some((part) => name.includes(part)))) {
          try {
             await scenario();
          } catch (error) {
