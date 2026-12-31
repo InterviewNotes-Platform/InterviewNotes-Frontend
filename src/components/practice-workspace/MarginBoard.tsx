@@ -191,8 +191,20 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
    // An effect, never a render-time adjustment: the fold is the board's state, and a child updating its parent mid-render
    // is the one setState-in-render React does not forgive. marginFolded is deliberately not a dependency — the fold answers
    // entering, and nothing here second-guesses what the learner does inside the full screen afterwards.
+   // The fold at entry is remembered so Close can restore it: entering always folds for the drawing's sake, but that
+   // is the full screen's own arrangement, not the learner's fold — leaving puts back what was there unless the learner
+   // changed the fold inside or pressed Write (which returns upright precisely so its writing surface stays open).
+   // The mirror ref is what lets the entry effect read the pre-fold value without depending on it: depending on it
+   // would re-run the effect on the very fold it performs.
+   const foldedMirror = useRef(marginFolded);
+   foldedMirror.current = marginFolded;
+   const entryFoldRef = useRef<boolean | null>(null);
+   const foldIntentRef = useRef(false);
+   const wasOpenRef = useRef(false);
    useEffect(() => {
       if (!fsOpen) return;
+      entryFoldRef.current = foldedMirror.current;
+      foldIntentRef.current = false;
       onFoldMargin(true);
       // Full screen is for looking at the drawing, so it opens fitted wherever it opens: on a phone the sheet rotates
       // and the upright canvas's zoom would leave the drawing tiny, and on a computer the initial fit races the layout
@@ -202,15 +214,58 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
       zoomRef.current?.fit();
    }, [fsOpen, fsPhone, onFoldMargin]);
 
+   useEffect(() => {
+      if (wasOpenRef.current && !fsOpen && entryFoldRef.current !== null) {
+         if (!foldIntentRef.current) onFoldMargin(entryFoldRef.current);
+         entryFoldRef.current = null;
+      }
+      wasOpenRef.current = fsOpen;
+   }, [fsOpen, onFoldMargin]);
+
+   // On a phone the looking glass is for looking and reading (contract §5.1): a writing path never unfolds the margin
+   // inside the rotated sheet — it returns the page upright first, exactly as the slip's Write does, and the unfold then
+   // lands on the upright page. Every such return is a fold intent: restoring the entry fold would refold the very
+   // surface the learner returned to write in. This one wrapper covers the strip's trouble button, Show all and the
+   // Outline's own unfold, because they all travel the fold callback.
+   const handleFold = useCallback(
+      (folded: boolean) => {
+         if (!folded && fsOpen && fsPhone) {
+            foldIntentRef.current = true;
+            fsClose();
+         } else if (fsOpen) {
+            foldIntentRef.current = true;
+         }
+         onFoldMargin(folded);
+      },
+      [fsOpen, fsPhone, fsClose, onFoldMargin],
+   );
+
+   // Adding a part on the phone's looking glass is writing too: the page returns upright before the margin opens the
+   // new part's note for naming. On a computer the margin may unfold beside the drawing — the slip then steps aside
+   // for it, so there is still only one note editor.
+   const handleNamingAdd = useCallback(
+      (id: string) => {
+         if (fsOpen && fsPhone) {
+            foldIntentRef.current = true;
+            fsClose();
+         }
+         onNamingAdd(id);
+      },
+      [fsOpen, fsPhone, fsClose, onNamingAdd],
+   );
+
    // The slip follows the canvas selection exactly the way the margin's entries do: picking a part opens its note,
    // closing the note clears the pick. Only in full screen — outside it the margin itself answers the selection.
    const selection = editor?.selection ?? null;
-   const slipNode = fsOpen && selection?.kind === "node" ? (editor?.draft.graph.nodes.find((node) => node.id === selection.id) ?? null) : null;
+   // Only while the margin is folded: unfolded inside the full screen, the margin itself is the part's note editor —
+   // a slip beside it would put two editors of the same note side by side.
+   const slipNode = fsOpen && marginFolded && selection?.kind === "node" ? (editor?.draft.graph.nodes.find((node) => node.id === selection.id) ?? null) : null;
 
    // Choosing to write on a phone returns the page upright (contract §5.1): leave full screen; the selection stays,
    // so the margin — unfolded here — opens the same part's note for writing.
    const writeUpright = useCallback(
       (id: string) => {
+         foldIntentRef.current = true;
          fsClose();
          // The same channel a toolbar add uses: the margin unfolds, yields the Outline to the notes and opens this
          // part's entry — landing on the Outline instead would leave the note the learner asked for nowhere.
@@ -261,7 +316,7 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
             <div className="min-w-0 flex-1">
                {diagram.kind === "ready" && editor ? (
                   <CanvasDownloadBoundary onRetry={() => setLazyCanvas(() => createLazyMarginCanvas())}>
-                     <LazyCanvas editor={editor} refusal={diagram.refusal} variant="design" canvasOverlay={canvasOverlay} hideSide onNamingAdd={onNamingAdd} onOutlineRequest={() => openOutlineRef.current?.()} toolbarEnd={fullScreenButton} zoomRef={zoomRef} />
+                     <LazyCanvas editor={editor} refusal={diagram.refusal} variant="design" canvasOverlay={canvasOverlay} hideSide onNamingAdd={handleNamingAdd} onOutlineRequest={() => openOutlineRef.current?.()} toolbarEnd={fullScreenButton} zoomRef={zoomRef} />
                   </CanvasDownloadBoundary>
                ) : diagram.kind === "failed" ? (
                   <CanvasFailure retry={diagram.retry} />
@@ -288,7 +343,7 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
                challenge={challenge}
                ownQuestionsSaved={ownQuestionsSaved}
                folded={marginFolded}
-               onFold={onFoldMargin}
+               onFold={handleFold}
                namingNonce={naming.nonce}
                namingId={naming.id}
                unfoldNonce={unfoldNonce}

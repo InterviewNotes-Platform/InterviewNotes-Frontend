@@ -16,12 +16,15 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 // The canvas view (React Flow) is stubbed, but the toolbar extras and the zoom bridge are rendered and captured
 // exactly as the production editor hands them over — the full-screen bar's half of the wiring is the real one.
 const editors: GraphEditor[] = [];
+// The canvas's captured props: the naming signal is the toolbar/keyboard add's channel, driven straight from the tests.
+const canvasProps: { onNamingAdd?: (id: string) => void }[] = [];
 const zoomCalls: string[] = [];
 vi.mock("@/components/practice-graph/DiagramEditor", async () => {
    const { createElement, useEffect } = await import("react");
    return {
       DiagramEditorView: (props: { editor: GraphEditor; canvasOverlay?: ReactNode; toolbarEnd?: ReactNode; zoomRef?: { current: { smaller: () => void; fit: () => void; bigger: () => void } | null } }) => {
          editors.push(props.editor);
+         canvasProps.push(props);
          const zoomRef = props.zoomRef;
          // The bridge is a captured mock: the bar's presses and the phone's fit-on-entry are testable without React Flow.
             useEffect(() => {
@@ -75,12 +78,18 @@ async function open() {
    return { api, store, id: created.data.id, editor: () => editors.at(-1)! };
 }
 
+// Captured before any test narrows it: the harness default starts the margin open.
+const ORIGINAL_INNER_WIDTH = window.innerWidth;
+
 const fullScreenButton = () => screen.getByRole("button", { name: "Full screen" });
 const dialog = () => screen.getByRole("dialog", { name: "Your drawing, full screen" });
 
 beforeEach(() => {
    window.sessionStorage.clear();
    zoomCalls.length = 0;
+   canvasProps.length = 0;
+   // A wide-screen test's innerWidth must never leak into the next mount.
+   Object.defineProperty(window, "innerWidth", { value: ORIGINAL_INNER_WIDTH, configurable: true, writable: true });
    stubMatchMedia(false);
 });
 afterEach(() => {
@@ -242,5 +251,80 @@ describe("full screen on a phone", () => {
       fireEvent.click(fullScreenButton());
       const strip = dialog().querySelector("[aria-label='Notes in the margin']");
       expect(strip?.className).toContain("overflow-y-auto");
+   });
+
+   it("unfolding into writing inside the looking glass first returns the page upright", async () => {
+      stubMatchMedia(true);
+      await open();
+      fireEvent.click(fullScreenButton());
+      // The same path the save-problem button travels: a press that would unfold the margin. Inside the rotated sheet
+      // writing is never offered — the page returns upright and the margin opens there (contract 5.1).
+      fireEvent.click(within(dialog()).getByRole("button", { name: "Open the margin" }));
+      expect(screen.queryByRole("dialog", { name: "Your drawing, full screen" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Fold the margin" })).toBeInTheDocument();
+   });
+
+   it("adding a part inside the looking glass returns upright before the naming lands in the margin", async () => {
+      stubMatchMedia(true);
+      await open();
+      fireEvent.click(fullScreenButton());
+      act(() => editors.at(-1)!.apply((draft) => addNode(draft, "service", { label: "Billing service", at: { x: 200, y: 200 } })));
+      const added = editors.at(-1)!.draft.graph.nodes.find((node) => node.label === "Billing service")!;
+      act(() => canvasProps.at(-1)!.onNamingAdd!(added.id));
+      expect(screen.queryByRole("dialog", { name: "Your drawing, full screen" })).not.toBeInTheDocument();
+      // Upright, the margin is open with the new part's note ready for its name.
+      expect(screen.getByRole("button", { name: "Fold the margin" })).toBeInTheDocument();
+   });
+});
+
+describe("one note editor at a time in full screen", () => {
+   it("unfolding the margin inside full screen retires the slip — the margin is the note editor", async () => {
+      await open();
+      const nodeId = editors.at(-1)!.draft.graph.nodes.find((node) => node.label === "Loans service")!.id;
+      fireEvent.click(fullScreenButton());
+      act(() => editors.at(-1)!.select({ kind: "node", id: nodeId }));
+      expect(within(dialog()).getByRole("region", { name: "Note: Loans service" })).toBeInTheDocument();
+      fireEvent.click(within(dialog()).getByRole("button", { name: "Open the margin" }));
+      // The margin unfolds as the note surface: no second editor of the same note survives beside it.
+      expect(within(dialog()).queryByRole("region", { name: "Note: Loans service" })).not.toBeInTheDocument();
+      expect(await within(dialog()).findByRole("textbox", { name: /what it does|explanation/i })).toBeInTheDocument();
+   });
+});
+
+describe("the fold the full screen borrowed", () => {
+   const wideScreen = () => {
+      Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true, writable: true });
+   };
+
+   it("Close restores the open margin a wide screen started with", async () => {
+      wideScreen();
+      await open();
+      // Wide screens start with the margin open beside the drawing.
+      expect(screen.getByRole("button", { name: "Fold the margin" })).toBeInTheDocument();
+      fireEvent.click(fullScreenButton());
+      // Entering folds it for the drawing's sake: the strip answers inside the full screen.
+      expect(within(dialog()).getByRole("button", { name: "Open the margin" })).toBeInTheDocument();
+      fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
+      // The fold was the full screen's own arrangement, never the learner's: leaving puts the open margin back.
+      expect(screen.getByRole("button", { name: "Fold the margin" })).toBeInTheDocument();
+   });
+
+   it("Close keeps the learner's own unfolding inside the full screen", async () => {
+      wideScreen();
+      await open();
+      fireEvent.click(fullScreenButton());
+      fireEvent.click(within(dialog()).getByRole("button", { name: "Open the margin" }));
+      fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
+      expect(screen.getByRole("button", { name: "Fold the margin" })).toBeInTheDocument();
+   });
+
+   it("Close keeps the fold folded where the margin started folded", async () => {
+      Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true, writable: true });
+      await open();
+      // 1024 sits in the folding range: the strip is what the page started with.
+      expect(screen.queryByRole("button", { name: "Fold the margin" })).not.toBeInTheDocument();
+      fireEvent.click(fullScreenButton());
+      fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
+      expect(screen.queryByRole("button", { name: "Fold the margin" })).not.toBeInTheDocument();
    });
 });
