@@ -47,6 +47,7 @@ describe("practice foundations", () => {
             "components/practice-workspace/AttemptReview.tsx",
             "components/practice-workspace/AttemptRoute.tsx",
             "components/practice-workspace/AttemptWorkspace.tsx",
+            "components/practice-workspace/BaselineCanvas.tsx",
             "components/practice-workspace/BaselineView.tsx",
             "components/practice-workspace/BriefSection.tsx",
             "components/practice-workspace/ChangedConstraintSection.tsx",
@@ -189,6 +190,7 @@ describe("practice foundations", () => {
          "components/practice-graph/CurvedEdge.tsx",
          "components/practice-graph/DiagramEditor.tsx",
          "components/practice-graph/shapes.tsx",
+         "components/practice-workspace/BaselineCanvas.tsx",
          "components/practice-workspace/MarginCanvas.tsx",
       ]);
       const editorModules = /from "@\/components\/practice-graph\/(DiagramEditor|CanvasView|CurvedEdge|shapes|Inspector|Outline|ElementFields|DiagramTrouble|useGraphEditor)"/;
@@ -197,8 +199,10 @@ describe("practice foundations", () => {
       // reached from MarginBoard only by a dynamic import, so the margin's chrome loads without it. Nothing else may import the
       // editor modules or the cluster.
       const MARGIN_CLUSTER = ["components/practice-workspace/MarginBoard.tsx", "components/practice-workspace/MarginCanvas.tsx", "components/practice-workspace/MarginPanel.tsx"];
+      // The before view follows the same split: BaselineView is the xyflow-free shell and BaselineCanvas alone carries React Flow into its own dynamic chunk.
+      const BASELINE_CLUSTER = ["components/practice-workspace/BaselineCanvas.tsx", "components/practice-workspace/BaselineView.tsx"];
       const outside = walk(SRC).filter(
-         (path) => /\.(ts|tsx)$/.test(path) && !path.includes("/practice-graph/") && !MARGIN_CLUSTER.includes(name(path)) && !/\.test\.(ts|tsx)$/.test(path) && editorModules.test(text(path)),
+         (path) => /\.(ts|tsx)$/.test(path) && !path.includes("/practice-graph/") && !MARGIN_CLUSTER.includes(name(path)) && !BASELINE_CLUSTER.includes(name(path)) && !/\.test\.(ts|tsx)$/.test(path) && editorModules.test(text(path)),
       );
       expect(outside.map(name)).toEqual([]);
       const clusterImporter = /from "\.\/(MarginBoard|MarginCanvas|MarginPanel)"|practice-workspace\/(MarginBoard|MarginCanvas|MarginPanel)"/;
@@ -214,6 +218,9 @@ describe("practice foundations", () => {
       const marginLoader = text(join(SRC, "components/practice-workspace/MarginBoardLoader.tsx"));
       expect(marginLoader).toContain('dynamic(() => import("./MarginBoard")');
       expect(marginLoader).not.toMatch(/^import (?!type)[^;]*"\.\/MarginBoard"/m);
+      const baselineShell = text(join(SRC, "components/practice-workspace/BaselineView.tsx"));
+      expect(baselineShell).toContain('import("./BaselineCanvas")');
+      expect(baselineShell).not.toMatch(/^import (?!type)[^;]*"\.\/BaselineCanvas"/m);
       const board = text(join(SRC, "components/practice-workspace/MarginBoard.tsx"));
       expect(board).toContain('import("./MarginCanvas")');
       expect(board).not.toMatch(/^import (?!type)[^;]*"\.\/MarginCanvas"/m);
