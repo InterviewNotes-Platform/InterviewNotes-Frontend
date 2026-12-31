@@ -92,6 +92,7 @@ function EntryForm({
       setDeleting(true);
       try {
          await repository.deleteJournalEntry(current.id, current.version);
+         autosave.cancel();
          onDeleted(current.id);
       } catch {
          setDeleting(false);

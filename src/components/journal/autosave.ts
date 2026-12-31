@@ -10,7 +10,7 @@
  * - nothing is ever written to browser storage or the address bar (contract §11).
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PreparationReadError } from "@/lib/preparation/real-client";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import type { PreparationDraftPutInput } from "@/lib/preparation/types";
@@ -49,37 +49,7 @@ export function useAutosave<Row extends { id: string; version: number }>(config:
       rowRef.current = current;
    }, [current]);
 
-   /* On open, read the draft. A draft whose base version matches this row is restored into the dirty map;
-      anything else is left alone — an older draft never overwrites a newer row. */
-   useEffect(() => {
-      let live = true;
-      draftReadyRef.current = (async () => {
-         try {
-            const draft = await repository.readDraft(draftKey);
-            if (!live) return;
-            draftVersionRef.current = draft.version;
-            const payload = draft.payload as { base_version?: number; fields?: Record<string, unknown> };
-            if (payload && payload.base_version === row.version && payload.fields && Object.keys(payload.fields).length > 0) {
-               setRestored({ ...payload.fields });
-               dirtyRef.current = { ...payload.fields };
-               setSaveState("dirty");
-            }
-         } catch (error) {
-            if (!live) return;
-            if (!(error instanceof PreparationReadError && error.status === 404)) {
-               setDraftNotice("A saved draft could not be read. Your words are still safe here.");
-            }
-         }
-         if (live) setDraftSettled(true);
-      })();
-      return () => {
-         live = false;
-      };
-      // Once per open row.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, [repository, draftKey]);
-
-   const writeDraft = useCallback(async (): Promise<number | undefined> => {
+   const writeDraft = async (): Promise<number | undefined> => {
       await draftReadyRef.current;
       const fields = dirtyRef.current;
       if (Object.keys(fields).length === 0) return draftVersionRef.current || undefined;
@@ -101,9 +71,9 @@ export function useAutosave<Row extends { id: string; version: number }>(config:
       } catch {
          return undefined;
       }
-   }, [repository, draftKey, schemaVersion]);
+   };
 
-   const flush = useCallback(async () => {
+   const flush = async () => {
       if (savingRef.current) return;
       const dirty = dirtyRef.current;
       if (Object.keys(dirty).length === 0) return;
@@ -130,41 +100,90 @@ export function useAutosave<Row extends { id: string; version: number }>(config:
          setRestored({});
          setCurrent(saved);
          config.onSaved?.(saved);
-         setSaveState(Object.keys(dirtyRef.current).length > 0 ? "dirty" : "saved");
+         const more = Object.keys(dirtyRef.current).length > 0;
+         setSaveState(more ? "dirty" : "saved");
+         if (more) {
+            if (timerRef.current) clearTimeout(timerRef.current);
+            timerRef.current = setTimeout(() => {
+               void flush();
+            }, 300);
+         }
       } catch (error) {
          if (error instanceof PreparationReadError && error.conflict) setSaveState("conflict");
          else setSaveState("failed");
       } finally {
          savingRef.current = false;
       }
-   }, [writeDraft, config]);
+   };
 
-   const flushRef = useRef(flush);
+   /* On open, read the draft. A draft whose base version matches this row is restored into the dirty map;
+      anything else is left alone — an older draft never overwrites a newer row. */
    useEffect(() => {
-      flushRef.current = flush;
-   }, [flush]);
+      let live = true;
+      draftReadyRef.current = (async () => {
+         try {
+            const draft = await repository.readDraft(draftKey);
+            if (!live) return;
+            draftVersionRef.current = draft.version;
+            const payload = draft.payload as { base_version?: number; fields?: Record<string, unknown> };
+            if (payload && payload.base_version === row.version && payload.fields && Object.keys(payload.fields).length > 0) {
+               setRestored({ ...payload.fields });
+               dirtyRef.current = { ...payload.fields };
+               setSaveState("dirty");
+               /* Restored words are unsubmitted words: they save like anything typed, or the old text
+                  silently waits for a keystroke that may never come. */
+               if (timerRef.current) clearTimeout(timerRef.current);
+               timerRef.current = setTimeout(() => {
+                  void flush();
+               }, 900);
+            }
+         } catch (error) {
+            if (!live) return;
+            if (!(error instanceof PreparationReadError && error.status === 404)) {
+               setDraftNotice("A saved draft could not be read. Your words are still safe here.");
+            }
+         }
+         if (live) setDraftSettled(true);
+      })();
+      return () => {
+         live = false;
+      };
+      // Once per open row.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [repository, draftKey]);
 
-   const edit = useCallback((field: string, value: unknown) => {
+   const edit = (field: string, value: unknown) => {
       dirtyRef.current = { ...dirtyRef.current, [field]: value };
       setSaveState("dirty");
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
-         void flushRef.current();
+         void flush();
       }, 900);
-   }, []);
+   };
 
-   /* Leaving the page or switching items never strands typed words: flush whatever is dirty. */
+   /* Leaving the page or switching items never strands typed words: flush whatever is dirty. The captured
+      flush is the first render's, which is the correct one for this row: everything mutable it touches lives
+      in a ref, and the row itself never changes for the life of this hook (the editor remounts per row). */
    useEffect(() => {
       return () => {
          if (timerRef.current) clearTimeout(timerRef.current);
-         if (Object.keys(dirtyRef.current).length > 0) void flushRef.current();
+         if (Object.keys(dirtyRef.current).length > 0) void flush();
       };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
    }, []);
+
+   /* Once the row is gone, nothing pending may write for it again: the delete paths cancel before they report. */
+   const cancel = () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = null;
+      dirtyRef.current = {};
+   };
 
    return {
       saveState,
       edit,
       retry: flush,
+      cancel,
       /** Fields restored from a draft; null until the draft read settles. Editors mount their inputs once `draftSettled`. */
       restored: restored ?? {},
       draftSettled,
