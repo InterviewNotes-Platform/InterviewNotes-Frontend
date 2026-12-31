@@ -262,11 +262,9 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
    // The slip follows the canvas selection exactly the way the margin's entries do: picking a part opens its note,
    // closing the note clears the pick. Only in full screen — outside it the margin itself answers the selection.
    const selection = editor?.selection ?? null;
-   // The slip steps aside only for a margin already editing the note — unfolded on the Notes view. Folded, the margin
-   // is the strip; on the Outline it is the keyboard surface, and the pick's note would be nowhere without the slip.
-   const [marginView, setMarginView] = useState<"notes" | "outline">("notes");
-   const marginShowsNote = !marginFolded && marginView === "notes";
-   const slipNode = fsOpen && !marginShowsNote && selection?.kind === "node" ? (editor?.draft.graph.nodes.find((node) => node.id === selection.id) ?? null) : null;
+   // The slip steps aside whenever the margin is unfolded: on the Notes view the margin edits the note, and on the
+   // Outline the pick's own row expands with the same fields — either way a slip beside them would be a second editor.
+   const slipNode = fsOpen && marginFolded && selection?.kind === "node" ? (editor?.draft.graph.nodes.find((node) => node.id === selection.id) ?? null) : null;
 
    // Choosing to write on a phone returns the page upright (contract §5.1): leave full screen; the selection stays,
    // so the margin — unfolded here — opens the same part's note for writing.
@@ -323,7 +321,7 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
             <div className="min-w-0 flex-1">
                {diagram.kind === "ready" && editor ? (
                   <CanvasDownloadBoundary onRetry={() => setLazyCanvas(() => createLazyMarginCanvas())}>
-                     <LazyCanvas editor={editor} refusal={diagram.refusal} variant="design" canvasOverlay={canvasOverlay} hideSide onNamingAdd={handleNamingAdd} onOutlineRequest={() => openOutlineRef.current?.()} toolbarEnd={fullScreenButton} zoomRef={zoomRef} />
+                     <LazyCanvas editor={editor} refusal={diagram.refusal} variant="design" canvasOverlay={canvasOverlay} hideSide onNamingAdd={handleNamingAdd} canvasViewOnly={fsOpen && fsPhone} onOutlineRequest={() => openOutlineRef.current?.()} toolbarEnd={fullScreenButton} zoomRef={zoomRef} />
                   </CanvasDownloadBoundary>
                ) : diagram.kind === "failed" ? (
                   <CanvasFailure retry={diagram.retry} />
@@ -361,7 +359,6 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
                onGo={onGo}
                fullscreen={fsOpen}
                onOpenSlip={openSlip}
-               onViewChange={setMarginView}
             />
          </div>
       </div>

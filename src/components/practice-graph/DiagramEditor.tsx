@@ -66,9 +66,11 @@ export interface DiagramEditorViewProps extends Omit<DiagramEditorProps, "engine
    toolbarEnd?: ReactNode;
    /** Filled with the canvas's zoom controls while the editor is mounted, so a bar outside it can reach them. */
    zoomRef?: { current: ZoomBridge | null };
+   /** The looking glass is for looking (contract §5.1): the canvas reads in the phone's full screen whatever the width. */
+   canvasViewOnly?: boolean;
 }
 
-function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd, onOutlineRequest, toolbarEnd, zoomRef }: DiagramEditorViewProps) {
+function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd, onOutlineRequest, toolbarEnd, zoomRef, canvasViewOnly }: DiagramEditorViewProps) {
    const ids = useId();
    const flow = useReactFlow();
    const narrow = useNarrow();
@@ -373,7 +375,7 @@ function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd
                      ? "View the diagram and tap to select. Build and edit it in the Outline."
                      : "Tab moves through components and connections. Enter selects. Arrow keys move a selected component. C connects, slash opens the Outline search, Delete removes, Command or Control Z undoes."}
                </p>
-               <CanvasView editor={editor} viewOnly={narrow} />
+               <CanvasView editor={editor} viewOnly={narrow || !!canvasViewOnly} />
                {connect ? (
                   <p className="pg-connect-status" role="status">
                      {connect.source === null ? "Pick where the arrow starts." : "Now pick where it goes."}{" "}
