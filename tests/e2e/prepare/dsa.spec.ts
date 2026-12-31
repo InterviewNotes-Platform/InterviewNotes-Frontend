@@ -223,10 +223,10 @@ function dsaApi() {
       return json(404, { detail: `unhandled synthetic route: ${path}` });
    }
 
-   return { attach: (page: Page) => page.route(`${ITEM_API_ORIGIN}/me/prep/**`, answer) };
+   return { attach: async (page: Page) => { await page.route(`${ITEM_API_ORIGIN}/me/prep/**`, answer); } };
 }
 
-const test = base.extend<{ dsa: { attach: (page: Page) => Promise<void> } }>({
+const test = base.extend<{ dsa: { attach: (page: Page) => Promise<void> } }>({  
    dsa: async ({ page }, provide) => {
       const api = dsaApi();
       await api.attach(page);
