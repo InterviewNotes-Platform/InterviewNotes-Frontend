@@ -197,10 +197,15 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
    // The mirror ref is what lets the entry effect read the pre-fold value without depending on it: depending on it
    // would re-run the effect on the very fold it performs.
    const foldedMirror = useRef(marginFolded);
-   foldedMirror.current = marginFolded;
    const entryFoldRef = useRef<boolean | null>(null);
    const foldIntentRef = useRef(false);
    const wasOpenRef = useRef(false);
+   // The mirror syncs in an effect, never during render: effects run in declaration order, and this one answers every
+   // fold change, so by the time the entry effect below reads the mirror it holds the fold as entering found it.
+   useEffect(() => {
+      foldedMirror.current = marginFolded;
+   }, [marginFolded]);
+
    useEffect(() => {
       if (!fsOpen) return;
       entryFoldRef.current = foldedMirror.current;
