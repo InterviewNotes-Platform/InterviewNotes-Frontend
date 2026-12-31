@@ -177,7 +177,8 @@ const ROUTE_DIRS = ["lessons", "problems", "knowledge", "practice", "tracks", "_
 // The private practice workspace routes (P9: attempts, history) are not catalog routes: they read the learner's own attempts in the browser with the
 // user's token, so they necessarily name the public API origin and an `[id]` segment. They have their own boundary tests (`src/lib/practice-workspace/boundary.test.ts`,
 // `src/app/practice/attempts`, `src/app/practice/history`); this guard keeps covering every other file under `practice`, the Problem index.
-const PRIVATE_PRACTICE = ["practice/attempts/", "practice/history/"];
+// The journal is the same kind of route: the learner's own private entries and plans, read in the browser through the preparation repository.
+const PRIVATE_PRACTICE = ["practice/attempts/", "practice/history/", "practice/journal/"];
 const guarded = (dir: string) => files(join(APP, dir)).filter((file) => !PRIVATE_PRACTICE.some((prefix) => relative(APP, file).startsWith(prefix)));
 const routeFiles = ROUTE_DIRS.flatMap(guarded);
 const read = (path: string) => readFileSync(path, "utf8");
