@@ -36,7 +36,7 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | nul
 export function parsePracticeQuery(raw: Record<string, string | string[] | undefined>): PracticeQuery {
    const { cursor } = raw;
    return {
-      tag: isKebab(raw.tag) ? raw.tag : null,
+      tag: isKebab(raw.tag) && !INTERNAL_TAGS.has(raw.tag) ? raw.tag : null,
       difficulty: oneOf(raw.difficulty, DIFFICULTIES),
       level: oneOf(raw.level, LEVELS),
       track: isKebab(raw.track) ? raw.track : null,
@@ -99,7 +99,19 @@ export function problemListParams(query: PracticeQuery, limit: number): CatalogI
    };
 }
 
+/**
+ * Tags that steer what the platform offers rather than what the reader browses. They stay on the metadata — the
+ * practice gating keeps reading them — but they are not topics: no displayed topic list, topic filter or topic
+ * search ever shows them.
+ */
+export const INTERNAL_TAGS: ReadonlySet<string> = new Set(["practice-ready", "practice-ai-ready"]);
+
+/** The tags a reader may see, in their original order. */
+export function visibleTopics(tags: readonly string[]): string[] {
+   return tags.filter((tag) => !INTERNAL_TAGS.has(tag));
+}
+
 /** The distinct, well-formed tags on these Problems, sorted: the topics a reader can narrow to. */
 export function problemTopics(items: readonly CatalogMeta[]): string[] {
-   return [...new Set(items.filter(({ type }) => type === "problem").flatMap(({ tags }) => tags.filter(isKebab)))].sort();
+   return [...new Set(items.filter(({ type }) => type === "problem").flatMap(({ tags }) => visibleTopics(tags.filter(isKebab))))].sort();
 }

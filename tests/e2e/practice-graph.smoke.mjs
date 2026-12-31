@@ -817,21 +817,31 @@ async function bundle(browser, fakes) {
       check(`bundle: ${name} (${path}) receives no React Flow or editor code, prefetch included`, editorFiles.length === 0 && !classify(html).xyflow, `${loaded.length} files`);
       await context.close();
    }
-   // The attempt route: the editor arrives only when a stage that shows the diagram opens.
+   // The attempt route: the canvas is always mounted in the margin arrangement (contract §5.1), so React Flow and the editor
+   // arrive by dynamic import on this route — never in the initial document or its preloads, and never on any other route.
    const { server, context, page, problems } = await newPage(browser, fakes, { width: 1280, height: 900 });
    const id = await server.seed();
    representative(fakes, server, id);
    const loaded = recorder(page);
-   await page.goto(`${APP}/practice/attempts/${id}`, { waitUntil: "load" });
+   const navigation = await page.goto(`${APP}/practice/attempts/${id}`, { waitUntil: "load" });
    await page.getByRole("heading", { level: 1 }).waitFor();
+   // Every chunk the initial document itself references — its scripts and its preload or modulepreload links — fetched and
+   // classified directly: React Flow and the editor's components may be in none of them. The document is the one the server
+   // sent, not the live DOM: the lazy canvas chunk inserts its own script and stylesheet nodes as it arrives, and those are
+   // exactly what this assertion does not forbid — the dynamic import doing its work after the document was parsed.
+   const servedHtml = navigation ? await navigation.text() : null;
+   const initialUrls = [...(servedHtml ?? "").matchAll(/<(?:script|link)[^>]+(?:src|href)="([^"]*\/_next\/[^"]*)"/g)].map((match) => new URL(match[1], APP).href);
+   const initialClassified = [];
+   for (const url of initialUrls) {
+      const body = Buffer.from(await (await fetch(url)).arrayBuffer());
+      initialClassified.push({ url: new URL(url).pathname, ...classify(body.toString("utf8")) });
+   }
+   const initialLeaks = initialClassified.filter((f) => f.xyflow || f.editor).map((f) => `${f.url} (xyflow ${f.xyflow}, editor ${f.editor})`);
+   results.bundle.attemptInitial = { referenced: initialClassified.length, leaks: initialLeaks };
+   check("bundle: the initial document and its preloads carry no React Flow or editor code", initialLeaks.length === 0, initialLeaks.join("; ") || `${initialClassified.length} chunks referenced`);
    await page.waitForTimeout(1500);
-   const beforeDesign = loaded.filter((f) => f.xyflow || f.editor).length;
-   const early = loaded.filter((f) => f.xyflow || f.editor).map((f) => `${f.url} (${f.type}, ${f.gzip} B gzip, xyflow ${f.xyflow}, editor ${f.editor})`);
-   results.bundle.attemptBeforeDiagram = early;
-   // The workspace holds the diagram's autosave engine from the start (one resource per attempt), so the graph model may load with it;
-   // React Flow and the editor's components may not, until a stage that shows the diagram opens.
-   check("bundle: the attempt route loads no React Flow code before a diagram stage opens", loaded.filter((f) => f.xyflow).length === 0, early.join("; "));
-   void beforeDesign;
+   // Whatever React Flow or editor code then arrives may do so only in lazy chunks — which the initial-document assertion
+   // above already pins — and the workspace must still reach the drawing.
    await page.getByRole("navigation", { name: "Interview stages" }).getByRole("button", { name: /^\d*\s*Design/ }).click();
    await page.locator("[data-diagram-editor] .react-flow__node-shape").first().waitFor();
    await page.waitForTimeout(800);

@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useRef, useState, type ReactNode } from "react";
-import { ReactFlowProvider } from "@xyflow/react";
-import { DiagramEditorView } from "@/components/practice-graph/DiagramEditor";
+import dynamic from "next/dynamic";
+import { Component, useCallback, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { useGraphEditorMaybe } from "@/components/practice-graph/useGraphEditor";
+import type { DiagramEditorViewProps } from "@/components/practice-graph/DiagramEditor";
 import { LIMITS } from "@/lib/practice-graph/vocabulary";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,60 @@ import type { MlSubsection } from "@/lib/practice-workspace/stages";
 import type { StageEngine } from "@/lib/practice-workspace/stageSave";
 import type { Position, ChallengeOut } from "@/lib/practice-workspace/types";
 import { MarginPanel } from "./MarginPanel";
+// The canvas is the one piece of the board that needs `@xyflow/react`: it stays in its own lazy chunk, so nothing from
+// React Flow is in the margin chrome's chunk — the graph model and the editor state load with the workspace, the drawing
+// library only when the canvas actually mounts. One lazy payload per download attempt: a failed download rejects the
+// payload forever, so the failure boundary's retry mounts a fresh one rather than rethrowing the same rejection.
+function createLazyMarginCanvas() {
+   return dynamic(() => import("./MarginCanvas").then((module) => module.MarginCanvas), {
+      ssr: false,
+      loading: () => (
+         <p role="status" className="py-12 text-center text-body text-muted-foreground">
+            Loading the drawing…
+         </p>
+      ),
+   });
+}
+const LazyMarginCanvas = createLazyMarginCanvas();
+
+/** What the canvas area shows when the drawing cannot be used, data or download alike: the written work beside it is untouched. */
+function CanvasFailure({ retry }: { retry: () => void }) {
+   return (
+      <div className="grid h-full place-items-center p-6">
+         <div role="alert" className="grid justify-items-center gap-3 rounded-lg bg-surface px-6 py-10 text-center">
+            <p className="m-0 text-body text-muted-foreground">We could not load your diagram. Your written work is not affected.</p>
+            <Button type="button" className="min-h-11" onClick={retry}>
+               Try again
+            </Button>
+         </div>
+      </div>
+   );
+}
+
+/**
+ * Catches a failed canvas download before it reaches the route error boundary: replacing the whole workspace would unmount
+ * the margin with it, cancelling the autosave of a note the learner is still writing. Here only the canvas area degrades —
+ * to the same failure state a failed diagram read shows — and the notes, the Outline and their saves carry on beside it.
+ */
+export class CanvasDownloadBoundary extends Component<{ onRetry: () => void; children: ReactNode }, { failed: boolean }> {
+   state = { failed: false };
+   static getDerivedStateFromError() {
+      return { failed: true };
+   }
+   render() {
+      if (this.state.failed) {
+         return (
+            <CanvasFailure
+               retry={() => {
+                  this.setState({ failed: false });
+                  this.props.onRetry();
+               }}
+            />
+         );
+      }
+      return this.props.children;
+   }
+}
 import type { useStageGuide } from "./useStageGuide";
 
 export type MarginDiagram =
@@ -43,20 +97,20 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
       [],
    );
    const openOutlineRef = useRef<(() => void) | null>(null);
+   // One lazy payload per download attempt: a failed download poisons its lazy payload — the rejection is cached forever —
+   // so the boundary's retry mounts a fresh type, created in the event handler rather than here. The first mount reuses the
+   // module's own, so the ordinary path creates nothing. The initializer form is not optional: the state value is itself a
+   // function component, and the direct form would have React call it as the initializer instead of storing it.
+   const [LazyCanvas, setLazyCanvas] = useState<ComponentType<DiagramEditorViewProps & { refusal: Refusal | null }>>(() => LazyMarginCanvas);
    return (
       <div className={cn("flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-background", marginFolded ? "md:flex-row" : "lg:flex-row")} data-margin-board="">
          <div className="min-w-0 flex-1">
             {diagram.kind === "ready" && editor ? (
-               <DiagramEditorView editor={editor} refusal={diagram.refusal} variant="design" canvasOverlay={canvasOverlay} hideSide onNamingAdd={onNamingAdd} onOutlineRequest={() => openOutlineRef.current?.()} />
+               <CanvasDownloadBoundary onRetry={() => setLazyCanvas(() => createLazyMarginCanvas())}>
+                  <LazyCanvas editor={editor} refusal={diagram.refusal} variant="design" canvasOverlay={canvasOverlay} hideSide onNamingAdd={onNamingAdd} onOutlineRequest={() => openOutlineRef.current?.()} />
+               </CanvasDownloadBoundary>
             ) : diagram.kind === "failed" ? (
-               <div className="grid h-full place-items-center p-6">
-                  <div role="alert" className="grid justify-items-center gap-3 rounded-lg bg-surface px-6 py-10 text-center">
-                     <p className="m-0 text-body text-muted-foreground">We could not load your diagram. Your written work is not affected.</p>
-                     <Button type="button" className="min-h-11" onClick={diagram.retry}>
-                        Try again
-                     </Button>
-                  </div>
-               </div>
+               <CanvasFailure retry={diagram.retry} />
             ) : (
                <div className="grid h-full place-items-center p-6">
                   <p role="status" className="py-12 text-center text-body text-muted-foreground">
@@ -99,8 +153,6 @@ export function MarginBoard({ diagram, readOnly, canvasOverlay, unfoldNonce, ...
       if (marginFolded) setMarginFolded(false);
    }
    return (
-      <ReactFlowProvider>
-         <Frame editor={editor} diagram={diagram} readOnly={readOnly} canvasOverlay={canvasOverlay} unfoldNonce={unfoldNonce} naming={naming} onNamingAdd={(id) => setNaming((n) => ({ nonce: n.nonce + 1, id }))} marginFolded={marginFolded} onFoldMargin={setMarginFolded} {...margin} />
-      </ReactFlowProvider>
+      <Frame editor={editor} diagram={diagram} readOnly={readOnly} canvasOverlay={canvasOverlay} unfoldNonce={unfoldNonce} naming={naming} onNamingAdd={(id) => setNaming((n) => ({ nonce: n.nonce + 1, id }))} marginFolded={marginFolded} onFoldMargin={setMarginFolded} {...margin} />
    );
 }

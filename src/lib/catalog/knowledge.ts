@@ -2,6 +2,7 @@ import { KNOWLEDGE_HREF } from "@/lib/primary-navigation";
 import type { LinkedMeta } from "./lesson";
 import { linkableEntries } from "./routes";
 import type { CatalogCategory, CatalogMeta, CatalogSection } from "./types";
+import { visibleTopics } from "./practice";
 
 export type KnowledgeCategory = Extract<CatalogCategory, "concept" | "term" | "technology" | "research" | "pattern" | "quick_reference">;
 
@@ -79,7 +80,7 @@ export function explorerHref({ group, tag, cursor }: { group?: KnowledgeGroup | 
 
 /** The distinct tags on these items, sorted: the topics a reader can narrow to. */
 export function topicsOf(items: readonly CatalogMeta[]): string[] {
-   return [...new Set(items.flatMap((item) => item.tags))].sort();
+   return [...new Set(items.flatMap((item) => visibleTopics(item.tags)))].sort();
 }
 
 export interface KnowledgeBand {

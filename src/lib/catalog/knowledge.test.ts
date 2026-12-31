@@ -151,6 +151,10 @@ describe("topicsOf", () => {
    it("lists each tag once, sorted", () => {
       expect(topicsOf([meta("knowledge.a", { tags: ["serving", "rag"] }), meta("knowledge.b", { tags: ["rag", "evaluation"] }), meta("knowledge.c")])).toEqual(["evaluation", "rag", "serving"]);
    });
+
+   it("never lists the internal practice tags, which steer the offering and are not topics", () => {
+      expect(topicsOf([meta("problem.a", { tags: ["practice-ready", "practice-ai-ready", "rag"] })])).toEqual(["rag"]);
+   });
 });
 
 describe("bandsOf", () => {
