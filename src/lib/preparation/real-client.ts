@@ -6,10 +6,14 @@
  */
 
 import {
+   isConversationPlan,
+   isConversationPlanList,
    isFlashcardDeck,
    isFlashcardDueRead,
    isExternalProblemList,
    isGoalProgress,
+   isInterviewJournalEntry,
+   isInterviewJournalEntryList,
    isMistakeList,
    isMockSessionList,
    isNextProblems,
@@ -181,6 +185,16 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
       listConfidence: (options) => read("/confidence", isPreparationConfidenceList, { topic_key: options?.topicKey, resource_kind: options?.resourceKind, resource_id: options?.resourceId, limit: options?.limit, offset: options?.offset }),
       createConfidence: (input, options) => write("POST", "/confidence", input, isPreparationConfidence, options?.idempotencyKey ?? newPreparationWriteKey("cf")),
       patchConfidence: (confidenceId, patch) => write("PATCH", `/confidence/${encodeURIComponent(confidenceId)}`, patch, isPreparationConfidence),
+      listJournalEntries: (options) => read("/journal-entries", isInterviewJournalEntryList, { limit: options?.limit, offset: options?.offset, stage: options?.stage, outcome: options?.outcome }),
+      readJournalEntry: (entryId) => read(`/journal-entries/${encodeURIComponent(entryId)}`, isInterviewJournalEntry),
+      createJournalEntry: (input, options) => write("POST", "/journal-entries", input, isInterviewJournalEntry, options?.idempotencyKey ?? newPreparationWriteKey("je")),
+      patchJournalEntry: (entryId, patch) => write("PATCH", `/journal-entries/${encodeURIComponent(entryId)}`, patch, isInterviewJournalEntry),
+      deleteJournalEntry: (entryId, version) => remove(`/journal-entries/${encodeURIComponent(entryId)}`, { version }),
+      listConversationPlans: (options) => read("/conversation-plans", isConversationPlanList, { limit: options?.limit, offset: options?.offset, status: options?.status }),
+      readConversationPlan: (planId) => read(`/conversation-plans/${encodeURIComponent(planId)}`, isConversationPlan),
+      createConversationPlan: (input, options) => write("POST", "/conversation-plans", input, isConversationPlan, options?.idempotencyKey ?? newPreparationWriteKey("cp")),
+      patchConversationPlan: (planId, patch) => write("PATCH", `/conversation-plans/${encodeURIComponent(planId)}`, patch, isConversationPlan),
+      deleteConversationPlan: (planId, version) => remove(`/conversation-plans/${encodeURIComponent(planId)}`, { version }),
       readDraft: (draftKey) => read(`/drafts/${encodeURIComponent(draftKey)}`, isPreparationDraft),
       putDraft: (draftKey, input) => write("PUT", `/drafts/${encodeURIComponent(draftKey)}`, input, isPreparationDraft),
       deleteDraft: (draftKey, version) => remove(`/drafts/${encodeURIComponent(draftKey)}`, { version }),
@@ -259,7 +273,7 @@ export function flashcardIdempotencyKey(itemId: string, cardId: string, expected
  * A fresh write key inside the backend's `^[A-Za-z0-9_-]{16,64}$` rule. The caller keeps one key for every retry
  * of the same user action, so an uncertain network answer can be retried without becoming a second record.
  */
-export function newPreparationWriteKey(prefix: "mc" | "rc" | "cf"): string {
+export function newPreparationWriteKey(prefix: "mc" | "rc" | "cf" | "je" | "cp"): string {
    const bytes = new Uint8Array(16);
    if (globalThis.crypto?.getRandomValues) {
       globalThis.crypto.getRandomValues(bytes);

@@ -9,7 +9,7 @@
 import { flashcardDueOn, flashcardIntervalDays, nextFlashcardStep, type FlashcardCardOut, type FlashcardDeck, type FlashcardDueItem, type FlashcardScheduling } from "./flashcards";
 import { PreparationReadError } from "./real-client";
 import type { PreparationRepository } from "./repository";
-import type { EvidenceSummary, ExternalProblemList, GoalProgress, MistakeList, MockSessionList, NextProblems, PreparationConfidence, PreparationDraft, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionScheduleList, RevisionOutcome, SkillEvidenceAttempt, SkillEvidenceRead, SkillEvidenceSkill } from "./types";
+import type { ConversationPlan, EvidenceSummary, InterviewJournalEntry, ExternalProblemList, GoalProgress, MistakeList, MockSessionList, NextProblems, PreparationConfidence, PreparationDraft, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionScheduleList, RevisionOutcome, SkillEvidenceAttempt, SkillEvidenceRead, SkillEvidenceSkill } from "./types";
 
 const ref = (kind: "catalog_item" | "mistake" | "mock_session", id: string) => ({ kind, id, schema_version: "in.prep-resource/1" as const });
 
@@ -725,6 +725,57 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
    };
    const mistakeRows: PrepMistake[] = (isNew ? NEW_LEARNER.mistakes.items : FIXTURE_MISTAKES).map((mistake) => ({ ...mistake, topic_keys: [...mistake.topic_keys] }));
    const confidenceRows: PreparationConfidence[] = [];
+   const journalRows: InterviewJournalEntry[] = isNew
+      ? []
+      : [
+           {
+              id: "7c3d1a00-0000-4000-8000-000000000001",
+              title: "System design, sample company",
+              stage: "system_design",
+              company: "Sample company",
+              role: null,
+              mission_id: null,
+              mission_title: null,
+              interview_on: "2026-12-29",
+              format: "remote_video",
+              outcome: "pending",
+              sensitivity: "normal",
+              tags: [],
+              reflection: "Synthetic reflection text.",
+              questions_recalled: "Synthetic question one.",
+              lessons: "Synthetic lesson.",
+              next_actions: "",
+              created_at: "2026-12-29T10:00:00Z",
+              updated_at: "2026-12-29T10:00:00Z",
+              version: 1,
+           },
+        ];
+   const planRows: ConversationPlan[] = isNew
+      ? []
+      : [
+           {
+              id: "7c3d1a00-0000-4000-8000-000000000002",
+              title: "A conversation that is coming up",
+              kind: "manager_update",
+              goal: "Synthetic goal for the conversation.",
+              audience: "Hiring manager",
+              mission_id: null,
+              mission_title: null,
+              planned_on: "2027-01-04",
+              opening: "",
+              key_points: "Synthetic key points.",
+              objections_responses: "",
+              desired_commitment: "",
+              audience_concerns: "",
+              context: "",
+              outcome_reflection: "",
+              status: "preparing",
+              sensitivity: "normal",
+              created_at: "2026-12-28T10:00:00Z",
+              updated_at: "2026-12-28T10:00:00Z",
+              version: 1,
+           },
+        ];
    const draftRows = new Map<string, PreparationDraft>();
    let draftClock = 0;
    let writeCounter = 0;
@@ -879,6 +930,138 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
          row.version += 1;
          row.updated_at = "2026-12-25T11:00:00Z";
          return { ...row, resource: row.resource ? { ...row.resource } : null };
+      },
+      listJournalEntries: async (options) => {
+         const filtered = journalRows.filter((row) => (options?.stage !== undefined ? row.stage === options.stage : true) && (options?.outcome !== undefined ? row.outcome === options.outcome : true));
+         const start = options?.offset ?? 0;
+         const limit = options?.limit ?? 25;
+         return { items: filtered.slice(start, start + limit).map((row) => ({ ...row, tags: [...row.tags] })), total: filtered.length };
+      },
+      readJournalEntry: async (entryId) => {
+         const row = journalRows.find((item) => item.id === entryId);
+         if (!row) throw new PreparationReadError("read failed: 404", { code: "not_found", status: 404 });
+         return { ...row, tags: [...row.tags] };
+      },
+      createJournalEntry: async (input) => {
+         writeCounter += 1;
+         const row: InterviewJournalEntry = {
+            id: `7c3d1a00-0000-4000-8000-${String(writeCounter + 200).padStart(12, "0")}`,
+            title: input.title,
+            stage: input.stage,
+            company: input.company ?? null,
+            role: input.role ?? null,
+            interview_on: input.interview_on ?? null,
+            format: input.format ?? "unknown",
+            outcome: input.outcome ?? "unknown",
+            sensitivity: input.sensitivity ?? "normal",
+            tags: [...(input.tags ?? [])],
+            reflection: input.reflection ?? "",
+            questions_recalled: input.questions_recalled ?? "",
+            lessons: input.lessons ?? "",
+            next_actions: input.next_actions ?? "",
+            mission_id: input.mission_id ?? null,
+            mission_title: null,
+            created_at: "2026-12-25T10:00:00Z",
+            updated_at: "2026-12-25T10:00:00Z",
+            version: 1,
+         };
+         journalRows.unshift(row);
+         removeMatchingDraft("interview-journal:new", input.source_draft_version);
+         return { ...row, tags: [...row.tags] };
+      },
+      patchJournalEntry: async (entryId, patch) => {
+         const row = journalRows.find((item) => item.id === entryId);
+         if (!row || row.version !== patch.version) throw new PreparationReadError("write failed: 409", { conflict: true, code: "version_conflict", status: 409 });
+         if (patch.title !== undefined) row.title = patch.title;
+         if (patch.stage !== undefined) row.stage = patch.stage;
+         if (patch.company !== undefined) row.company = patch.company;
+         if (patch.role !== undefined) row.role = patch.role;
+         if (patch.interview_on !== undefined) row.interview_on = patch.interview_on;
+         if (patch.format !== undefined) row.format = patch.format;
+         if (patch.outcome !== undefined) row.outcome = patch.outcome;
+         if (patch.sensitivity !== undefined) row.sensitivity = patch.sensitivity;
+         if (patch.tags !== undefined) row.tags = [...patch.tags];
+         if (patch.reflection !== undefined) row.reflection = patch.reflection;
+         if (patch.questions_recalled !== undefined) row.questions_recalled = patch.questions_recalled;
+         if (patch.lessons !== undefined) row.lessons = patch.lessons;
+         if (patch.next_actions !== undefined) row.next_actions = patch.next_actions;
+         if (patch.mission_id !== undefined) row.mission_id = patch.mission_id;
+         row.version += 1;
+         row.updated_at = "2026-12-25T11:00:00Z";
+         removeMatchingDraft(`interview-journal:${entryId}`, patch.source_draft_version);
+         return { ...row, tags: [...row.tags] };
+      },
+      deleteJournalEntry: async (entryId, version) => {
+         const index = journalRows.findIndex((item) => item.id === entryId);
+         if (index < 0 || journalRows[index].version !== version) throw new PreparationReadError("delete failed: 409", { conflict: true, code: "version_conflict", status: 409 });
+         journalRows.splice(index, 1);
+      },
+      listConversationPlans: async (options) => {
+         const filtered = planRows.filter((row) => (options?.status !== undefined ? row.status === options.status : true));
+         const start = options?.offset ?? 0;
+         const limit = options?.limit ?? 25;
+         return { items: filtered.slice(start, start + limit).map((row) => ({ ...row })), total: filtered.length };
+      },
+      readConversationPlan: async (planId) => {
+         const row = planRows.find((item) => item.id === planId);
+         if (!row) throw new PreparationReadError("read failed: 404", { code: "not_found", status: 404 });
+         return { ...row };
+      },
+      createConversationPlan: async (input) => {
+         writeCounter += 1;
+         const row: ConversationPlan = {
+            id: `7c3d1a00-0000-4000-8000-${String(writeCounter + 300).padStart(12, "0")}`,
+            title: input.title,
+            kind: input.kind,
+            goal: input.goal,
+            audience: input.audience ?? null,
+            mission_id: input.mission_id ?? null,
+            mission_title: null,
+            planned_on: input.planned_on ?? null,
+            opening: input.opening ?? "",
+            key_points: input.key_points ?? "",
+            objections_responses: input.objections_responses ?? "",
+            desired_commitment: input.desired_commitment ?? "",
+            audience_concerns: input.audience_concerns ?? "",
+            context: input.context ?? "",
+            outcome_reflection: input.outcome_reflection ?? "",
+            status: input.status ?? "preparing",
+            sensitivity: input.sensitivity ?? "normal",
+            created_at: "2026-12-25T10:00:00Z",
+            updated_at: "2026-12-25T10:00:00Z",
+            version: 1,
+         };
+         planRows.unshift(row);
+         removeMatchingDraft("conversation-plan:new", input.source_draft_version);
+         return { ...row };
+      },
+      patchConversationPlan: async (planId, patch) => {
+         const row = planRows.find((item) => item.id === planId);
+         if (!row || row.version !== patch.version) throw new PreparationReadError("write failed: 409", { conflict: true, code: "version_conflict", status: 409 });
+         if (patch.title !== undefined) row.title = patch.title;
+         if (patch.kind !== undefined) row.kind = patch.kind;
+         if (patch.goal !== undefined) row.goal = patch.goal;
+         if (patch.audience !== undefined) row.audience = patch.audience;
+         if (patch.planned_on !== undefined) row.planned_on = patch.planned_on;
+         if (patch.opening !== undefined) row.opening = patch.opening;
+         if (patch.key_points !== undefined) row.key_points = patch.key_points;
+         if (patch.objections_responses !== undefined) row.objections_responses = patch.objections_responses;
+         if (patch.desired_commitment !== undefined) row.desired_commitment = patch.desired_commitment;
+         if (patch.audience_concerns !== undefined) row.audience_concerns = patch.audience_concerns;
+         if (patch.context !== undefined) row.context = patch.context;
+         if (patch.outcome_reflection !== undefined) row.outcome_reflection = patch.outcome_reflection;
+         if (patch.status !== undefined) row.status = patch.status;
+         if (patch.sensitivity !== undefined) row.sensitivity = patch.sensitivity;
+         if (patch.mission_id !== undefined) row.mission_id = patch.mission_id;
+         row.version += 1;
+         row.updated_at = "2026-12-25T11:00:00Z";
+         removeMatchingDraft(`conversation-plan:${planId}`, patch.source_draft_version);
+         return { ...row };
+      },
+      deleteConversationPlan: async (planId, version) => {
+         const index = planRows.findIndex((item) => item.id === planId);
+         if (index < 0 || planRows[index].version !== version) throw new PreparationReadError("delete failed: 409", { conflict: true, code: "version_conflict", status: 409 });
+         planRows.splice(index, 1);
       },
       readDraft: async (draftKey) => {
          const row = draftRows.get(draftKey);

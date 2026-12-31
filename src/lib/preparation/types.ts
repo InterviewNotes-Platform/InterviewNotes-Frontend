@@ -620,3 +620,173 @@ export type SkillEvidenceRead = {
       outside_display_window: number;
    };
 };
+
+/* ------------------------------------------------- interview journal + conversation plans (D4.6) */
+
+export const JOURNAL_STAGES = [
+   "recruiter_screen",
+   "coding",
+   "system_design",
+   "low_level_design",
+   "behavioral",
+   "hiring_manager",
+   "case_or_take_home",
+   "onsite_loop",
+   "executive",
+   "other",
+] as const;
+export type JournalStage = (typeof JOURNAL_STAGES)[number];
+
+export const JOURNAL_FORMATS = ["remote_video", "phone", "onsite", "written_async", "unknown"] as const;
+export type JournalFormat = (typeof JOURNAL_FORMATS)[number];
+
+/** Learner-entered, never measured: the system neither knows nor verifies what a company decided (contract §11). */
+export const JOURNAL_OUTCOMES = ["unknown", "pending", "advanced", "rejected", "offer", "withdrawn"] as const;
+export type JournalOutcome = (typeof JOURNAL_OUTCOMES)[number];
+
+/** `confidential` only means the learner asked the entry to be marked; the screen explains what that does, nothing more (§11). */
+export const JOURNAL_SENSITIVITIES = ["normal", "confidential"] as const;
+export type JournalSensitivity = (typeof JOURNAL_SENSITIVITIES)[number];
+
+export type InterviewJournalEntry = {
+   id: string;
+   title: string;
+   stage: JournalStage;
+   company: string | null;
+   role: string | null;
+   mission_id: string | null;
+   /** Read-time resolution of the weak mission reference; null when the mission is gone (contract §4 rule 4). */
+   mission_title: string | null;
+   interview_on: string | null;
+   format: JournalFormat;
+   outcome: JournalOutcome;
+   sensitivity: JournalSensitivity;
+   tags: string[];
+   reflection: string;
+   questions_recalled: string;
+   lessons: string;
+   next_actions: string;
+   created_at: string;
+   updated_at: string;
+   version: number;
+};
+
+export type InterviewJournalEntryList = { items: InterviewJournalEntry[]; total: number };
+
+export type JournalEntryCreateInput = {
+   title: string;
+   stage: JournalStage;
+   company?: string | null;
+   role?: string | null;
+   mission_id?: string | null;
+   interview_on?: string | null;
+   format?: JournalFormat;
+   outcome?: JournalOutcome;
+   sensitivity?: JournalSensitivity;
+   tags?: string[];
+   reflection?: string;
+   questions_recalled?: string;
+   lessons?: string;
+   next_actions?: string;
+   source_draft_version?: number;
+};
+
+export type JournalEntryPatchInput = {
+   title?: string;
+   stage?: JournalStage;
+   company?: string | null;
+   role?: string | null;
+   mission_id?: string | null;
+   interview_on?: string | null;
+   format?: JournalFormat;
+   outcome?: JournalOutcome;
+   sensitivity?: JournalSensitivity;
+   tags?: string[];
+   reflection?: string;
+   questions_recalled?: string;
+   lessons?: string;
+   next_actions?: string;
+   source_draft_version?: number;
+   version: number;
+};
+
+export const PLAN_KINDS = [
+   "interview_answer",
+   "workplace_conflict",
+   "feedback",
+   "negotiation",
+   "escalation",
+   "manager_update",
+   "executive_update",
+   "high_stakes_conversation",
+   "other",
+] as const;
+export type PlanKind = (typeof PLAN_KINDS)[number];
+
+/** Learner-entered, never measured (contract §5 rule 3). */
+export const PLAN_STATUSES = ["preparing", "ready", "used", "archived"] as const;
+export type PlanStatus = (typeof PLAN_STATUSES)[number];
+
+export type ConversationPlan = {
+   id: string;
+   title: string;
+   kind: PlanKind;
+   goal: string;
+   audience: string | null;
+   mission_id: string | null;
+   mission_title: string | null;
+   planned_on: string | null;
+   opening: string;
+   key_points: string;
+   objections_responses: string;
+   desired_commitment: string;
+   audience_concerns: string;
+   context: string;
+   outcome_reflection: string;
+   status: PlanStatus;
+   sensitivity: JournalSensitivity;
+   created_at: string;
+   updated_at: string;
+   version: number;
+};
+
+export type ConversationPlanList = { items: ConversationPlan[]; total: number };
+
+export type ConversationPlanCreateInput = {
+   title: string;
+   kind: PlanKind;
+   goal: string;
+   audience?: string | null;
+   mission_id?: string | null;
+   planned_on?: string | null;
+   opening?: string;
+   key_points?: string;
+   objections_responses?: string;
+   desired_commitment?: string;
+   audience_concerns?: string;
+   context?: string;
+   outcome_reflection?: string;
+   status?: PlanStatus;
+   sensitivity?: JournalSensitivity;
+   source_draft_version?: number;
+};
+
+export type ConversationPlanPatchInput = {
+   title?: string;
+   kind?: PlanKind;
+   goal?: string;
+   audience?: string | null;
+   mission_id?: string | null;
+   planned_on?: string | null;
+   opening?: string;
+   key_points?: string;
+   objections_responses?: string;
+   desired_commitment?: string;
+   audience_concerns?: string;
+   context?: string;
+   outcome_reflection?: string;
+   status?: PlanStatus;
+   sensitivity?: JournalSensitivity;
+   source_draft_version?: number;
+   version: number;
+};
