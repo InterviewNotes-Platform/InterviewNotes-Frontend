@@ -546,12 +546,15 @@ function YourWork({ read, repository, ownerId, onChanged }: { read: DsaQuestionR
       setBusy(true);
       setError(null);
       setSaved(false);
+      const submittedCode = code;
       repository.createSubmission(row.id, { language, solution_text: code, execution_result: result, note: note || undefined }).then(
          () => {
             setBusy(false);
             setSaved(true);
             setConfirmingEmpty(false);
-            if (ownerId) removeStored(draftKey(ownerId, questionId));
+            // The draft is removed only when it still holds exactly what was kept: edits typed while
+            // the save was in flight are newer work and stay on the device (Devin Review on #309).
+            if (ownerId && readStored(draftKey(ownerId, questionId)) === submittedCode) removeStored(draftKey(ownerId, questionId));
             setNote("");
             setResult("unrun");
             onChanged();
