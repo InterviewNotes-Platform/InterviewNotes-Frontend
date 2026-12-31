@@ -361,6 +361,21 @@ function NewEntryPicker({ repository, onCancel, onCreated }: { repository: Prepa
    const [failed, setFailed] = useState(false);
    const draftVersion = useRef(0);
    const backupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+   const draftRead = useRef(false);
+   useEffect(() => {
+      if (draftRead.current) return;
+      draftRead.current = true;
+      /* Words backed up before a crash or a cancel come back when the picker opens again. */
+      repository
+         .readDraft("interview-journal:new")
+         .then((draft) => {
+            draftVersion.current = draft.version;
+            const fields = (draft.payload as { fields?: Record<string, unknown> }).fields ?? {};
+            if (typeof fields.title === "string" && fields.title) setTitle((current) => current || fields.title as string);
+         })
+         .catch(() => {});
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [repository]);
    const submit = async () => {
       if (!title.trim() || busy) return;
       setBusy(true);
@@ -445,6 +460,21 @@ function NewPlanPicker({ repository, onCancel, onCreated }: { repository: Prepar
    const [failed, setFailed] = useState(false);
    const draftVersion = useRef(0);
    const backupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+   const draftRead = useRef(false);
+   useEffect(() => {
+      if (draftRead.current) return;
+      draftRead.current = true;
+      repository
+         .readDraft("conversation-plan:new")
+         .then((draft) => {
+            draftVersion.current = draft.version;
+            const fields = (draft.payload as { fields?: Record<string, unknown> }).fields ?? {};
+            if (typeof fields.title === "string" && fields.title) setTitle((current) => current || fields.title as string);
+            if (typeof fields.goal === "string" && fields.goal) setGoal((current) => current || fields.goal as string);
+         })
+         .catch(() => {});
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [repository]);
 
    const submit = async () => {
       if (!title.trim() || !goal.trim() || busy) return;

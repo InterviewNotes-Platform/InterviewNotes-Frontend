@@ -192,4 +192,35 @@ describe("the interview journal screen", () => {
       fireEvent.click(screen.getByRole("button", { name: "Try again" }));
       expect(await screen.findByText("Saved", {}, { timeout: 4000 })).toBeInTheDocument();
    });
+
+   it("the new-entry picker restores words backed up before a cancel", async () => {
+      const repository = fixturePreparationRepository("new");
+      renderScreen(repository);
+      fireEvent.click((await screen.findAllByRole("button", { name: "+ New entry" }))[0]);
+      fireEvent.change(await screen.findByLabelText("What do you call it"), { target: { value: "Half-typed title" } });
+      await waitFor(async () => {
+         const draft = await repository.readDraft("interview-journal:new").catch(() => null);
+         expect(draft).not.toBeNull();
+      }, { timeout: 4000 });
+      fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+      fireEvent.click((await screen.findAllByRole("button", { name: "+ New entry" }))[0]);
+      expect(await screen.findByLabelText("What do you call it")).toHaveValue("Half-typed title");
+   });
+
+   it("the new-plan picker restores words backed up before a cancel", async () => {
+      const repository = fixturePreparationRepository("new");
+      renderScreen(repository);
+      fireEvent.click(await screen.findByRole("button", { name: "+ New conversation" }));
+      fireEvent.change(await screen.findByLabelText("What do you call it"), { target: { value: "Half-typed plan" } });
+      fireEvent.change(screen.getByLabelText("What you want from it"), { target: { value: "Half-typed goal" } });
+      await waitFor(async () => {
+         const draft = await repository.readDraft("conversation-plan:new").catch(() => null);
+         expect(draft).not.toBeNull();
+      }, { timeout: 4000 });
+      fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+      fireEvent.click(await screen.findByRole("button", { name: "+ New conversation" }));
+      expect(await screen.findByLabelText("What do you call it")).toHaveValue("Half-typed plan");
+      expect(screen.getByLabelText("What you want from it")).toHaveValue("Half-typed goal");
+   });
 });
+
