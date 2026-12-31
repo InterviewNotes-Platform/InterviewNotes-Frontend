@@ -9,7 +9,7 @@ import { SignInState, useSignin } from "@/components/preparation/reads";
 import { createMemoryDiagramClient, memoryDiagramClient, type MemoryDiagramClient } from "@/lib/memory-diagrams/client";
 import { memoryDiagramTitle } from "@/lib/memory-diagrams/titles";
 import type { MemoryDiagramAttempt, MemoryDiagramAttemptList } from "@/lib/memory-diagrams/types";
-import { useSessionOwner } from "@/hooks/use-session-owner";
+import { useSessionGeneration } from "@/hooks/use-session-owner";
 
 interface Props {
    apiUrl?: string;
@@ -32,9 +32,9 @@ function when(iso: string): string {
 /** The complete bounded owner list. Titles come only from ordinary current catalog metadata; a failed lookup is the
     contract's generic title, never a raw content or interaction id. */
 export function MemoryDrawingsList(props: Props) {
-   const owner = useSessionOwner();
+   const generation = useSessionGeneration();
    // Private rows belong to exactly one session identity; another account starts from nothing, never the prior rows.
-   return <MemoryDrawingsListSession key={owner ?? "signed-out"} {...props} />;
+   return <MemoryDrawingsListSession key={generation} {...props} />;
 }
 
 function MemoryDrawingsListSession({ apiUrl, fetch: injectedFetch, getAccessToken }: Props) {

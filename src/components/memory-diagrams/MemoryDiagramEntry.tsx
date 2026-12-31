@@ -9,7 +9,7 @@ import { memoryDiagramEnabled } from "@/lib/memory-diagrams/flag";
 import { markMemoryStudyOnce } from "@/lib/memory-diagrams/studyMarkers";
 import type { MemoryDiagramAttemptList } from "@/lib/memory-diagrams/types";
 import { useSignin, SignInState } from "@/components/preparation/reads";
-import { useSessionOwner } from "@/hooks/use-session-owner";
+import { useSessionGeneration } from "@/hooks/use-session-owner";
 
 interface Props {
    contentId: string;
@@ -25,9 +25,9 @@ type ListState = { kind: "idle" } | { kind: "loading" } | { kind: "failed" } | {
 /** The quiet entry under an eligible served diagram. It reads the complete bounded list before deciding
     Start, Continue or a limit explanation; a failed read never guesses. */
 export function MemoryDiagramEntry(props: Props) {
-   const owner = useSessionOwner();
+   const generation = useSessionGeneration();
    // Whether this account has an active drawing is private too; account changes re-read it from nothing.
-   return <MemoryDiagramEntrySession key={owner ?? "signed-out"} {...props} />;
+   return <MemoryDiagramEntrySession key={generation} {...props} />;
 }
 
 function MemoryDiagramEntrySession({ contentId, interactionId, title, apiUrl, fetch: injectedFetch, getAccessToken }: Props) {

@@ -98,6 +98,17 @@ describe("one memory drawing", () => {
       expect(screen.queryByTestId("memory-board")).toBeNull();
    });
 
+   it("keeps the immediate post-start study sitting when the first auth identity event arrives", async () => {
+      const api = createMemoryDiagramFakeApi();
+      api.seedAttempt({ id: ID });
+      markMemoryStudyOnce(ID);
+      renderPage(api);
+      expect((await screen.findAllByText("Synthetic request path")).length).toBeGreaterThan(0);
+      act(() => authEvent("SIGNED_IN", "ada"));
+      expect((await screen.findAllByText("Synthetic request path")).length).toBeGreaterThan(0);
+      expect(screen.queryByText("Only your own saved drawing is here. There is no peek at the diagram you studied.")).toBeNull();
+   });
+
    it("uses the exact conservative wording for publication movement in study without calling it a diagram change", async () => {
       const api = createMemoryDiagramFakeApi();
       api.seedAttempt({ id: ID, newer_content_available: true });
