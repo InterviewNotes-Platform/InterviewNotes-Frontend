@@ -64,6 +64,19 @@ export function useInterviewTimer(initial: AttemptDetailOut, active: boolean) {
       return () => clearInterval(interval);
    }, [read, paused]);
 
+   // A freshly expired countdown is the one moment a stale read does real harm: the answer it came from can predate a
+   // pause the server opened for AI work still in flight. Re-read once per flip; a paused or unexpired answer clears it.
+   const flipChecked = useRef(false);
+   useEffect(() => {
+      if (!timeUp) {
+         flipChecked.current = false;
+         return;
+      }
+      if (!active || flipChecked.current) return;
+      flipChecked.current = true;
+      reread();
+   }, [timeUp, active, reread]);
+
    return { read, reread, timeUp };
 }
 

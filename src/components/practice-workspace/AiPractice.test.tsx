@@ -1195,6 +1195,54 @@ describe("the AI interviewer in an interview-format attempt", () => {
       expect(screen.getByText(/the interviewer has stopped/)).toBeInTheDocument();
       vi.useRealTimers();
    }, 20000);
+
+   it("corrects a false time-up when the re-read finds the clock paused for in-flight work", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const rig = await seedAiInterview(5);
+      await renderAttempt(rig);
+      await screen.findByRole("textbox", { name: "Your answer or question" });
+      // The platform opened a pause for its own work, but the page's last read predates it — the countdown hits zero.
+      rig.store.setInterviewPause(rig.id, true);
+      const readsBefore = rig.store.calls("get_attempt").length;
+      vi.setSystemTime(Date.now() + 6 * 60_000);
+      // Time up may flash, but the flip triggers exactly one re-read, and the paused answer clears it again.
+      await vi.waitFor(() => expect(screen.getByRole("timer")).toHaveTextContent("Clock paused"), { timeout: 8000 });
+      expect(screen.queryByText(/the interviewer has stopped/)).not.toBeInTheDocument();
+      // The expired tick recomputes against the paused read within a second and the controls open again.
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Still time to ask" } });
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled(), { timeout: 8000 });
+      // The pause is open, so the four-second polling resumes the watch — the flip re-read itself fired once.
+      expect(rig.store.calls("get_attempt").length).toBeGreaterThan(readsBefore);
+      vi.useRealTimers();
+   }, 20000);
+
+   it("withdraws Try again once the clock confirms time is up", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const rig = await seedAiInterview(5);
+      await renderAttempt(rig);
+      await screen.findByRole("textbox", { name: "Your answer or question" });
+      rig.api.failNext("network");
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "A question in time" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
+      vi.setSystemTime(Date.now() + 6 * 60_000);
+      await vi.waitFor(() => expect(screen.getByRole("timer")).toHaveTextContent("Time is up"), { timeout: 8000 });
+      expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+      // The message itself stays: what happened is still explained.
+      expect(screen.getByText(/could not confirm/)).toBeInTheDocument();
+      vi.useRealTimers();
+   }, 20000);
+
+   it("announces the time-up note to a screen reader", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const rig = await seedAiInterview(5);
+      await renderAttempt(rig);
+      await screen.findByRole("textbox", { name: "Your answer or question" });
+      vi.setSystemTime(Date.now() + 6 * 60_000);
+      const note = await screen.findByText(/Nothing is lost/, undefined, { timeout: 8000 });
+      expect(note).toHaveAttribute("role", "status");
+      vi.useRealTimers();
+   }, 20000);
 });
 
 describe("the final-evaluation wire additions (contract baseline §§6/7)", () => {

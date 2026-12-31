@@ -845,7 +845,9 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          const record = records.get(id)!;
          if (open && !record.pauseOpen) {
             const start = Date.now();
-            record.pauseOpen = { startedRealMs: start, maximumEndRealMs: start + 60_000 };
+            // The cap only shapes the projected end the wire carries; tests jump minutes at a time, so the double's cap is
+            // generous enough to still be open after a jump. The real cap is the server's business, not the page's.
+            record.pauseOpen = { startedRealMs: start, maximumEndRealMs: start + 30 * 60_000 };
          } else if (!open && record.pauseOpen) {
             record.pausedTotalMs += Math.max(0, Math.min(Date.now(), record.pauseOpen.maximumEndRealMs) - record.pauseOpen.startedRealMs);
             record.pauseOpen = null;
