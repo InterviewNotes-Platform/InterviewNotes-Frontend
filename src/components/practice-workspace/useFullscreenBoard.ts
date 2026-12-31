@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 
 // A phone in either orientation (contract §5.1): portrait width, or the shallow height a phone shows turned sideways.
 // Width alone flips false the moment the learner physically rotates into the very landscape the sheet imitates — and
-// with it the read-only looking glass. The height bound stays clear of tablets and laptops even in small windows.
-const PHONE = "(max-width: 767px), (orientation: landscape) and (max-height: 500px)";
+// with it the read-only looking glass. The landscape clause asks for a coarse pointer as well: a short desktop window
+// shares the height but not the touch screen, and it must keep the computer's full screen.
+const PHONE = "(max-width: 767px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse)";
 
 // jsdom carries no matchMedia: an unimplemented platform means no phone width, not a crash.
 const phoneQuery = () => (typeof window.matchMedia === "function" ? window.matchMedia(PHONE) : null);
