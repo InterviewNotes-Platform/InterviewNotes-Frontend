@@ -122,7 +122,7 @@ export function StartPracticeDialog({ contentId, seniorities, aiAvailable = fals
                      </Dialog.Description>
                      <div className="grid gap-2">
                         <p className="m-0 text-body font-semibold">Practice style</p>
-                        <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label={aiAvailable ? "Choose self-guided or AI-guided practice" : "Choose self-guided practice"}>
+                        <div className={`grid gap-2 ${aiAvailable ? "sm:grid-cols-2" : "sm:grid-cols-1"}`} role="group" aria-label={aiAvailable ? "Choose self-guided or AI-guided practice" : "Choose self-guided practice"}>
                            {(
                               [
                                  ["self", "Self-guided", "Work by yourself with the stage guide."],
