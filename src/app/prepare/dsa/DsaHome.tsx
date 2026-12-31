@@ -54,6 +54,13 @@ function stateWords(question: DsaBankQuestion): string {
    return "Attempted";
 }
 
+function stateCategory(question: DsaBankQuestion): string {
+   const state = question.state;
+   if (!state || state.status === "abandoned") return "Not started";
+   if (state.status === "solved") return "Solved";
+   return "Attempted";
+}
+
 function questionHref(question: DsaBankQuestion): string {
    return `/prepare/dsa/questions/${encodeURIComponent(question.id)}`;
 }
@@ -160,6 +167,48 @@ export function DsaHome({ repository: injected }: { repository?: DsaRepository }
    const next = queue?.items[0] ?? null;
    const rest = queue?.items.slice(1) ?? [];
 
+   // The queue drives what is next for whichever lens is open — a company set gets the same next
+   // question and then-today as a path, since its queue read is lens-shaped exactly the same.
+   const queueSections = (
+      <>
+         {next ? (
+            <section aria-label="Next question" className="mt-4 rounded-lg border border-border p-5">
+               <h2 className="text-lg font-semibold">
+                  <Link href={`/prepare/dsa/questions/${encodeURIComponent(next.question_id)}`} className="underline-offset-4 hover:underline">
+                     {next.title}
+                  </Link>
+               </h2>
+               <p className="mt-1 text-sm text-muted-foreground">{next.reason}</p>
+               {next.module && mode === "learning" ? <p className="mt-1 text-sm text-muted-foreground">{next.module}</p> : null}
+               <Link
+                  href={`/prepare/dsa/questions/${encodeURIComponent(next.question_id)}`}
+                  className="mt-3 inline-flex min-h-11 items-center rounded-md bg-[var(--primary-text)] px-4 font-medium text-white"
+               >
+                  Open question
+               </Link>
+            </section>
+         ) : (
+            <p className="mt-4 text-muted-foreground">Nothing is suggested right now.</p>
+         )}
+
+         {rest.length > 0 ? (
+            <section aria-label="Then today" className="mt-4">
+               <h2 className="text-lg font-semibold">Then today</h2>
+               <ul className="mt-2 divide-y divide-border rounded-lg border border-border">
+                  {rest.map((item) => (
+                     <li key={item.question_id}>
+                        <Link href={`/prepare/dsa/questions/${encodeURIComponent(item.question_id)}`} className="flex min-h-11 items-center justify-between px-4 hover:bg-accent/60">
+                           <span>{item.title}</span>
+                           <span className="text-sm text-muted-foreground">{item.reason}</span>
+                        </Link>
+                     </li>
+                  ))}
+               </ul>
+            </section>
+         ) : null}
+      </>
+   );
+
    return (
       <div data-dsa-home="">
          <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground">
@@ -264,7 +313,12 @@ export function DsaHome({ repository: injected }: { repository?: DsaRepository }
             <div className="order-1 md:order-2">
                {load === "loading" ? <p className="text-muted-foreground">Loading your practice…</p> : null}
 
-               {load === "ready" && company ? <CompanyView company={company} mode={mode} /> : null}
+               {load === "ready" && company ? (
+                  <>
+                     {queueSections}
+                     <CompanyView company={company} mode={mode} />
+                  </>
+               ) : null}
 
                {load === "ready" && path ? (
                   <>
@@ -278,41 +332,8 @@ export function DsaHome({ repository: injected }: { repository?: DsaRepository }
                         ) : null}
                      </section>
 
-                     {next ? (
-                        <section aria-label="Next question" className="mt-4 rounded-lg border border-border p-5">
-                           <h2 className="text-lg font-semibold">
-                              <Link href={`/prepare/dsa/questions/${encodeURIComponent(next.question_id)}`} className="underline-offset-4 hover:underline">
-                                 {next.title}
-                              </Link>
-                           </h2>
-                           <p className="mt-1 text-sm text-muted-foreground">{next.reason}</p>
-                           {next.module && mode === "learning" ? <p className="mt-1 text-sm text-muted-foreground">{next.module}</p> : null}
-                           <Link
-                              href={`/prepare/dsa/questions/${encodeURIComponent(next.question_id)}`}
-                              className="mt-3 inline-flex min-h-11 items-center rounded-md bg-[var(--primary-text)] px-4 font-medium text-white"
-                           >
-                              Open question
-                           </Link>
-                        </section>
-                     ) : (
-                        <p className="mt-4 text-muted-foreground">Nothing is suggested right now.</p>
-                     )}
+                     {queueSections}
 
-                     {rest.length > 0 ? (
-                        <section aria-label="Then today" className="mt-4">
-                           <h2 className="text-lg font-semibold">Then today</h2>
-                           <ul className="mt-2 divide-y divide-border rounded-lg border border-border">
-                              {rest.map((item) => (
-                                 <li key={item.question_id}>
-                                    <Link href={`/prepare/dsa/questions/${encodeURIComponent(item.question_id)}`} className="flex min-h-11 items-center justify-between px-4 hover:bg-accent/60">
-                                       <span>{item.title}</span>
-                                       <span className="text-sm text-muted-foreground">{item.reason}</span>
-                                    </Link>
-                                 </li>
-                              ))}
-                           </ul>
-                        </section>
-                     ) : null}
 
                      <PathTable path={path} mode={mode} query={query} stateFilter={stateFilter} onQuery={setQuery} onStateFilter={setStateFilter} />
                   </>
@@ -341,7 +362,9 @@ function PathTable({
 }) {
    const filtered = path.questions.filter((question) => {
       if (query && !question.title.toLowerCase().includes(query.toLowerCase())) return false;
-      if (stateFilter && stateWords(question) !== stateFilter && !(stateFilter === "Not started" && stateWords(question) === "Not started")) return false;
+      // The filter matches the underlying state, never the display label: "Solved, due 3 Jan" is
+      // still a solved question when the filter says Solved.
+      if (stateFilter && stateCategory(question) !== stateFilter) return false;
       return true;
    });
 
