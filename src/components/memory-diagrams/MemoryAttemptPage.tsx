@@ -195,6 +195,13 @@ export function MemoryAttemptPage({ attemptId, apiUrl, fetch: injectedFetch, get
       return diffDiagram(current.draft, current.saved) === null && current.phase !== "conflict" && current.phase !== "invalid" && current.phase !== "offline" && current.phase !== "saving";
    }, [engine]);
    useLeaveGuard({ active: Boolean(engine && detailValue?.status === "active" && pending), settle });
+   // In-app exits can try to save first; a reload or tab close cannot. Warn there while the server lacks the drawing.
+   useEffect(() => {
+      if (!engine || detailValue?.status !== "active" || !pending) return;
+      const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+      window.addEventListener("beforeunload", warn);
+      return () => window.removeEventListener("beforeunload", warn);
+   }, [engine, detailValue?.status, pending]);
 
    const endAttempt = async (kind: "finish" | "giveup") => {
       if (!client || !detailValue || !engine) return;

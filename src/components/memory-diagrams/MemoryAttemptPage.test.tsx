@@ -242,6 +242,23 @@ describe("one memory drawing", () => {
       await vi.waitFor(() => expect(push).toHaveBeenCalledWith(`/progress/drawings/${active.id}`));
    });
 
+   it("warns before reload or tab close while drawing edits are unsaved", async () => {
+      const api = createMemoryDiagramFakeApi();
+      api.seedAttempt({ id: ID });
+      renderPage(api);
+      fireEvent.click(await screen.findByRole("button", { name: "Add learner part" }));
+      const dirty = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(dirty);
+      expect(dirty.defaultPrevented).toBe(true);
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 1700));
+      });
+      await vi.waitFor(() => expect(api.store.rows.find((row) => row.id === ID)?.graph.nodes.some((node) => node.label === "Learner part")).toBe(true));
+      const clean = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(clean);
+      expect(clean.defaultPrevented).toBe(false);
+   });
+
    it("autosaves learner edits and never treats conflict resolution as a silent merge", async () => {
       const api = createMemoryDiagramFakeApi();
       api.seedAttempt({ id: ID });
