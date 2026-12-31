@@ -49,7 +49,7 @@ import { PracticeGate } from "./PracticeGate";
 const API = "https://api.example.test";
 const SD = "problem.llm-attribute-extraction-pipeline";
 
-const PHONE_QUERY = "(max-width: 767px), (orientation: landscape) and (max-height: 500px)";
+const PHONE_QUERY = "(max-width: 767px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse)";
 const stubMatchMedia = (phone: boolean) => {
    vi.stubGlobal("matchMedia", (query: string) => ({
       matches: phone && query === PHONE_QUERY,
@@ -286,6 +286,16 @@ describe("full screen on a phone", () => {
       expect(screen.getByRole("button", { name: "Fold the margin" })).toBeInTheDocument();
    });
 
+   it("the canvas itself only looks inside the looking glass", async () => {
+      stubMatchMedia(true);
+      await open();
+      fireEvent.click(fullScreenButton());
+      // Dragging parts and connecting are editing too: the view-only flag reaches the canvas, whatever the width.
+      expect(canvasProps.at(-1)!.canvasViewOnly).toBe(true);
+      fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
+      expect(canvasProps.at(-1)!.canvasViewOnly).toBe(false);
+   });
+
    it("adding a part inside the looking glass returns upright before the naming lands in the margin", async () => {
       stubMatchMedia(true);
       await open();
@@ -312,15 +322,17 @@ describe("one note editor at a time in full screen", () => {
       expect(await within(dialog()).findByRole("textbox", { name: /what it does|explanation/i })).toBeInTheDocument();
    });
 
-   it("the slip still answers a pick while the unfolded margin is on the Outline", async () => {
+   it("no slip while the unfolded margin is on the Outline — the pick's own row carries the fields", async () => {
       await open();
       const nodeId = editors.at(-1)!.draft.graph.nodes.find((node) => node.label === "Loans service")!.id;
       fireEvent.click(fullScreenButton());
       fireEvent.click(within(dialog()).getByRole("button", { name: "Open the margin" }));
       fireEvent.click(within(dialog()).getByRole("button", { name: "Outline" }));
-      // The Outline is the keyboard surface and stays on it — the pick's note would be nowhere without the slip.
       act(() => editors.at(-1)!.select({ kind: "node", id: nodeId }));
-      expect(within(dialog()).getByRole("region", { name: "Note: Loans service" })).toBeInTheDocument();
+      // The Outline expands the picked component's row with the same fields — a slip beside them would be a second
+      // editor of one note, and keyboard users would tab through both copies.
+      expect(within(dialog()).queryByRole("region", { name: "Note: Loans service" })).not.toBeInTheDocument();
+      expect(await within(dialog()).findByRole("textbox", { name: /what it does|explanation/i })).toBeInTheDocument();
    });
 });
 
