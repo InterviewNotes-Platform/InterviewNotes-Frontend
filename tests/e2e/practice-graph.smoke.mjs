@@ -823,15 +823,14 @@ async function bundle(browser, fakes) {
    const id = await server.seed();
    representative(fakes, server, id);
    const loaded = recorder(page);
-   await page.goto(`${APP}/practice/attempts/${id}`, { waitUntil: "load" });
+   const navigation = await page.goto(`${APP}/practice/attempts/${id}`, { waitUntil: "load" });
    await page.getByRole("heading", { level: 1 }).waitFor();
    // Every chunk the initial document itself references — its scripts and its preload or modulepreload links — fetched and
-   // classified directly: React Flow and the editor's components may be in none of them.
-   const initialUrls = await page.evaluate(() =>
-      [
-         ...document.querySelectorAll("script[src], link[rel='modulepreload'][href], link[rel='preload'][href], link[rel='stylesheet'][href]"),
-      ].map((el) => el.src || el.href).filter((url) => url.includes("/_next/")),
-   );
+   // classified directly: React Flow and the editor's components may be in none of them. The document is the one the server
+   // sent, not the live DOM: the lazy canvas chunk inserts its own script and stylesheet nodes as it arrives, and those are
+   // exactly what this assertion does not forbid — the dynamic import doing its work after the document was parsed.
+   const servedHtml = navigation ? await navigation.text() : null;
+   const initialUrls = [...(servedHtml ?? "").matchAll(/<(?:script|link)[^>]+(?:src|href)="([^"]*\/_next\/[^"]*)"/g)].map((match) => new URL(match[1], APP).href);
    const initialClassified = [];
    for (const url of initialUrls) {
       const body = Buffer.from(await (await fetch(url)).arrayBuffer());
