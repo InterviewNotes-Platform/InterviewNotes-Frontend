@@ -37,6 +37,7 @@ function fakeHash(text: string): string {
 
 export function installFakeDiagram(api: FakePracticeApi, attempts: FakeAttempts) {
    const diagrams = new Map<string, Stored>();
+
    const ofAttempt = (id: string): Stored => {
       let stored = diagrams.get(id);
       if (!stored) {
@@ -54,6 +55,7 @@ export function installFakeDiagram(api: FakePracticeApi, attempts: FakeAttempts)
       structure_findings: [],
       tombstones: stored.tombstones,
    });
+   attempts.registerGraphCapture?.((attemptId) => ofAttempt(attemptId).graph);
    const record = (request: FakeRequest) => {
       const id = request.path.split("/")[4] ?? "";
       const found = attempts.records.get(id);

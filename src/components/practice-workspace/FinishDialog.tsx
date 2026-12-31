@@ -124,6 +124,8 @@ function Message({ state, diagram, onReload, checkAgain }: { state: FinishState;
          );
       return <p className="m-0">Some work is not saved yet, so nothing was sent. The save status shows what needs attention; try again once it says Saved.</p>;
    }
+   if (state.kind === "release_required")
+      return <p className="m-0">Not finished yet. The task has changed. The change is now shown under the brief — read it, then press Finish again.</p>;
    if (state.kind === "unknown")
       return (
          <div className="grid gap-2">

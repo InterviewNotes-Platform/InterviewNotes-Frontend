@@ -78,7 +78,7 @@ interface Record_ {
    attempt: AttemptOut;
    stage: Map<Position, StageWorkOut>;
    history: HistoryEventOut[];
-   transcript: { id: string; speaker: "learner" | "interviewer" | "check"; text: string; position: Position; check?: CheckOut; created_at: string }[];
+   transcript: { id: string; speaker: "learner" | "interviewer" | "check"; text: string; position: Position; check?: CheckOut; created_at: string; followupPosed?: boolean }[];
    revealed: RevealedClarificationOut[];
    hintsGiven: Map<Position, number>;
    problem: FakeProblem;
@@ -87,6 +87,8 @@ interface Record_ {
    /** Interview clock bookkeeping, as the server's pause rows: closed pause time plus at most one open pause. */
    pausedTotalMs: number;
    pauseOpen: { startedRealMs: number; maximumEndRealMs: number } | null;
+   /** The one changed constraint's release row, as the server's: absent means nothing was ever offered for this attempt. */
+   changedConstraint: { releasable: boolean; releasedAtMs: number | null; followupTitle: string | null; baselineStageFields: Partial<Record<Position, Record<string, string>>> | null; baselineGraph: unknown } | null;
 }
 
 interface AiConsent {
@@ -108,6 +110,8 @@ export interface FakeAttemptsOptions {
       evaluation?: "complete" | "partial" | "failed";
    monthlyExhausted?: boolean;
    };
+   /** The one changed constraint of an interview attempt: unreleasable means "there is no change this time". */
+   changedConstraint?: { releasable?: boolean };
 }
 
 const NOW = "2026-11-24T10:00:00Z";
@@ -116,6 +120,8 @@ const userOf = (request: FakeRequest) => request.token?.replace(/^fake-token-/, 
 export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsOptions = {}) {
    const problems = options.problems ?? FAKE_PROBLEMS;
    const records = new Map<string, Record_>();
+   // The diagram fake registers its store here, so the release can freeze the drawing as the server's snapshot does.
+   let captureGraph: (attemptId: string) => unknown = () => null;
    const keys = new Map<string, { body: string; id: string }>();
    let sequence = 0;
    let clock = 0;
@@ -166,9 +172,37 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       };
    };
 
+   // Active time is wall time minus the counted pause overlap — the same arithmetic the timer lives by, and the
+   // clock the changed constraint's release waits on (the release is due in ACTIVE time, never wall time).
+   const activeElapsedMs = (record: Record_, nowMs = Date.now()): number => {
+      const seed = record.attempt.timer;
+      if (!seed) return nowMs - Date.parse(record.attempt.created_at);
+      const openContribution = record.pauseOpen ? Math.max(0, Math.min(nowMs, record.pauseOpen.maximumEndRealMs) - record.pauseOpen.startedRealMs) : 0;
+      return Math.max(0, nowMs - Date.parse(seed.started_at) - record.pausedTotalMs - openContribution);
+   };
+
+   const CHANGED_CONSTRAINT_TITLE = "Synthetic changed constraint: the client now needs the design to stay within one cloud region.";
+   const interviewFormat = (record: Record_) => record.attempt.practice_format === "interview" && record.attempt.timer !== null;
+   const changedConstraintOut = (record: Record_) => {
+      if (!interviewFormat(record)) return null;
+      const row = record.changedConstraint;
+      if (!row) return null;
+      const releaseAfterMs = record.attempt.timer!.time_limit_minutes * 40_000;
+      if (row.releasedAtMs !== null) {
+         const event = record.transcript.find((entry) => entry.followupPosed === true);
+         return { state: "released" as const, release_after_ms: releaseAfterMs, due_in_ms: null, released_at: new Date(row.releasedAtMs).toISOString(), event_id: event?.id ?? null };
+      }
+      if (!row.releasable || record.attempt.status !== "active") {
+         return { state: "unavailable" as const, release_after_ms: releaseAfterMs, due_in_ms: null, released_at: null, event_id: null };
+      }
+      const dueIn = Math.max(0, releaseAfterMs - activeElapsedMs(record));
+      return { state: "pending" as const, release_after_ms: releaseAfterMs, due_in_ms: dueIn, released_at: null, event_id: null };
+   };
+
    const attemptOf = (record: Record_): AttemptOut => ({
       ...record.attempt,
       timer: liveTimer(record),
+      changed_constraint: changedConstraintOut(record),
       stages: record.attempt.spine.map((position) => {
          const stage = record.stage.get(position)!;
          return { position, status: stage.status, version: stage.version };
@@ -315,6 +349,14 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          evaluationResult: null,
          pausedTotalMs: 0,
          pauseOpen: null,
+         // As the server: the offer exists from creation for an interview whose Problem has an eligible follow-up;
+         // the harness can take it away with the releasable flag. Guided attempts never carry one.
+         changedConstraint:
+            format === "interview" && (options.changedConstraint?.releasable ?? true)
+               ? { releasable: true, releasedAtMs: null, followupTitle: null, baselineStageFields: null, baselineGraph: null }
+               : format === "interview"
+                 ? { releasable: false, releasedAtMs: null, followupTitle: null, baselineStageFields: null, baselineGraph: null }
+                 : null,
          attempt: {
             id,
             content_id: problem.contentId,
@@ -506,7 +548,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
             event_id: entry.id,
             seq,
             position: entry.position,
-            kind: entry.speaker === "check" ? "stage_check" : entry.speaker,
+            kind: entry.followupPosed ? "followup_posed" : entry.speaker === "check" ? "stage_check" : entry.speaker,
             text: entry.text,
             created_at: entry.created_at,
             interviewer: entry.speaker === "interviewer" ? { move: "probe", message: entry.text, refs: [], coverage: [] } : null,
@@ -723,12 +765,51 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       return notFound();
    });
 
+   api.script("release_changed_constraint", (request) => {
+      const record = find(request);
+      if (!record) return notFound();
+      if (!active(record)) return failure("attempt_not_active", 409);
+      // Naturally idempotent, exactly as the server: no key, and a repeat answers the same released state.
+      const row = record.changedConstraint;
+      const out = () => ({ status: 200, body: attemptOf(record) });
+      if (!row) return failure("changed_constraint_not_available", 409);
+      if (row.releasedAtMs !== null) return out();
+      if (!row.releasable) return failure("changed_constraint_not_available", 409);
+      const releaseAfterMs = record.attempt.timer!.time_limit_minutes * 40_000;
+      const remaining = releaseAfterMs - activeElapsedMs(record);
+      if (remaining > 0) return failure("changed_constraint_not_due", 409, { retry_after_ms: remaining });
+      // The release transaction: the follow-up joins the transcript at follow_ups, and the pre-release drawing and
+      // stage words freeze into the baseline the "before" view reads.
+      row.releasedAtMs = Date.now();
+      row.followupTitle = CHANGED_CONSTRAINT_TITLE;
+      row.baselineStageFields = Object.fromEntries([...record.stage.entries()].map(([position, work]) => [position, { ...work.fields }])) as Partial<Record<Position, Record<string, string>>>;
+      row.baselineGraph = JSON.parse(JSON.stringify(captureGraph(record.attempt.id) ?? { schema: "in.arch-graph/1", nodes: [], edges: [], boundaries: [] }));
+      const id = `30000000-0000-4000-8000-${String(record.transcript.length + 1).padStart(12, "0")}`;
+      record.transcript.push({ id, speaker: "interviewer", text: CHANGED_CONSTRAINT_TITLE, position: "follow_ups", created_at: transcriptStamp(), followupPosed: true });
+      return out();
+   });
+
+   api.script("get_changed_constraint_baseline", (request) => {
+      const record = find(request);
+      if (!record) return notFound();
+      const row = record.changedConstraint;
+      // Before the release the baseline does not exist; once frozen it stays readable whatever happens after.
+      if (!row || row.releasedAtMs === null) return failure("changed_constraint_not_available", 409);
+      const graph = (row.baselineGraph ?? { schema: "in.arch-graph/1", nodes: [], edges: [], boundaries: [] }) as { schema: string };
+      return { status: 200, body: { graph, graph_hash: "synthetic-baseline-graph-hash", topology_hash: "synthetic-baseline-topology-hash", stage_fields: row.baselineStageFields ?? {} } };
+   });
+
    api.script("submit_attempt", (request) => {
       const record = find(request);
       if (!record) return notFound();
       const body = request.body as { diagram_version?: number; stage_versions?: Partial<Record<Position, number>> };
       return idempotent(request, "submit", body, () => {
          if (!active(record)) return failure("attempt_not_active", 409, { status: record.attempt.status });
+         const constraint = record.changedConstraint;
+         if (constraint && constraint.releasable && constraint.releasedAtMs === null && record.attempt.timer) {
+            const releaseAfterMs = record.attempt.timer.time_limit_minutes * 40_000;
+            if (activeElapsedMs(record) >= releaseAfterMs) return failure("changed_constraint_release_required", 409);
+         }
          if (body.diagram_version !== record.attempt.diagram_version) return failure("version_conflict", 409, { current_version: record.attempt.diagram_version });
          for (const [position, version] of Object.entries(body.stage_versions ?? {})) {
             const stage = record.stage.get(position as Position);
@@ -811,6 +892,10 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
 
    return {
       records,
+      /** The diagram fake registers its graph store here; the release freezes whatever it answers. */
+      registerGraphCapture(capture: (attemptId: string) => unknown) {
+         captureGraph = capture;
+      },
       /** Ends the attempt as the server would (reveal, submit or abandon): later writes answer `attempt_not_active`. */
       endAttempt(id: string, status: Exclude<AttemptStatus, "active"> = "abandoned") {
          records.get(id)!.attempt.status = status;
@@ -839,6 +924,13 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       },
       transcript(id: string) {
          return [...records.get(id)!.transcript];
+      },
+      /** Test control: move the attempt's start into the past, so active time is already spent — the release becomes due and the deadline approaches without waiting. */
+      ageAttempt(id: string, ms: number) {
+         const record = records.get(id)!;
+         const seed = record.attempt.timer;
+         if (seed) seed.started_at = new Date(Date.parse(seed.started_at) - ms).toISOString();
+         record.attempt.created_at = new Date(Date.parse(record.attempt.created_at) - ms).toISOString();
       },
       /** Test control, as the server's pause rows: open or close the interview clock's pause (turns/checks open one while the platform's AI works). */
       setInterviewPause(id: string, open: boolean) {

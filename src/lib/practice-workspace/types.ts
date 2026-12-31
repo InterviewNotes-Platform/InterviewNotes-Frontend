@@ -52,6 +52,7 @@ export interface InterviewTimerOut {
    paused_ms: number;
 }
 
+
 /** Operational release timing of the one changed constraint; never the unreleased follow-up identity or count. */
 export interface ChangedConstraintOut {
    state: "pending" | "released" | "unavailable";
@@ -760,6 +761,16 @@ export interface DiagramOut {
    topology_hash: string;
    structure_findings: Finding[];
    tombstones: TombstoneOut[];
+}
+
+/** The frozen pre-release baseline (changed-constraint-baseline-read amendment): the drawing and the stage words
+    exactly as the release transaction captured them. Read-only learner data; immutable by construction. As with the
+    live read, the workspace only ever writes v1 graphs, so the baseline it ever meets is v1. */
+export interface ChangedConstraintBaselineOut {
+   graph: ArchGraph;
+   graph_hash: string;
+   topology_hash: string;
+   stage_fields: Partial<Record<Position, Record<string, string>>>;
 }
 
 // --- Export lines (G-09): `{type, data}` per NDJSON line; each `data` is an allowlist of the learner's own data ---
