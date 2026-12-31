@@ -91,7 +91,11 @@ function MemoryDrawingsListSession({ apiUrl, fetch: injectedFetch, getAccessToke
          setDeleting(null);
          setAttempt((value) => value + 1);
          router.refresh();
-      } else setMessage("We could not delete that drawing. Try again.");
+      } else {
+         // The overlay would hide the page-level alert, so a failed delete closes first.
+         setDeleting(null);
+         setMessage("We could not delete that drawing. Try again.");
+      }
    };
 
    if (signin === "signed-out" || state.kind === "unauthenticated") return <SignInState path="/progress/drawings" holds="Your drawings stay private to you." />;

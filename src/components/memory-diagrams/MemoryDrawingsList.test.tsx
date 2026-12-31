@@ -74,6 +74,22 @@ describe("Your drawings", () => {
       await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
    });
 
+   it("closes the confirmation and shows the failure when delete cannot complete", async () => {
+      const api = createMemoryDiagramFakeApi();
+      api.seedAttempt();
+      const base = titledFetch(api);
+      const failingDelete: typeof fetch = async (input, init) => {
+         if ((init?.method ?? "GET") === "DELETE") throw new TypeError("synthetic offline delete");
+         return base(input, init);
+      };
+      render(<MemoryDrawingsList apiUrl={API} getAccessToken={async () => "ada"} fetch={failingDelete} />);
+      fireEvent.click(await screen.findByRole("button", { name: /Delete: Synthetic memory problem/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+      expect(await screen.findByText("We could not delete that drawing. Try again.")).toBeInTheDocument();
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(api.store.rows).toHaveLength(1);
+   });
+
    it("shows the approved empty state without inventing a drawing", async () => {
       const api = createMemoryDiagramFakeApi();
       render(<MemoryDrawingsList apiUrl={API} getAccessToken={async () => "ada"} fetch={api.fetch} />);
