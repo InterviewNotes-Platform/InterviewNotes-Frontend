@@ -84,6 +84,9 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
    // The fold state lives in the margin board; the skip link unfolds the margin synchronously through this nonce so the
    // stage's written field exists to focus (flushSync: the focus lookup in the same click task must see the open panel).
    const [unfoldNonce, setUnfoldNonce] = useState(0);
+   // "Answer" is stronger than the skip link: the follow-ups answer box itself, open and focused — even when a part's
+   // note is open, which the skip link deliberately leaves alone. The board unfolds on it, the margin opens the field.
+   const [answerNonce, setAnswerNonce] = useState(0);
    // Hooks before the loading return: the server's pause means the timer truth lives in re-reads,
    // so this subscription must not appear and disappear with the load.
    const interviewTimer = useInterviewTimer(detail, status === "active");
@@ -132,10 +135,13 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
    const answerFollowUps = useCallback(() => {
       change.gotIt();
       moved.current = false;
+      // Answering happens in the live workspace: the before view never stays up underneath it.
+      setBefore(false);
       setCurrent("follow_ups");
-      flushSync(() => setUnfoldNonce((nonce) => nonce + 1));
+      flushSync(() => setAnswerNonce((nonce) => nonce + 1));
       requestAnimationFrame(() => {
-         document.querySelector<HTMLElement>("#practice-notes-panel textarea, #practice-notes-panel input")?.focus();
+         // The answer box specifically — a part note's name input is never the target, however the margin was arranged.
+         document.querySelector<HTMLElement>("#practice-notes-panel [data-margin-field]")?.focus();
       });
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, []);
@@ -227,10 +233,10 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                </p>
             ) : null}
 
-            {before && change.constraint?.state === "released" ? (
-               <BaselineView change={change} onBack={() => setBefore(false)} />
-            ) : (
-            <section aria-label="Whiteboard workspace" className="grid min-w-0 gap-3">
+            {before && change.constraint?.state === "released" ? <BaselineView change={change} onBack={() => setBefore(false)} /> : null}
+            {/* Hidden, never unmounted, while the before view is up: the live board keeps the editor's undo history,
+                the open notes and their autosave — Back to now returns to the workspace exactly as it was left. */}
+            <section aria-label="Whiteboard workspace" className={before && change.constraint?.state === "released" ? "hidden" : "grid min-w-0 gap-3"}>
                <div className="min-w-0">
                   <p className="m-0 text-supporting font-semibold tracking-wide text-primary uppercase">
                      <span>
@@ -258,6 +264,7 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                         challenge: detail.challenge,
                         ownQuestionsSaved: ownQuestions,
                         unfoldNonce,
+                        answerNonce,
                         previous: index > 0 ? positions[index - 1] : null,
                         next: index < positions.length - 1 ? positions[index + 1] : null,
                         onGo: go,
@@ -282,7 +289,6 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                   />
                </div>
             </section>
-            )}
             {interviewFormat && status === "active" && !before ? (
                <ChangedConstraintBar
                   change={change}
