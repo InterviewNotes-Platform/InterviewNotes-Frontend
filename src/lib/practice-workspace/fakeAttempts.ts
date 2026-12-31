@@ -84,6 +84,9 @@ interface Record_ {
    problem: FakeProblem;
    allowanceConsumed: boolean;
    evaluationResult: EvaluationResultOut | null;
+   /** Interview clock bookkeeping, as the server's pause rows: closed pause time plus at most one open pause. */
+   pausedTotalMs: number;
+   pauseOpen: { startedRealMs: number; maximumEndRealMs: number } | null;
 }
 
 interface AiConsent {
@@ -138,8 +141,34 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
    const notFound = (): FakeReply => failure("not_found", 404);
    const active = (record: Record_) => record.attempt.status === "active";
 
+   // The interview timer is recomputed at every read exactly as the server does: active time is wall clock minus the
+   // counted pause overlap, the open pause counts only up to its cap, and the projected deadline moves while it is open.
+   const liveTimer = (record: Record_) => {
+      const seed = record.attempt.timer;
+      if (!seed) return null;
+      const nowMs = Date.now();
+      const startedMs = Date.parse(seed.started_at);
+      const openContribution = record.pauseOpen ? Math.max(0, Math.min(nowMs, record.pauseOpen.maximumEndRealMs) - record.pauseOpen.startedRealMs) : 0;
+      const pausedMs = record.pausedTotalMs + openContribution;
+      const activeElapsed = Math.max(0, nowMs - startedMs - pausedMs);
+      const budgetMs = seed.time_limit_minutes * 60_000;
+      const remaining = Math.max(0, budgetMs - activeElapsed);
+      const openNow = record.pauseOpen !== null && nowMs < record.pauseOpen.maximumEndRealMs;
+      return {
+         ...seed,
+         expires_at: new Date(nowMs + remaining).toISOString(),
+         remaining_ms: remaining,
+         expired: seed.expired || remaining === 0,
+         paused: openNow,
+         pause_started_at: openNow ? new Date(record.pauseOpen!.startedRealMs).toISOString() : null,
+         pause_maximum_end_at: openNow ? new Date(record.pauseOpen!.maximumEndRealMs).toISOString() : null,
+         paused_ms: pausedMs,
+      };
+   };
+
    const attemptOf = (record: Record_): AttemptOut => ({
       ...record.attempt,
+      timer: liveTimer(record),
       stages: record.attempt.spine.map((position) => {
          const stage = record.stage.get(position)!;
          return { position, status: stage.status, version: stage.version };
@@ -250,10 +279,14 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
 
    api.script("create_attempt", (request) => {
       const key = request.headers["Idempotency-Key"];
-      const body = request.body as { content_id: string; mode: "self" | "ai"; target_seniority: Seniority };
+      const body = request.body as { content_id: string; mode: "self" | "ai"; target_seniority: Seniority; practice_format?: "guided" | "interview"; time_limit_minutes?: number };
       if (!key) return failure("validation_error", 422);
       const problem = problems[body.content_id];
       if (!problem) return failure("practice_not_ready", 409);
+      // The server's timer shape rule: an interview requires the limit, a guided attempt must not carry one.
+      const format = body.practice_format ?? "guided";
+      if (format === "interview" && typeof body.time_limit_minutes !== "number") return failure("validation_error", 422, { fields: [{ field: "time_limit_minutes", reason: "interview requires time_limit_minutes" }] });
+      if (format === "guided" && body.time_limit_minutes !== undefined) return failure("validation_error", 422, { fields: [{ field: "time_limit_minutes", reason: "guided has no interview timer" }] });
       if (!consent.accepted) return failure("consent_version_stale", 409, { document_id: "practice-data", required_version: consent.requiredVersion });
       if (!problem.seniorities.includes(body.target_seniority)) return failure("validation_error", 422, { fields: [{ field: "target_seniority", reason: "not targeted" }] });
       if (body.mode === "ai") {
@@ -280,11 +313,33 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          hintsGiven: new Map(),
          allowanceConsumed: false,
          evaluationResult: null,
+         pausedTotalMs: 0,
+         pauseOpen: null,
          attempt: {
             id,
             content_id: problem.contentId,
             category: problem.category,
             mode: body.mode,
+            practice_format: format,
+            timer:
+               format === "interview"
+                  ? {
+                       time_limit_minutes: body.time_limit_minutes!,
+                       // The display ticks against the browser's real clock, so the deadline is anchored in real time
+                       // (the transcript stamps already are); the fixed fake NOW would expire it instantly.
+                       started_at: new Date().toISOString(),
+                       expires_at: new Date(Date.now() + body.time_limit_minutes! * 60_000).toISOString(),
+                       remaining_ms: body.time_limit_minutes! * 60_000,
+                       expired: false,
+                       time_exceeded_at: null,
+                       finished_over_time: false,
+                       paused: false,
+                       pause_started_at: null,
+                       pause_maximum_end_at: null,
+                       paused_ms: 0,
+                    }
+                  : null,
+            changed_constraint: null,
             target_seniority: body.target_seniority,
             status: "active",
             spine: problem.spine,
@@ -388,6 +443,8 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       const body = request.body as { kind?: string } | undefined;
       if (body?.kind === "nudge") {
          return idempotent(request, `nudge:${position}`, body, () => {
+            // An interview has no nudges at all, whatever the interviewer otherwise offers (contract: the server refuses them there).
+            if (record.attempt.practice_format === "interview") return failure("invalid_transition", 409);
             const refused = requireAi(record);
             if (refused) return refused;
             if (record.attempt.counters.nudges_used >= 4) return failure("ai_quota_exhausted", 429, { window: "attempt" });
@@ -467,6 +524,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       if (typeof body.text !== "string" || body.text.trim() === "" || body.text.length > 4000) return failure("validation_error", 422);
       return idempotent(request, `turn:${position}`, body, () => {
          if (record.attempt.mode === "ai") {
+            if (record.attempt.practice_format === "interview" && liveTimer(record)?.expired) return failure("attempt_time_expired", 409);
             const refused = requireAi(record);
             if (refused) return refused;
             if (record.attempt.counters.turns_used >= 20) return failure("ai_quota_exhausted", 429, { window: "attempt" });
@@ -494,6 +552,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       if (!active(record)) return failure("attempt_not_active", 409);
       const position = request.path.split("/")[6] as Position;
       return idempotent(request, `check:${position}`, null, () => {
+         if (record.attempt.practice_format === "interview" && liveTimer(record)?.expired) return failure("attempt_time_expired", 409);
          const refused = requireAi(record);
          if (refused) return refused;
          if (record.attempt.counters.checks_used >= 3) return failure("ai_quota_exhausted", 429, { window: "attempt" });
@@ -780,6 +839,19 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       },
       transcript(id: string) {
          return [...records.get(id)!.transcript];
+      },
+      /** Test control, as the server's pause rows: open or close the interview clock's pause (turns/checks open one while the platform's AI works). */
+      setInterviewPause(id: string, open: boolean) {
+         const record = records.get(id)!;
+         if (open && !record.pauseOpen) {
+            const start = Date.now();
+            // The cap only shapes the projected end the wire carries; tests jump minutes at a time, so the double's cap is
+            // generous enough to still be open after a jump. The real cap is the server's business, not the page's.
+            record.pauseOpen = { startedRealMs: start, maximumEndRealMs: start + 30 * 60_000 };
+         } else if (!open && record.pauseOpen) {
+            record.pausedTotalMs += Math.max(0, Math.min(Date.now(), record.pauseOpen.maximumEndRealMs) - record.pauseOpen.startedRealMs);
+            record.pauseOpen = null;
+         }
       },
       /** Put a completed evaluation result into a hand-arranged terminal attempt state. */
       seedEvaluationResult(id: string) {

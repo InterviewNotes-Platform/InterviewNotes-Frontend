@@ -113,7 +113,7 @@ const COUNTS: T.ExportCounts = { attempt: 0, stage_work: 0, diagram: 0, diagram_
 const EXPORT_LINES = ["Header", "Attempt", "StageWork", "Diagram", "DiagramSnapshot", "InventorySnapshot", "SubmissionSnapshot", "Event", "Feedback", "SelfReview", "Preference", "Consent", "Trailer"];
 
 const SAMPLES: Record<string, string[]> = {
-   CreateAttemptIn: all<T.CreateAttemptIn>({ content_id: "", mode: "self", target_seniority: "mid" }),
+   CreateAttemptIn: all<Omit<T.CreateAttemptIn, "practice_format" | "time_limit_minutes">>({ content_id: "", mode: "self", target_seniority: "mid" }),
    StageWorkOut: all<T.StageWorkOut>(STAGE_WORK),
    ChallengeStageOut: all<T.ChallengeStageOut>({ position: "frame", title: "", hints_available: 0, hints_used: 0, subsections: [] }),
    ChallengeSubsectionOut: all<T.ChallengeSubsectionOut>({ key: "data", title: "" }),
@@ -123,7 +123,7 @@ const SAMPLES: Record<string, string[]> = {
    ChallengeOut: all<T.ChallengeOut>({ title: "", prompt: [], stages: [], clarifications: [] }),
    RevealedClarificationOut: all<T.RevealedClarificationOut>({ event_id: "", clarification_id: "", title: "", answer: "", revealed_at: "" }),
    HistoryEventOut: all<T.HistoryEventOut>({ event_id: "", seq: 1, position: null, kind: "self_question", text: "", created_at: "" }),
-   AttemptDetailOut: all<T.AttemptDetailOut>({ ...ATTEMPT, stage_work: [], challenge: null, revealed_clarifications: [], history: [], history_total: 0 }),
+   AttemptDetailOut: all<Omit<T.AttemptDetailOut, "practice_format" | "timer" | "changed_constraint">>({ ...ATTEMPT, stage_work: [], challenge: null, revealed_clarifications: [], history: [], history_total: 0 }),
    RevealIn: all<T.RevealIn>({ confirm: true }),
    ConsentDocumentStatus: all<T.ConsentDocumentStatus>(CONSENT_DOC),
    ConsentStatusOut: all<T.ConsentStatusOut>({ practice_data: CONSENT_DOC, practice_ai: CONSENT_DOC }),
@@ -148,8 +148,8 @@ const SAMPLES: Record<string, string[]> = {
    Counters: all<T.Counters>(COUNTERS),
    Limits: all<T.Limits>(LIMITS),
    EvaluationOut: all<T.EvaluationOut>({ state: "queued", completeness: null, feedback_id: null, error_code: null, retry: { allowed: false, remaining: 0 }, poll_after_seconds: null, updated_at: "" }),
-   AttemptOut: all<T.AttemptOut>({ id: "", content_id: "", category: "system_design", mode: "self", target_seniority: "mid", status: "active", spine: [], stages: [], diagram_version: 0, counters: COUNTERS, limits: LIMITS, newer_content_available: false, evaluation: null, evaluation_waived: false, version: 1, created_at: "", updated_at: "", submitted_at: null }),
-   AttemptListItem: all<Omit<T.AttemptListItem, "rubric_version">>({ id: "", content_id: "", mode: "self", target_seniority: "mid", status: "active", stages_done: 0, stages_total: 0, updated_at: "", submitted_at: null }),
+   AttemptOut: all<Omit<T.AttemptOut, "practice_format" | "timer" | "changed_constraint">>({ id: "", content_id: "", category: "system_design", mode: "self", target_seniority: "mid", status: "active", spine: [], stages: [], diagram_version: 0, counters: COUNTERS, limits: LIMITS, newer_content_available: false, evaluation: null, evaluation_waived: false, version: 1, created_at: "", updated_at: "", submitted_at: null }),
+   AttemptListItem: all<Omit<T.AttemptListItem, "rubric_version" | "practice_format" | "timer_expired" | "finished_over_time">>({ id: "", content_id: "", mode: "self", target_seniority: "mid", status: "active", stages_done: 0, stages_total: 0, updated_at: "", submitted_at: null }),
    AttemptListPage: all<T.AttemptListPage>({ items: [], next_cursor: null }),
    ConsentStates: all<T.ConsentStates>({ practice_data: "required", practice_ai: "required" }),
    CapabilityOut: all<T.CapabilityOut>({ practice_available: false, practice_ready: false, ai_available: false, voice_available: false, plan: "free", consent: { practice_data: "required", practice_ai: "required" }, limits: null, seniorities: [] }),

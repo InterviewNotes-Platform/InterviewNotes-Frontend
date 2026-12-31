@@ -32,6 +32,9 @@ export interface PracticeCardProps {
    sharedActive?: { pending: boolean; failed: boolean; attempt: { attemptId: string; stagesDone: number; stagesTotal: number } | null; retry?: () => void };
 }
 
+/** The interview lengths the card offers, inside the server's 5–240 minute bound; 60 is the realistic default. */
+const INTERVIEW_LENGTHS = [30, 45, 60, 90] as const;
+
 const KNOWN: readonly Seniority[] = ["junior", "mid", "senior", "staff", "principal"];
 
 type Availability =
@@ -74,8 +77,8 @@ function CardNote({ children, role }: { children: ReactNode; role?: "status" }) 
  * availability check to see that practice exists here. The practice-data acknowledgement still must be accepted before
  * a first attempt: when the server says it is needed the notice shows in the card and nothing is created without the
  * acceptance. An open attempt leads the card as "Resume at stage n"; one being reviewed or with feedback keeps the rows
- * the reader entry has always shown. Room is left under the start controls for the Guided/Interview choice and the time
- * limit of the preparation contract — they are not built here.
+ * the reader entry has always shown. The Guided/Interview choice and the time limit sit under the start
+ * controls, in the same pattern as the level choice.
  */
 export function PracticeCard({ owner: given, ...props }: PracticeCardProps) {
    const { generation, owner } = useKeyedSession(given);
@@ -153,6 +156,8 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
    const [aiAvailable, setAiAvailable] = useState(false);
    const [chosen, setChosen] = useState<Seniority | null>(null);
    const [mode, setMode] = useState<"self" | "ai">("self");
+   const [format, setFormat] = useState<"guided" | "interview">("guided");
+   const [timeLimit, setTimeLimit] = useState<number>(60);
    const targeted = seniorities.filter((value): value is Seniority => (KNOWN as readonly string[]).includes(value));
    const start = useStartPractice({ contentId, client: session?.client ?? null, signal: session?.signal ?? null });
    const startButton = useRef<HTMLButtonElement | null>(null);
@@ -327,6 +332,47 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
                </div>
             </div>
          ) : null}
+         <div className="mt-3 grid gap-2">
+            <p className="m-0 text-supporting font-semibold text-foreground">Format</p>
+            <div className="grid gap-2" role="group" aria-label="Choose guided or interview format">
+               {(
+                  [
+                     ["guided", "Guided", "Practice at your pace, with hints and the clarification answers when you want them."],
+                     ["interview", "Interview", "Timed like a real interview: the clock runs and the hints stay closed."],
+                  ] as const
+               ).map(([value, label, help]) => (
+                  <button
+                     key={value}
+                     type="button"
+                     aria-pressed={format === value}
+                     disabled={starting}
+                     onClick={() => setFormat(value)}
+                     className="min-h-11 rounded-md border border-border px-3 py-2 text-left text-body transition-micro hover:bg-muted aria-pressed:border-primary aria-pressed:bg-muted"
+                  >
+                     <span className="block font-semibold">{label}</span>
+                     <span className="mt-1 block text-supporting text-muted-foreground">{help}</span>
+                  </button>
+               ))}
+            </div>
+            {format === "interview" ? (
+               <fieldset disabled={starting} className="m-0 grid gap-2 border-0 p-0">
+                  <legend className="mb-1 p-0 text-supporting font-semibold text-foreground">Interview length</legend>
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Choose the interview length in minutes">
+                     {INTERVIEW_LENGTHS.map((minutes) => (
+                        <button
+                           key={minutes}
+                           type="button"
+                           aria-pressed={timeLimit === minutes}
+                           onClick={() => setTimeLimit(minutes)}
+                           className="min-h-11 min-w-11 rounded-md border border-border px-3 text-body transition-micro hover:bg-muted aria-pressed:border-primary aria-pressed:bg-muted aria-pressed:font-semibold"
+                        >
+                           {minutes} min
+                        </button>
+                     ))}
+                  </div>
+               </fieldset>
+            ) : null}
+         </div>
          <LevelList seniorities={levels} chosen={chosenLevel} onChoose={setChosen} disabled={starting} />
          <Button
             type="button"
@@ -336,7 +382,7 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
             aria-disabled={starting || chosenLevel === null || activeRead.kind !== "ready" || undefined}
             onClick={() => {
                if (starting || chosenLevel === null || activeRead.kind !== "ready") return;
-               void start.begin(chosenLevel, mode);
+               void start.begin(chosenLevel, mode, format, format === "interview" ? timeLimit : null);
             }}
          >
             {starting ? (start.step.kind === "checking" ? "Checking…" : "Starting your attempt…") : resume ? "Start another attempt" : "Start practice"}
@@ -346,7 +392,6 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
                {start.step.kind === "checking" ? "Checking the practice notice…" : "Starting your attempt…"}
             </p>
          ) : null}
-         {/* Room is left here for the Guided/Interview choice and the time limit of the preparation contract. */}
       </>
    );
 

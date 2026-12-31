@@ -97,8 +97,8 @@ function makeServer(fakes, options = {}) {
       return route.fulfill({ status: response.status, headers: { ...CORS, "content-type": "application/json" }, body: await response.text() });
    }
    /** Make an attempt directly in the service, as the learner. */
-   async function seed(contentId, seniority, key) {
-      const response = await api.fetch(`${API}/me/practice/attempts`, { method: "POST", headers: { Authorization: `Bearer ${own}`, "Idempotency-Key": key }, body: JSON.stringify({ content_id: contentId, mode: "self", target_seniority: seniority }) });
+   async function seed(contentId, seniority, key, extra = {}) {
+      const response = await api.fetch(`${API}/me/practice/attempts`, { method: "POST", headers: { Authorization: `Bearer ${own}`, "Idempotency-Key": key }, body: JSON.stringify({ content_id: contentId, mode: "self", target_seniority: seniority, ...extra }) });
       return (await response.json()).id;
    }
    return { api, store, log, state, handle, seed };
@@ -513,6 +513,48 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
    check(`${label}: no console error, warning or uncaught error`, problems.length === 0, problems.join(" | "));
 }
 
+// --- scenario: the interview format (screen 7) ---
+// The card offers the choice, the wire carries it exactly as the contract has it, and the workspace runs the
+// server-derived clock with the authored aids closed — end to end in a browser, once per width.
+async function interviewFlow(browser, fakes, viewport) {
+   const label = `interview ${viewport.width}`;
+   const { server, context, page, problems } = await newPage(browser, fakes, viewport, "light");
+   await page.goto(`${APP}/problems/p4-sd-complete`);
+   const card = page.locator("[data-practice-card]");
+   await card.waitFor({ timeout: 60000 });
+   await card.getByRole("radio", { name: "Senior" }).check();
+   await card.getByRole("button", { name: /Interview/ }).click();
+   check(`${label}: the interview length choice appears only with the format`, (await card.getByRole("group", { name: "Choose the interview length in minutes" }).count()) === 1);
+   await card.getByRole("button", { name: "45 min" }).click();
+   // The start control is inert until the open-attempt read answers — a click before then is correctly swallowed.
+   const interviewStart = card.getByRole("button", { name: "Start practice" });
+   await page.waitForFunction(() => !document.querySelector("[data-practice-card] button[aria-disabled='true']"), null, { timeout: 30000 });
+   await interviewStart.click();
+   await card.getByRole("button", { name: "Accept and start" }).click();
+   await page.waitForURL(/\/practice\/attempts\/[0-9a-f-]{36}$/, { timeout: 30000 });
+   const posts = server.log.filter((entry) => entry === "POST /me/practice/attempts");
+   check(`${label}: exactly one attempt is created`, posts.length === 1);
+   await page.getByRole("heading", { level: 1, name: "Frame" }).waitFor({ timeout: 60000 });
+   const clock = page.getByRole("timer");
+   await clock.waitFor();
+   const firstRead = await clock.textContent();
+   check(`${label}: the clock counts whole minutes down from the chosen length`, /^(45|44) min left$/.test(firstRead ?? ""), firstRead ?? "");
+   check(`${label}: the header names the interview`, (await page.getByText("Interview", { exact: true }).count()) >= 1);
+   check(`${label}: no time-up note while time remains`, (await page.getByText(/Nothing is lost/).count()) === 0);
+   // The aids stay closed: opening the margin's guide entry must show the closed lines, never a hint or reveal control.
+   await openTheMargin(page);
+   await page.getByRole("button", { name: /Hints and guidance/ }).click();
+   await page.getByText("In an interview the hints stay closed, exactly as they would with a real interviewer watching the clock.").waitFor();
+   check(`${label}: no hint-taking control exists in an interview`, (await page.getByRole("button", { name: /Show a hint|Show the next hint/ }).count()) === 0);
+   check(`${label}: no answer reveal exists in an interview`, (await page.getByRole("button", { name: /Reveal the answer/ }).count()) === 0);
+   check(`${label}: the assumption recorder stays open as learner work`, (await page.getByRole("button", { name: "Record this assumption" }).count()) === 1);
+   if (viewport.width === 1280) await shot(page, "P9-interview-workspace-light-1280");
+   if (viewport.width === 320) await shot(page, "P9-interview-workspace-light-320");
+   await audit(page, `${label} (interview workspace)`, viewport);
+   await context.close();
+   check(`${label}: no console error, warning or uncaught error`, problems.length === 0, problems.join(" | "));
+}
+
 async function run() {
    const fakes = await loadFakes();
    start("node", ["tests/e2e/catalog/fake-api.mjs", String(API_PORT), String(AUTH_PORT)], {});
@@ -530,12 +572,26 @@ async function run() {
    await Promise.all([waitFor(`${API}/health`), waitFor(`${APP}/login`)]);
 
    const browser = await chromium.launch();
+   // Each scenario is independent: a harness death in one is recorded with its name and the rest still run, so a
+   // failure in one flow can never mask the evidence of every later one.
+   const scenarios = [
+      ["entry 1280 light", () => entryFlow(browser, fakes, { width: 1280, height: 900 }, "light")],
+      ["entry 320 light", () => entryFlow(browser, fakes, { width: 320, height: 700 }, "light")],
+      ...WIDTHS.map((width) => [`workspace ${width} light`, () => workspaceFlow(browser, fakes, { width, height: width === 320 ? 700 : 900 }, "light", true)]),
+      ["workspace 1280 dark", () => workspaceFlow(browser, fakes, { width: 1280, height: 900 }, "dark", true)],
+      ["workspace 320 dark", () => workspaceFlow(browser, fakes, { width: 320, height: 700 }, "dark", false)],
+      ["interview 1280 light", () => interviewFlow(browser, fakes, { width: 1280, height: 900 })],
+      ["interview 320 light", () => interviewFlow(browser, fakes, { width: 320, height: 700 })],
+   ];
    try {
-      await entryFlow(browser, fakes, { width: 1280, height: 900 }, "light");
-      await entryFlow(browser, fakes, { width: 320, height: 700 }, "light");
-      for (const width of WIDTHS) await workspaceFlow(browser, fakes, { width, height: width === 320 ? 700 : 900 }, "light", true);
-      await workspaceFlow(browser, fakes, { width: 1280, height: 900 }, "dark", true);
-      await workspaceFlow(browser, fakes, { width: 320, height: 700 }, "dark", false);
+      for (const [name, scenario] of scenarios) {
+         try {
+            await scenario();
+         } catch (error) {
+            console.log(`FAIL ${name} — harness: ${error.message}`);
+            failures.push(`${name} harness`);
+         }
+      }
    } finally {
       await browser.close();
    }

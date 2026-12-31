@@ -45,12 +45,21 @@ const DEBOUNCE = 1500;
 
 type Rig = { api: ReturnType<typeof createFakePracticeApi>; store: FakeAttempts; id: string; token: string; view: ReturnType<typeof render> };
 
-async function seed(contentId: string, options: { signedInAs?: string } = {}) {
+async function seed(contentId: string, options: { signedInAs?: string; interview?: { minutes?: number } } = {}) {
    const api = createFakePracticeApi();
    const store = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
    const token = api.signIn(options.signedInAs ?? "ada");
    const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
-   const created = await client.createAttempt({ content_id: contentId, mode: "self", target_seniority: contentId === ML ? "mid" : "senior" }, "seed-key-aaaaaaaaaaaa");
+   const interview = options.interview;
+   const created = await client.createAttempt(
+      {
+         content_id: contentId,
+         mode: "self",
+         target_seniority: contentId === ML ? "mid" : "senior",
+         ...(interview ? { practice_format: "interview" as const, time_limit_minutes: interview.minutes ?? 45 } : {}),
+      },
+      "seed-key-aaaaaaaaaaaa",
+   );
    if (created.status !== "ok") throw new Error("seed failed");
    return { api, store, id: created.data.id, token };
 }
@@ -63,8 +72,8 @@ function tree(rig: { api: Rig["api"]; id: string }, token: string, owner: string
    );
 }
 
-async function open(contentId = SD): Promise<Rig> {
-   const seeded = await seed(contentId);
+async function open(contentId = SD, options: Parameters<typeof seed>[1] = {}): Promise<Rig> {
+   const seeded = await seed(contentId, options);
    const view = render(tree(seeded, seeded.token, "ada"));
    await screen.findByRole("heading", { level: 1 });
    return { ...seeded, view };
@@ -874,5 +883,45 @@ describe("the tab bar exception (owner decision 2026-12-27)", () => {
       await vi.waitFor(() => expect(document.documentElement.hasAttribute("data-tab-bar-suppressed")).toBe(true));
       rig.view.unmount();
       expect(document.documentElement.hasAttribute("data-tab-bar-suppressed")).toBe(false);
+   });
+});
+
+describe("the interview format (screen 7)", () => {
+   it("names the interview and runs its clock in the header, server-derived deadline ticking down", async () => {
+      await open(SD, { interview: { minutes: 45 } });
+      expect(screen.getByText("Interview", { selector: "[data-slot=badge], span" })).toBeInTheDocument();
+      const clock = screen.getByRole("timer");
+      expect(clock).toHaveTextContent(/min left/);
+   });
+
+   it("shows no time-up note while time remains", async () => {
+      await open(SD, { interview: { minutes: 45 } });
+      expect(screen.queryByText(/Nothing is lost/)).not.toBeInTheDocument();
+   });
+
+   it("keeps the hints closed in an interview instead of offering them", async () => {
+      await open(SD, { interview: {} });
+      fireEvent.click(screen.getByRole("button", { name: /Hints and guidance/ }));
+      expect(screen.getByText("In an interview the hints stay closed, exactly as they would with a real interviewer watching the clock.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Show a hint|Show the next hint/ })).not.toBeInTheDocument();
+   });
+
+   it("keeps the clarification answers closed in an interview while the assumption recorder stays open as learner work", async () => {
+      await open(SD, { interview: {} });
+      fireEvent.click(screen.getByRole("button", { name: /Hints and guidance/ }));
+      expect(screen.getByText("In an interview the answers stay closed.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Reveal the answer/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Compare with a strong candidate/ })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Record this assumption" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Your questions and assumptions" })).toBeInTheDocument();
+   });
+
+   it("offers the hints in a guided attempt exactly as before", async () => {
+      await open(SD);
+      fireEvent.click(screen.getByRole("button", { name: /Hints and guidance/ }));
+      expect(screen.getByRole("button", { name: /Show a hint/ })).toBeInTheDocument();
+      expect(screen.queryByText(/In an interview the hints stay closed/)).not.toBeInTheDocument();
+      expect(screen.queryByText("Interview", { selector: "span" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("timer")).not.toBeInTheDocument();
    });
 });
