@@ -20,7 +20,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import { preparationRepository } from "@/lib/preparation/client";
 import type { ConversationPlan, InterviewJournalEntry, JournalStage, PlanKind } from "@/lib/preparation/types";
-import { SignInState, useSignin } from "@/components/preparation/reads";
+import { JOURNAL_STAGES, PLAN_KINDS } from "@/lib/preparation/types";
+import { SignInState, useSigninIdentity } from "@/components/preparation/reads";
 import { KIND_WORDS, STAGE_WORDS, PLAN_PARTS, JOURNAL_ENTRY_LIMIT, CONVERSATION_PLAN_LIMIT } from "./copy";
 import { entryFactLine, entryMatches, planFactLine, planMatches, sortEntries, sortPlans, longDate, daysUntil, untilWords } from "./shared";
 import { EntryEditor } from "./EntryEditor";
@@ -32,19 +33,35 @@ type Loaded = { entries: InterviewJournalEntry[]; entriesTotal: number; plans: C
 
 export function JournalScreen({ repository: injected }: { repository?: PreparationRepository }) {
    const repository = injected ?? preparationRepository();
-   const signin = useSignin();
+   const { signin, userId } = useSigninIdentity();
+
+   if (!repository) {
+      return <p className="mt-8 text-body text-muted-foreground">The journal is not available right now.</p>;
+   }
+   if (signin === "signed-out") {
+      return <SignInState path="/practice/journal" holds="Your interview journal and conversation plans live here — private to you." />;
+   }
+   if (signin !== "signed-in") {
+      return <p className="mt-8 text-body text-muted-foreground">Opening your journal…</p>;
+   }
+   /* The workspace remounts when the signed-in identity changes: an account switch in another tab can never
+      show the previous account's rows, because nothing of the previous account survives the remount. */
+   return <JournalWorkspace key={userId ?? "unknown"} repository={repository} />;
+}
+
+function JournalWorkspace({ repository }: { repository: PreparationRepository }) {
    const [data, setData] = useState<Loaded | null>(null);
    const [failed, setFailed] = useState(false);
    const [attempt, setAttempt] = useState(0);
    const [selection, setSelection] = useState<Selection>(null);
    const [phoneDetail, setPhoneDetail] = useState(false);
    const [focusFirstEmpty, setFocusFirstEmpty] = useState(false);
+   const [writeNonce, setWriteNonce] = useState(0);
    const [picker, setPicker] = useState<"entry" | "plan" | null>(null);
    const [query, setQuery] = useState("");
    const [show, setShow] = useState<"" | "e" | "p" | "wait" | "arch">("");
 
    useEffect(() => {
-      if (!repository || signin !== "signed-in") return;
       let live = true;
       (async () => {
          /* Bounded populations (200/100) mean one page each covers everything: the screen reads them whole
@@ -68,7 +85,7 @@ export function JournalScreen({ repository: injected }: { repository?: Preparati
       return () => {
          live = false;
       };
-   }, [repository, signin, attempt]);
+   }, [repository, attempt]);
 
    const replaceEntry = useCallback((row: InterviewJournalEntry) => {
       setData((d) => (d ? { ...d, entries: d.entries.map((e) => (e.id === row.id ? row : e)) } : d));
@@ -89,6 +106,7 @@ export function JournalScreen({ repository: injected }: { repository?: Preparati
 
    const open = useCallback((next: Selection, writeIt = false) => {
       setFocusFirstEmpty(writeIt);
+      if (writeIt) setWriteNonce((n) => n + 1);
       setSelection(next);
       setPhoneDetail(true);
    }, []);
@@ -98,7 +116,10 @@ export function JournalScreen({ repository: injected }: { repository?: Preparati
    const pastPlans = useMemo(() => sortPlans((data?.plans ?? []).filter((p) => p.status === "used" || p.status === "archived")), [data]);
 
    /* The strip names the one thing to do now: the nearest upcoming conversation, and what in it is still unwritten. */
-   const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+   const todayIso = useMemo(() => {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+   }, []);
    const nextPlan = useMemo(() => {
       const dated = upcoming.filter((p) => p.planned_on !== null && p.planned_on >= todayIso);
       if (dated.length > 0) return dated[0];
@@ -135,21 +156,12 @@ export function JournalScreen({ repository: injected }: { repository?: Preparati
       () =>
          pastPlans.filter((plan) => {
             if (show === "e" || show === "wait") return false;
-            if (show !== "arch" && show !== "p" && show !== "") return false;
+            if (show === "arch" && plan.status !== "archived") return false;
             return planMatches(plan, query);
          }),
       [pastPlans, show, query]
    );
 
-   if (!repository) {
-      return <p className="mt-8 text-body text-muted-foreground">The journal is not available right now.</p>;
-   }
-   if (signin === "signed-out") {
-      return <SignInState path="/practice/journal" holds="Your interview journal and conversation plans live here — private to you." />;
-   }
-   if (signin === "checking") {
-      return <p className="mt-8 text-body text-muted-foreground">Opening your journal…</p>;
-   }
    if (failed) {
       return (
          <div className="mt-8">
@@ -311,7 +323,7 @@ export function JournalScreen({ repository: injected }: { repository?: Preparati
                      {selectedEntry ? (
                         <EntryEditor key={selectedEntry.id} entry={selectedEntry} repository={repository} onSaved={replaceEntry} onDeleted={removeEntry} />
                      ) : selectedPlan ? (
-                        <PlanEditor key={selectedPlan.id} plan={selectedPlan} entries={entries} repository={repository} onSaved={replacePlan} onDeleted={removePlan} focusFirstEmpty={focusFirstEmpty} />
+                        <PlanEditor key={`${selectedPlan.id}:${writeNonce}`} plan={selectedPlan} entries={entries} repository={repository} onSaved={replacePlan} onDeleted={removePlan} focusFirstEmpty={focusFirstEmpty} />
                      ) : null}
                   </>
                ) : (
@@ -362,6 +374,30 @@ function NewEntryPicker({ repository, onCancel, onCreated }: { repository: Prepa
    const draftVersion = useRef(0);
    const backupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
    const draftRead = useRef(false);
+   const stageRef = useRef(stage);
+   useEffect(() => {
+      stageRef.current = stage;
+   }, [stage]);
+   /* A round change is worth backing up on its own, even when the title has not moved. */
+   useEffect(() => {
+      if (!title.trim()) return;
+      if (backupTimer.current) clearTimeout(backupTimer.current);
+      const words = title;
+      backupTimer.current = setTimeout(() => {
+         repository
+            .putDraft("interview-journal:new", {
+               schema_version: "in.prep-journal-draft/1",
+               payload: { base_version: 0, fields: { title: words, stage } },
+               version: draftVersion.current,
+            })
+            .then((draft) => {
+               draftVersion.current = draft.version;
+            })
+            .catch(() => {});
+      }, 800);
+      // The title ref reads are covered by the input's own backup; this effect adds the round.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [stage]);
    useEffect(() => {
       if (draftRead.current) return;
       draftRead.current = true;
@@ -372,6 +408,7 @@ function NewEntryPicker({ repository, onCancel, onCreated }: { repository: Prepa
             draftVersion.current = draft.version;
             const fields = (draft.payload as { fields?: Record<string, unknown> }).fields ?? {};
             if (typeof fields.title === "string" && fields.title) setTitle((current) => current || fields.title as string);
+            if (typeof fields.stage === "string" && (JOURNAL_STAGES as readonly string[]).includes(fields.stage)) setStage(fields.stage as JournalStage);
          })
          .catch(() => {});
    }, [repository]);
@@ -423,7 +460,7 @@ function NewEntryPicker({ repository, onCancel, onCreated }: { repository: Prepa
                      repository
                         .putDraft("interview-journal:new", {
                            schema_version: "in.prep-journal-draft/1",
-                           payload: { base_version: 0, fields: { title: words } },
+                           payload: { base_version: 0, fields: { title: words, stage: stageRef.current } },
                            version: draftVersion.current,
                         })
                         .then((draft) => {
@@ -470,6 +507,7 @@ function NewPlanPicker({ repository, onCancel, onCreated }: { repository: Prepar
             const fields = (draft.payload as { fields?: Record<string, unknown> }).fields ?? {};
             if (typeof fields.title === "string" && fields.title) setTitle((current) => current || fields.title as string);
             if (typeof fields.goal === "string" && fields.goal) setGoal((current) => current || fields.goal as string);
+            if (typeof fields.kind === "string" && (PLAN_KINDS as readonly string[]).includes(fields.kind)) setKind(fields.kind as PlanKind);
          })
          .catch(() => {});
    }, [repository]);
@@ -490,7 +528,7 @@ function NewPlanPicker({ repository, onCancel, onCreated }: { repository: Prepar
    const backup = (nextTitle: string, nextGoal: string) => {
       if (backupTimer.current) clearTimeout(backupTimer.current);
       backupTimer.current = setTimeout(() => {
-         const fields: Record<string, string> = {};
+         const fields: Record<string, string> = { kind };
          if (nextTitle.trim()) fields.title = nextTitle;
          if (nextGoal.trim()) fields.goal = nextGoal;
          if (Object.keys(fields).length === 0) return;

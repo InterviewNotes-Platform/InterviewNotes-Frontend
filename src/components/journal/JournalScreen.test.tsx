@@ -244,5 +244,106 @@ describe("the interview journal screen", () => {
       const dialog = await screen.findByRole("dialog");
       expect(within(dialog).getByText("Just typed, not yet saved.")).toBeInTheDocument();
    });
+
+   it("words typed during a save are saved next without another keystroke", async () => {
+      const base = fixturePreparationRepository();
+      let release: (() => void) | null = null;
+      const repository: PreparationRepository = {
+         ...base,
+         patchJournalEntry: async (id, patch) => {
+            if (release) {
+               const wait = release;
+               release = null;
+               await new Promise<void>((resolve) => {
+                  const check = () => (wait === release ? resolve() : setTimeout(check, 20));
+                  setTimeout(resolve, 600);
+                  check();
+               });
+            }
+            return base.patchJournalEntry(id, patch);
+         },
+      };
+      renderScreen(repository);
+      fireEvent.click(await screen.findByRole("button", { name: /System design, sample company/ }));
+      const reflection = await screen.findByLabelText("What happened");
+      fireEvent.change(reflection, { target: { value: "First words." } });
+      /* The first save is in flight when the second edit lands. */
+      await waitFor(() => expect(screen.queryByText("Saving…")).not.toBeNull(), { timeout: 3000 });
+      fireEvent.change(reflection, { target: { value: "First words. Second words." } });
+      expect(await screen.findByText("Saved", {}, { timeout: 6000 })).toBeInTheDocument();
+      const entries = await base.listJournalEntries();
+      expect(entries.items[0].reflection).toBe("First words. Second words.");
+   });
+
+   it("a delete with words still pending never writes them afterwards", async () => {
+      const base = fixturePreparationRepository();
+      renderScreen(base);
+      fireEvent.click(await screen.findByRole("button", { name: /System design, sample company/ }));
+      const reflection = await screen.findByLabelText("What happened");
+      fireEvent.change(reflection, { target: { value: "Typed just before deleting." } });
+      fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+      fireEvent.click(screen.getByRole("button", { name: "Delete it" }));
+      await waitFor(() => {
+         expect(screen.queryByRole("button", { name: /System design, sample company/ })).toBeNull();
+      });
+      /* Past the debounce and more: no draft may exist for the deleted entry. */
+      await new Promise((r) => setTimeout(r, 1500));
+      const entries = await base.listJournalEntries();
+      const draft = await base.readDraft(`interview-journal:${entries.items.length ? "7c3d1a00-0000-4000-8000-000000000001" : "none"}`).catch(() => null);
+      expect(draft).toBeNull();
+   });
+
+   it("a restored draft saves without needing another keystroke", async () => {
+      const repository = fixturePreparationRepository();
+      const entries = await repository.listJournalEntries();
+      const entry = entries.items[0];
+      await repository.putDraft(`interview-journal:${entry.id}`, {
+         schema_version: "in.prep-journal-draft/1",
+         payload: { base_version: entry.version, fields: { reflection: "Recovered words that must save." } },
+         version: 0,
+      });
+      renderScreen(repository);
+      fireEvent.click(await screen.findByRole("button", { name: /System design, sample company/ }));
+      expect(await screen.findByText("Saved", {}, { timeout: 5000 })).toBeInTheDocument();
+      const after = await repository.readJournalEntry(entry.id);
+      expect(after.reflection).toBe("Recovered words that must save.");
+   });
+
+   it("Add to my points appends to words typed since the last save", async () => {
+      renderScreen();
+      fireEvent.click(await screen.findByRole("button", { name: /A conversation that is coming up/ }));
+      const points = await screen.findByLabelText("My main points", {}, { timeout: 4000 });
+      fireEvent.change(points, { target: { value: "Just typed line." } });
+      fireEvent.click(await screen.findByRole("button", { name: /Add to my main points: Synthetic lesson/ }));
+      expect(points).toHaveValue("Just typed line.\nSynthetic lesson.");
+   });
+
+   it("Write it refocuses the first unwritten part even after focus moved elsewhere", async () => {
+      renderScreen();
+      fireEvent.click(await screen.findByRole("button", { name: "Write it" }));
+      const opening = await screen.findByLabelText("How I start", {}, { timeout: 4000 });
+      expect(opening).toHaveFocus();
+      /* Focus moves into the writing, the learner goes back, then Write it again. */
+      fireEvent.change(opening, { target: { value: "A sentence now written." } });
+      fireEvent.click(screen.getByRole("button", { name: "← All entries" }));
+      fireEvent.click(screen.getByRole("button", { name: "Write it" }));
+      await waitFor(() => {
+         const active = document.activeElement;
+         expect(active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement).toBe(true);
+      }, { timeout: 4000 });
+   });
+
+   it("the new-entry picker restores the round with the title", async () => {
+      const repository = fixturePreparationRepository("new");
+      await repository.putDraft("interview-journal:new", {
+         schema_version: "in.prep-journal-draft/1",
+         payload: { base_version: 0, fields: { title: "Recovered title", stage: "behavioral" } },
+         version: 0,
+      });
+      renderScreen(repository);
+      fireEvent.click((await screen.findAllByRole("button", { name: "+ New entry" }))[0]);
+      expect(await screen.findByLabelText("What do you call it")).toHaveValue("Recovered title");
+      await waitFor(() => expect(screen.getByLabelText("Round")).toHaveValue("behavioral"));
+   });
 });
 

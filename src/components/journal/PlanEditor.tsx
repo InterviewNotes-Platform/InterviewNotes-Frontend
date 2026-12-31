@@ -98,11 +98,12 @@ function PlanForm({
 
    /* "Add to my points" copies the words — nothing else. No link is recorded anywhere. */
    const addToPoints = (words: string) => {
-      const existing = value("key_points");
+      /* Append to what the field holds right now — words typed since the last save landed are part of it. */
+      const input = document.getElementById("pp-key_points");
+      const existing = input instanceof HTMLTextAreaElement ? input.value : value("key_points");
       const next = existing.trim().length > 0 ? `${existing.replace(/\n+$/, "")}\n${words}` : words;
       edit("key_points", next);
       /* The field is controlled by defaultValue, so the appended words need the input itself updated. */
-      const input = document.getElementById("pp-key_points");
       if (input instanceof HTMLTextAreaElement) input.value = next;
    };
 
@@ -118,6 +119,7 @@ function PlanForm({
       setDeleting(true);
       try {
          await repository.deleteConversationPlan(current.id, current.version);
+         autosave.cancel();
          onDeleted(current.id);
       } catch {
          setDeleting(false);
