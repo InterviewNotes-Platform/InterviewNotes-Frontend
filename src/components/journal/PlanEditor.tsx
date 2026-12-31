@@ -94,6 +94,9 @@ function PlanForm({
    );
 
    const coreParts = PLAN_PARTS.filter((part) => part.core);
+   /* Commit-time focus, not a passive effect: the field is focused as part of the same commit that mounts
+      it, so the focus can never lag the input's appearance by a frame or more. */
+   const focusKey = focusFirstEmpty ? (coreParts.find((part) => value(part.key).trim().length === 0) ?? coreParts[0]).key : null;
    const extraParts = PLAN_PARTS.filter((part) => !part.core && (openExtra.has(part.key) || value(part.key).trim().length > 0));
    const closedParts = PLAN_PARTS.filter((part) => !part.core && !openExtra.has(part.key) && value(part.key).trim().length === 0);
 
@@ -107,14 +110,6 @@ function PlanForm({
       /* The field is controlled by defaultValue, so the appended words need the input itself updated. */
       if (input instanceof HTMLTextAreaElement) input.value = next;
    };
-
-   useEffect(() => {
-      if (!focusFirstEmpty || !draftSettled) return;
-      const firstEmpty = coreParts.find((part) => value(part.key).trim().length === 0) ?? coreParts[0];
-      document.getElementById(`pp-${firstEmpty.key}`)?.focus();
-      // Once per open.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, [focusFirstEmpty, draftSettled]);
 
    /* Signing out or leaving the page with unconfirmed words settles first: the server must hold them
       before the page lets go, the same contract the preparation editors follow. */
@@ -265,6 +260,7 @@ function PlanForm({
                         </label>
                         <textarea
                            id={`pp-${part.key}`}
+                           autoFocus={part.key === focusKey}
                            rows={part.maxLength > 2_000 ? 4 : 3}
                            maxLength={part.maxLength}
                            placeholder={part.placeholder}
