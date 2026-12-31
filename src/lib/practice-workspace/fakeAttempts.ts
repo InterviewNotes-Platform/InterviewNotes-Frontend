@@ -250,10 +250,14 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
 
    api.script("create_attempt", (request) => {
       const key = request.headers["Idempotency-Key"];
-      const body = request.body as { content_id: string; mode: "self" | "ai"; target_seniority: Seniority };
+      const body = request.body as { content_id: string; mode: "self" | "ai"; target_seniority: Seniority; practice_format?: "guided" | "interview"; time_limit_minutes?: number };
       if (!key) return failure("validation_error", 422);
       const problem = problems[body.content_id];
       if (!problem) return failure("practice_not_ready", 409);
+      // The server's timer shape rule: an interview requires the limit, a guided attempt must not carry one.
+      const format = body.practice_format ?? "guided";
+      if (format === "interview" && typeof body.time_limit_minutes !== "number") return failure("validation_error", 422, { fields: [{ field: "time_limit_minutes", reason: "interview requires time_limit_minutes" }] });
+      if (format === "guided" && body.time_limit_minutes !== undefined) return failure("validation_error", 422, { fields: [{ field: "time_limit_minutes", reason: "guided has no interview timer" }] });
       if (!consent.accepted) return failure("consent_version_stale", 409, { document_id: "practice-data", required_version: consent.requiredVersion });
       if (!problem.seniorities.includes(body.target_seniority)) return failure("validation_error", 422, { fields: [{ field: "target_seniority", reason: "not targeted" }] });
       if (body.mode === "ai") {
@@ -285,6 +289,26 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
             content_id: problem.contentId,
             category: problem.category,
             mode: body.mode,
+            practice_format: format,
+            timer:
+               format === "interview"
+                  ? {
+                       time_limit_minutes: body.time_limit_minutes!,
+                       // The display ticks against the browser's real clock, so the deadline is anchored in real time
+                       // (the transcript stamps already are); the fixed fake NOW would expire it instantly.
+                       started_at: new Date().toISOString(),
+                       expires_at: new Date(Date.now() + body.time_limit_minutes! * 60_000).toISOString(),
+                       remaining_ms: body.time_limit_minutes! * 60_000,
+                       expired: false,
+                       time_exceeded_at: null,
+                       finished_over_time: false,
+                       paused: false,
+                       pause_started_at: null,
+                       pause_maximum_end_at: null,
+                       paused_ms: 0,
+                    }
+                  : null,
+            changed_constraint: null,
             target_seniority: body.target_seniority,
             status: "active",
             spine: problem.spine,

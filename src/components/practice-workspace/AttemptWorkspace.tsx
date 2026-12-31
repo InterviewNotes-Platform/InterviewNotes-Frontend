@@ -14,6 +14,7 @@ import { STAGE_COPY, isKnownPosition } from "@/lib/practice-workspace/stages";
 import type { AttemptDetailOut, AttemptStatus, Position, StageStatus } from "@/lib/practice-workspace/types";
 import { AiPracticePanel } from "./AiPracticePanel";
 import { BriefSection } from "./BriefSection";
+import { InterviewClock, TimeUpNote } from "./InterviewClock";
 import { MarginBoardLoader } from "./MarginBoardLoader";
 import { FinishDialog } from "./FinishDialog";
 import { StageNav } from "./StageNav";
@@ -79,6 +80,15 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
    // The fold state lives in the margin board; the skip link unfolds the margin synchronously through this nonce so the
    // stage's written field exists to focus (flushSync: the focus lookup in the same click task must see the open panel).
    const [unfoldNonce, setUnfoldNonce] = useState(0);
+   // The time-up note follows the server deadline as it passes while the page is open: time lives in the effect,
+   // never in render. Thirty seconds is finer than the minute granularity the clock displays.
+   const [nowMs, setNowMs] = useState(0);
+   useEffect(() => {
+      const tick = () => setNowMs(Date.now());
+      tick();
+      const interval = setInterval(tick, 30_000);
+      return () => clearInterval(interval);
+   }, []);
    const openNotesForSkip = useCallback(() => {
       flushSync(() => setUnfoldNonce((nonce) => nonce + 1));
    }, []);
@@ -126,6 +136,9 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
    const ended = ENDED[status] ?? null;
    const frame = snapshots.get("frame");
    const ownQuestions = (frame?.saved.fields.clarifying_questions ?? "").trim() !== "";
+   const interview = detail.practice_format === "interview";
+   const timer = detail.timer ?? null;
+   const timeUp = interview && timer !== null && (timer.expired || Date.parse(timer.expires_at) <= nowMs);
    const back = readerHref(detail.content_id);
 
    return (
@@ -147,6 +160,12 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                         </p>
                      )}
                      <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-supporting text-muted-foreground">{detail.mode === "ai" ? "AI-guided" : "Self-guided"}</span>
+                     {interview ? (
+                        <>
+                           <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-supporting text-muted-foreground">Interview</span>
+                           {timer ? <InterviewClock timer={timer} /> : null}
+                        </>
+                     ) : null}
                   </div>
                   <div className="flex items-center gap-3">
                      <SaveStatus status={summary.state} message={summary.message} />
@@ -167,6 +186,8 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                   {ended}
                </p>
             ) : null}
+
+            {!ended && timeUp && status === "active" ? <TimeUpNote /> : null}
 
             <BriefSection challenge={detail.challenge} />
 

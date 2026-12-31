@@ -79,6 +79,30 @@ export function isStageWork(body: unknown): body is StageWorkOut {
 
 const isStageStatusOut = (value: unknown): value is StageStatusOut => isRec(value) && isPosition(value.position) && oneOf(STAGE_STATUSES)(value.status) && isNum(value.version);
 
+const isPracticeFormat = (value: unknown): value is "guided" | "interview" => value === "guided" || value === "interview";
+
+/** The additive interview timer, validated when present: an older backend revision serves no timer fields at all. */
+const isInterviewTimer = (value: unknown): boolean =>
+   isRec(value) &&
+   isNum(value.time_limit_minutes) &&
+   isStr(value.started_at) &&
+   isStr(value.expires_at) &&
+   isNum(value.remaining_ms) &&
+   typeof value.expired === "boolean" &&
+   typeof value.finished_over_time === "boolean" &&
+   typeof value.paused === "boolean" &&
+   isNum(value.paused_ms);
+
+const isChangedConstraint = (value: unknown): boolean => isRec(value) && (value.state === "pending" || value.state === "released" || value.state === "unavailable") && isNum(value.release_after_ms);
+
+/** The additive format/timer members are optional on the wire only because an older backend revision omits them; when present they must be whole. */
+function formatMembers(body: Record<string, unknown>): boolean {
+   if (body.practice_format !== undefined && !isPracticeFormat(body.practice_format)) return false;
+   if (body.timer !== undefined && body.timer !== null && !isInterviewTimer(body.timer)) return false;
+   if (body.changed_constraint !== undefined && body.changed_constraint !== null && !isChangedConstraint(body.changed_constraint)) return false;
+   return true;
+}
+
 export function isAttempt(body: unknown): body is AttemptOut {
    return (
       isRec(body) &&
@@ -93,7 +117,8 @@ export function isAttempt(body: unknown): body is AttemptOut {
       isNum(body.diagram_version) &&
       isNum(body.version) &&
       isStr(body.created_at) &&
-      isStr(body.updated_at)
+      isStr(body.updated_at) &&
+      formatMembers(body)
    );
 }
 
@@ -138,6 +163,7 @@ const isListItem = (value: unknown): value is AttemptListItem =>
    isNum(value.stages_done) &&
    isNum(value.stages_total) &&
    isStr(value.updated_at) &&
+   (value.practice_format === undefined || isPracticeFormat(value.practice_format)) &&
    isNullable(isStr)(value.submitted_at) &&
    (value.rubric_version === undefined || isNullable(isStr)(value.rubric_version));
 

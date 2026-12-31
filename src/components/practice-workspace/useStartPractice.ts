@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { PRACTICE_AI_NOTICE, PRACTICE_AI_TERMS_VERSION, PRACTICE_DATA_NOTICE, PRACTICE_TERMS_VERSION } from "@/lib/practice-terms";
 import { AI_BUSY_MESSAGE, quotaMessage } from "@/lib/practice-workspace/aiRefusalCopy";
 import { newIdempotencyKey, type PracticeClient, type PracticeFailure } from "@/lib/practice-workspace/client";
-import type { ConsentDocumentStatus, Seniority } from "@/lib/practice-workspace/types";
+import type { ConsentDocumentStatus, PracticeFormat, Seniority } from "@/lib/practice-workspace/types";
 import { markPracticed } from "@/lib/practice/practiced";
 
 export type StartStep =
@@ -39,9 +39,9 @@ export function useStartPractice({ contentId, client, signal }: { contentId: str
    const router = useRouter();
    const [step, setStep] = useState<StartStep>({ kind: "idle" });
    const inflight = useRef(false);
-   const operation = useRef<{ seniority: Seniority; mode: "self" | "ai"; key: string } | null>(null);
+   const operation = useRef<{ seniority: Seniority; mode: "self" | "ai"; format: PracticeFormat; timeLimitMinutes: number | null; key: string } | null>(null);
    const preference = useRef<{ seniority: Seniority | null; version: number } | null>(null);
-   const choice = useRef<{ seniority: Seniority; mode: "self" | "ai" } | null>(null);
+   const choice = useRef<{ seniority: Seniority; mode: "self" | "ai"; format: PracticeFormat; timeLimitMinutes: number | null } | null>(null);
 
    async function readPreference(seniorities: readonly Seniority[]): Promise<Seniority | null> {
       if (!client || !signal) return null;
@@ -61,12 +61,18 @@ export function useStartPractice({ contentId, client, signal }: { contentId: str
       void client.putPreference({ default_seniority: seniority, version: read.version === 0 ? null : read.version });
    }
 
-   async function create(seniority: Seniority, mode: "self" | "ai") {
+   async function create(seniority: Seniority, mode: "self" | "ai", format: PracticeFormat, timeLimitMinutes: number | null) {
       if (!client || !signal || inflight.current) return;
       inflight.current = true;
       setStep({ kind: "starting" });
-      if (operation.current?.seniority !== seniority || operation.current.mode !== mode) operation.current = { seniority, mode, key: newIdempotencyKey() };
-      const result = await client.createAttempt({ content_id: contentId, mode, target_seniority: seniority }, operation.current.key, { signal });
+      if (operation.current?.seniority !== seniority || operation.current.mode !== mode || operation.current.format !== format || operation.current.timeLimitMinutes !== timeLimitMinutes) operation.current = { seniority, mode, format, timeLimitMinutes, key: newIdempotencyKey() };
+      // Guided is semantic absence on the wire: the format and timer fields go only for an interview, exactly as the
+      // server's idempotency template treats the spelled-out guided defaults as the same request.
+      const result = await client.createAttempt(
+         { content_id: contentId, mode, target_seniority: seniority, ...(format === "interview" ? { practice_format: "interview" as const, time_limit_minutes: timeLimitMinutes ?? undefined } : {}) },
+         operation.current.key,
+         { signal },
+      );
       inflight.current = false;
       if (signal.aborted) return;
       if (result.status === "ok") {
@@ -87,7 +93,7 @@ export function useStartPractice({ contentId, client, signal }: { contentId: str
       if (!keep) operation.current = null;
       if (result.status === "unauthenticated") return setStep({ kind: "failed", retry: "choose", message: "Your session has ended. Sign in again to start practice." });
       if (result.status === "disabled" || result.status === "notFound") return setStep({ kind: "failed", retry: "choose", message: "Practice is not available right now." });
-      if (result.code === "consent_version_stale" || result.code === "ai_consent_required") return void begin(seniority, mode);
+      if (result.code === "consent_version_stale" || result.code === "ai_consent_required") return void begin(seniority, mode, format, timeLimitMinutes);
       if (result.code === "validation_error") return setStep({ kind: "failed", retry: "choose", message: "That bar is not available for this Problem. Choose another." });
       if (result.code === "attempt_limit_reached") return setStep({ kind: "failed", retry: "choose", historyLink: true, message: "You have reached the limit of active attempts. Resume or end one from your attempts, then start again." });
       if (result.code === "request_in_progress") return setStep({ kind: "failed", retry: "start", message: "Your attempt is still being started. Give it a moment, then try again." });
@@ -97,10 +103,10 @@ export function useStartPractice({ contentId, client, signal }: { contentId: str
    }
 
    /** Read the consent status first: an accepted notice goes straight on; a missing version fails closed. */
-   async function begin(seniority: Seniority, mode: "self" | "ai") {
+   async function begin(seniority: Seniority, mode: "self" | "ai", format: PracticeFormat = "guided", timeLimitMinutes: number | null = null) {
       if (!client || !signal || inflight.current) return;
       inflight.current = true;
-      choice.current = { seniority, mode };
+      choice.current = { seniority, mode, format, timeLimitMinutes };
       setStep({ kind: "checking" });
       const result = await client.getConsent({ signal });
       inflight.current = false;
@@ -124,23 +130,23 @@ export function useStartPractice({ contentId, client, signal }: { contentId: str
             return setStep({ kind: "acknowledge", document: "practice-ai", version: ai.required_version, note: ai.state === "outdated" ? PRACTICE_AI_NOTICE.changedNote : undefined });
          }
       }
-      return void create(seniority, mode);
+      return void create(seniority, mode, format, timeLimitMinutes);
    }
 
    async function accept() {
       if (!client || !signal || step.kind !== "acknowledge" || step.busy || choice.current === null || inflight.current) return;
       inflight.current = true;
       const version = step.version;
-      const { seniority, mode } = choice.current;
+      const { seniority, mode, format, timeLimitMinutes } = choice.current;
       setStep({ ...step, busy: true, note: undefined });
       const result = await client.postConsent({ document_id: step.document, document_version: version }, { signal });
       inflight.current = false;
       if (signal.aborted) return;
       if (result.status === "ok") {
-         if (step.document === "practice-data" && mode === "ai") return void begin(seniority, mode);
-         return void create(seniority, mode);
+         if (step.document === "practice-data" && mode === "ai") return void begin(seniority, mode, format, timeLimitMinutes);
+         return void create(seniority, mode, format, timeLimitMinutes);
       }
-      if (result.status === "failed" && (result.code === "consent_version_stale" || result.code === "ai_consent_required")) return void begin(seniority, mode);
+      if (result.status === "failed" && (result.code === "consent_version_stale" || result.code === "ai_consent_required")) return void begin(seniority, mode, format, timeLimitMinutes);
       setStep({ kind: "acknowledge", document: step.document, version, note: result.status === "unauthenticated" ? "Your session has ended. Sign in again to continue." : "We could not record your choice. Nothing was started; try again." });
    }
 

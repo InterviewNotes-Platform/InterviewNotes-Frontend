@@ -23,6 +23,9 @@ export const MAX_EVENT_TEXT = 4000;
  * a repeated reveal changes nothing on screen, and an action in flight is not started twice.
  */
 export function useStageGuide(initial: AttemptDetailOut, onEnded: () => void) {
+   // Interview format keeps the authored aids closed (the server refuses them there): assumptions stay allowed —
+   // they are learner work — while hints and the clarification answers are never offered.
+   const interview = initial.practice_format === "interview";
    const { client, signal } = usePracticeSession();
    const [revealed, setRevealed] = useState<ReadonlyMap<string, RevealedAnswer>>(() => new Map(initial.revealed_clarifications.map((item) => [item.clarification_id, { title: item.title, answer: item.answer }])));
    const [hints, setHints] = useState<readonly HistoryEventOut[]>(() => initial.history.filter((event) => event.kind === "hint_authored"));
@@ -121,5 +124,5 @@ export function useStageGuide(initial: AttemptDetailOut, onEnded: () => void) {
       });
    }, []);
 
-   return { revealed, hints, assumptions, busy, notice, reveal, hint, declare, assumptionDrafts, setAssumptionDraft, assumptionSkipped, skipAssumptionQuestions };
+   return { interview, revealed, hints, assumptions, busy, notice, reveal, hint, declare, assumptionDrafts, setAssumptionDraft, assumptionSkipped, skipAssumptionQuestions };
 }

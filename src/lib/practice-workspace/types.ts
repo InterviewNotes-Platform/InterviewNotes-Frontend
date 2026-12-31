@@ -29,6 +29,36 @@ export interface CreateAttemptIn {
    content_id: string;
    mode: "self" | "ai";
    target_seniority: Seniority;
+   /** Omission means `guided`; after creation it never changes, because the allowed aids differ. */
+   practice_format?: PracticeFormat;
+   /** Required for interview, must be absent for guided; server bounds 5–240 minutes. */
+   time_limit_minutes?: number;
+}
+
+export type PracticeFormat = "guided" | "interview";
+
+/** The additive interview timer of an interview-format attempt, server time authoritative. Null on guided attempts. */
+export interface InterviewTimerOut {
+   time_limit_minutes: number;
+   started_at: string;
+   expires_at: string;
+   remaining_ms: number;
+   expired: boolean;
+   time_exceeded_at: string | null;
+   finished_over_time: boolean;
+   paused: boolean;
+   pause_started_at: string | null;
+   pause_maximum_end_at: string | null;
+   paused_ms: number;
+}
+
+/** Operational release timing of the one changed constraint; never the unreleased follow-up identity or count. */
+export interface ChangedConstraintOut {
+   state: "pending" | "released" | "unavailable";
+   release_after_ms: number;
+   due_in_ms: number | null;
+   released_at: string | null;
+   event_id: string | null;
 }
 
 export interface StageStatusOut {
@@ -254,6 +284,10 @@ export interface AttemptOut {
    content_id: string;
    category: "system_design" | "ml_system_design" | "low_level_design";
    mode: "self" | "ai";
+   /** Additive format and interview state; absent only while an older backend revision is serving, which serves guided-only. */
+   practice_format?: PracticeFormat;
+   timer?: InterviewTimerOut | null;
+   changed_constraint?: ChangedConstraintOut | null;
    target_seniority: Seniority;
    status: AttemptStatus;
    spine: Position[];
@@ -274,6 +308,10 @@ export interface AttemptListItem {
    id: string;
    content_id: string;
    mode: "self" | "ai";
+   /** Additive; absent only while an older backend revision is serving. */
+   practice_format?: PracticeFormat;
+   timer_expired?: boolean;
+   finished_over_time?: boolean;
    target_seniority: Seniority;
    status: AttemptStatus;
    stages_done: number;
