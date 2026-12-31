@@ -99,8 +99,9 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
    const openOutlineRef = useRef<(() => void) | null>(null);
    // One lazy payload per download attempt: a failed download poisons its lazy payload — the rejection is cached forever —
    // so the boundary's retry mounts a fresh type, created in the event handler rather than here. The first mount reuses the
-   // module's own, so the ordinary path creates nothing. (The state value is itself a component, hence the updater wrap.)
-   const [LazyCanvas, setLazyCanvas] = useState<ComponentType<DiagramEditorViewProps & { refusal: Refusal | null }>>(LazyMarginCanvas);
+   // module's own, so the ordinary path creates nothing. The initializer form is not optional: the state value is itself a
+   // function component, and the direct form would have React call it as the initializer instead of storing it.
+   const [LazyCanvas, setLazyCanvas] = useState<ComponentType<DiagramEditorViewProps & { refusal: Refusal | null }>>(() => LazyMarginCanvas);
    return (
       <div className={cn("flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-background", marginFolded ? "md:flex-row" : "lg:flex-row")} data-margin-board="">
          <div className="min-w-0 flex-1">
