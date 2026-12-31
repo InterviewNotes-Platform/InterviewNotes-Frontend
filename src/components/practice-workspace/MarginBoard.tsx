@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Component, useCallback, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { Component, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Maximize, Minimize, X, PenLine } from "lucide-react";
 import { useGraphEditorMaybe, type GraphEditor } from "@/components/practice-graph/useGraphEditor";
 import type { DiagramEditorViewProps, ZoomBridge } from "@/components/practice-graph/DiagramEditor";
@@ -186,12 +186,12 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
    const zoomRef = useRef<ZoomBridge | null>(null);
    // Entering full screen folds the margin to its strip, whatever the width: the full screen is the drawing's, and the
    // notes stay one press away in the strip and the slip. Leaving does not second-guess the learner's own unfolding.
-   const [entered, setEntered] = useState(false);
-   if (fsOpen && !entered) {
-      setEntered(true);
-      if (!marginFolded) onFoldMargin(true);
-   }
-   if (!fsOpen && entered) setEntered(false);
+   // An effect, never a render-time adjustment: the fold is the board's state, and a child updating its parent mid-render
+   // is the one setState-in-render React does not forgive. marginFolded is deliberately not a dependency — the fold answers
+   // entering, and nothing here second-guesses what the learner does inside the full screen afterwards.
+   useEffect(() => {
+      if (fsOpen) onFoldMargin(true);
+   }, [fsOpen, onFoldMargin]);
 
    // The slip follows the canvas selection exactly the way the margin's entries do: picking a part opens its note,
    // closing the note clears the pick. Only in full screen — outside it the margin itself answers the selection.

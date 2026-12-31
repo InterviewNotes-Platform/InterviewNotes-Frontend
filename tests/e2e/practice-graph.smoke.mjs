@@ -142,6 +142,7 @@ async function newPage(browser, fakes, viewport, scheme = "light") {
    const problems = [];
    page.on("pageerror", (error) => problems.push(`pageerror ${error.message}`));
    page.on("console", (message) => ["error", "warning"].includes(message.type()) && !/Failed to load resource|favicon|Download the React DevTools/.test(message.text()) && problems.push(`${message.type()} ${message.text().slice(0, 240)}`));
+   if (process.env.FS_TRACE === "1") page.on("console", (m) => ["error", "warning"].includes(m.type()) && console.log(`TRACE ${Date.now() % 100000}: ${m.type()} ${m.text().slice(0, 90)}`));
    return { server, context, page, problems };
 }
 
@@ -253,7 +254,13 @@ async function probe(browser, fakes) {
    const { server, context, page, problems } = await newPage(browser, fakes, { width: Number(process.env.PROBE_W ?? 1280), height: 900 }, process.env.PROBE_SCHEME ?? "light");
    const id = await server.seed();
    representative(fakes, server, id);
-   await openDesign(page, id);
+   try {
+      await openDesign(page, id);
+   } catch (error) {
+      console.log("PROBE problems:", problems.join("\n"));
+      console.log("PROBE body:", (await page.evaluate(() => document.body.innerText.slice(0, 500)).catch(() => "?")));
+      throw error;
+   }
    await page.screenshot({ path: process.env.PROBE_SHOT ?? join(tmpdir(), "p9-t14-probe.png") });
    if (process.env.PROBE_DIAG === "1") {
       const diag = await page.evaluate(() => {
@@ -951,7 +958,140 @@ async function perf(browser, fakes) {
    }
 }
 
-const SCENARIOS = { probe, desktop, outlineKeyboard, parity, restore, conflicts, mobile, themes, bundle, perf };
+
+// --- scenario: the drawing full screen (contract 5.1) ---
+async function fullscreen(browser, fakes) {
+   // Desktop: the dialog, the zoom group, inertness, Esc and Alt+F, focus back on the button.
+   for (const scheme of ["light", "dark"]) {
+      const { server, context, page, problems } = await newPage(browser, fakes, { width: 1440, height: 900 }, scheme);
+      const id = await server.seed();
+      representative(fakes, server, id);
+      await openDesign(page, id);
+      const opener = page.getByRole("button", { name: "Full screen", exact: true });
+      const dialog = page.getByRole("dialog", { name: "Your drawing, full screen" });
+      // Alt+F first, on a fresh page: it opens from anywhere outside a text control, and toggles shut again.
+      await page.keyboard.press("Alt+f");
+      await dialog.waitFor({ timeout: 8_000 });
+      check(`fullscreen ${scheme}: Alt+F opens`, true);
+      await page.keyboard.press("Alt+f");
+      await dialog.waitFor({ state: "hidden", timeout: 8_000 });
+      check(`fullscreen ${scheme}: Alt+F leaves`, true);
+      await opener.click();
+      await dialog.waitFor({ timeout: 10_000 });
+      check(`fullscreen ${scheme}: the dialog opens from the button`, true);
+      // The zoom group exists only here, and Close is the way out.
+      for (const name of ["Smaller", "Fit to the screen", "Bigger", "Close"]) {
+         check(`fullscreen ${scheme}: ${name} is present`, (await dialog.getByRole("button", { name }).count()) === 1);
+      }
+      // Focus starts on Close.
+      check(`fullscreen ${scheme}: focus starts on Close`, await page.evaluate(() => document.activeElement?.textContent === "Close"));
+      // The rest of the page is inert: a stage navigation click does nothing.
+      const stageNav = page.getByRole("navigation", { name: "Interview stages" });
+      const inertCount = await page.evaluate(() => document.querySelectorAll("[inert]").length);
+      check(`fullscreen ${scheme}: the page outside carries inert`, inertCount > 0, `inert subtrees ${inertCount}`);
+      // Zoom actually zooms: the viewport transform scale changes.
+      const scaleOf = () => page.evaluate(() => {
+         const t = document.querySelector(".react-flow__viewport")?.style.transform ?? "";
+         const m = t.match(/scale\(([^)]+)\)/);
+         return m ? parseFloat(m[1]) : 1;
+      });
+      const before = await scaleOf();
+      await dialog.getByRole("button", { name: "Bigger" }).click();
+      await page.waitForTimeout(250);
+      const after = await scaleOf();
+      check(`fullscreen ${scheme}: bigger enlarges the drawing`, after > before, `${before} -> ${after}`);
+      // The canvas is still live inside the dialog: picking a part opens its note.
+      await page.locator(".react-flow__node", { hasText: "Answer service" }).first().click();
+      try {
+         await dialog.locator("[data-fields=node]").waitFor({ timeout: 8_000 });
+      } catch (error) {
+         const state = await page.evaluate(() => ({
+            slip: document.querySelectorAll("[data-fullscreen-slip]").length,
+            selected: document.querySelectorAll(".react-flow__node.selected").length,
+            fieldsAnywhere: document.querySelectorAll("[data-fields]").length,
+            nodeCount: document.querySelectorAll(".react-flow__node").length,
+         }));
+         console.log("FS debug:", JSON.stringify(state), "problems:", problems.join(" | ").slice(0, 300));
+         await page.screenshot({ path: "/tmp/fs-shots/fs-debug.png" }).catch(() => undefined);
+         throw error;
+      }
+      check(`fullscreen ${scheme}: the canvas stays live in the dialog`, true);
+      await shot(page, `fullscreen-desktop-${scheme}`);
+      // Esc with a live pick belongs to the canvas first (the nearer meaning): it clears the selection, dialog stays.
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(400);
+      check(`fullscreen ${scheme}: the first Esc clears the pick, not the dialog`, await dialog.isVisible());
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden", timeout: 8_000 });
+      check(`fullscreen ${scheme}: the second Esc leaves`, true);
+      check(`fullscreen ${scheme}: focus returns to the opener`, await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Full screen"));
+      // Back inside for the audit: the dialog is the arrangement the contract cares about.
+      await opener.click();
+      await dialog.waitFor({ timeout: 8_000 });
+      await audit(page, `fullscreen ${scheme}`);
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await dialog.waitFor({ state: "hidden", timeout: 8_000 });
+      check(`fullscreen ${scheme}: Close leaves`, true);
+      check(`fullscreen ${scheme}: no console error`, problems.length === 0, problems.join(" | "));
+      await context.close();
+   }
+   // Phone: the landscape card for looking, the strip within reach, writing returns upright.
+   {
+      const { server, context, page, problems } = await newPage(browser, fakes, { width: 390, height: 844 }, "light");
+      const id = await server.seed();
+      representative(fakes, server, id);
+      await openDesign(page, id);
+      const opener = page.getByRole("button", { name: "Full screen", exact: true });
+      await opener.click();
+      const dialog = page.getByRole("dialog", { name: "Your drawing, full screen" });
+      await dialog.waitFor({ timeout: 10_000 });
+      check("fullscreen phone: the dialog opens", true);
+      if (process.env.FS_TRACE === "1") console.log(`TRACE ${Date.now() % 100000}: step opened`);
+      if (process.env.FS_MEASURE === "1") {
+         const m = await page.evaluate(() => {
+            const chain = [];
+            let el = document.querySelector(".react-flow");
+            while (el && chain.length < 9) {
+               const r = el.getBoundingClientRect();
+               chain.push(`${el.className?.toString().slice(0, 42) || el.tagName}@${Math.round(r.width)}x${Math.round(r.height)}`);
+               el = el.parentElement;
+            }
+            return chain;
+         });
+         console.log("FS measure:", JSON.stringify(m, null, 1));
+      }
+      // The card is rotated for reading.
+      const rotated = await page.evaluate(() => {
+         const el = document.querySelector(".pgh-fs-phone");
+         if (!el) return "no-card";
+         return getComputedStyle(el).transform === "none" ? "unrotated" : "rotated";
+      });
+      check("fullscreen phone: the card turns to landscape", rotated === "rotated", rotated);
+      // No writing: the margin strip shows parts for looking, never the fields.
+      check("fullscreen phone: no written field is open in the looking glass", (await dialog.locator("[data-fields=node] textarea").count()) === 0);
+      await shot(page, "fullscreen-phone-light");
+      // Picking a part in the looking glass shows its note read-only with the way to write.
+      await page.locator(".react-flow__node", { hasText: "Answer service" }).first().click();
+      await page.waitForTimeout(600);
+      const write = dialog.getByRole("button", { name: /Write/ });
+      const writeCount = await write.count();
+      check("fullscreen phone: the slip note offers the way to write", writeCount === 1, `buttons ${writeCount}`);
+      if (writeCount === 1) {
+         if (process.env.FS_TRACE === "1") console.log(`TRACE ${Date.now() % 100000}: step pre-write`);
+         await write.first().click();
+         await dialog.waitFor({ state: "hidden", timeout: 8_000 });
+         check("fullscreen phone: writing returns the page upright", true);
+         // Upright again: the part's note fields are open for writing.
+         await page.locator("[data-fields=node] textarea").first().waitFor({ timeout: 8_000 });
+         check("fullscreen phone: the note is writable after returning", true);
+         if (process.env.FS_TRACE === "1") console.log(`TRACE ${Date.now() % 100000}: step writable`);
+      }
+      check("fullscreen phone: no console error", problems.length === 0, problems.join(" | "));
+      await context.close();
+   }
+}
+
+const SCENARIOS = { probe, desktop, outlineKeyboard, parity, restore, conflicts, mobile, themes, bundle, perf, fullscreen };
 
 async function run() {
    const fakes = await loadFakes();

@@ -282,10 +282,12 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
          (stage.phase === "terminal" && (Object.keys(diffStage(stage.draft, stage.saved)?.set_fields ?? {}).length > 0 || !!stage.note));
       return (
          <aside aria-label="Notes in the margin" className={fullscreen ? "flex w-12 shrink-0 flex-col flex-nowrap items-center gap-1 border-l border-border px-0 py-2" : "flex w-full flex-row flex-wrap items-center gap-1 border-t border-border px-2 py-2 md:w-12 md:shrink-0 md:flex-col md:flex-nowrap md:border-t-0 md:border-l md:px-0"}>
-            <h2 className="m-0 w-full px-1 text-supporting font-semibold tracking-wide text-muted-foreground uppercase md:sr-only">Your notes</h2>
-            <button type="button" aria-label="Open the margin" aria-expanded="false" onClick={() => onFold(false)} className="flex min-h-11 items-center justify-center gap-1 rounded-lg px-2 text-muted-foreground transition-micro hover:bg-surface hover:text-foreground md:min-w-11 md:px-0">
+            {fullscreen ? null : <h2 className="m-0 w-full px-1 text-supporting font-semibold tracking-wide text-muted-foreground uppercase md:sr-only">Your notes</h2>}
+            {/* On a phone the looking glass is for reading: unfolding into writing is never offered inside it —
+                writing returns the page upright instead (contract 5.1). On a computer the margin may unfold beside the drawing. */}
+            <button type="button" aria-label="Open the margin" aria-expanded="false" onClick={() => onFold(false)} className={cn("flex min-h-11 items-center justify-center gap-1 rounded-lg px-2 text-muted-foreground transition-micro hover:bg-surface hover:text-foreground md:min-w-11 md:px-0", fullscreen && "max-md:hidden")}>
                <ChevronsLeft aria-hidden="true" className="size-4 max-md:rotate-90" />
-               <span className="md:sr-only">Show all</span>
+               <span className={fullscreen ? "sr-only" : "md:sr-only"}>Show all</span>
             </button>
             {trouble ? (
                <button type="button" aria-label="There is a save problem. Open the margin to resolve it." onClick={() => onFold(false)} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-destructive transition-micro hover:bg-surface">
