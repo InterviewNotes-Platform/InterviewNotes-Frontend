@@ -229,8 +229,9 @@ export function FinishDialog({ attemptId, mode, pending, positions, statuses, di
                      {view === "submit" ? "Keep working" : "Back"}
                   </Button>
                   {/* release_required: the change is on the page behind this dialog and the copy says read it, then press
-                      Finish again — submitting from the still-open dialog would freeze the answer unseen, so here it cannot. */}
-                  <Button type="button" variant={view === "abandon" ? "destructive" : "default"} className="min-h-11" disabled={busy || unresolved || budgetChecking || finish.state.kind === "release_required"} aria-busy={busy || undefined} onClick={() => finish.start(view)}>
+                      Finish again — submitting from the still-open dialog would freeze the answer unseen, so here it cannot.
+                      Only submit carries the freeze: revealing and abandoning end nothing the change protects. */}
+                  <Button type="button" variant={view === "abandon" ? "destructive" : "default"} className="min-h-11" disabled={busy || unresolved || budgetChecking || (view === "submit" && finish.state.kind === "release_required")} aria-busy={busy || undefined} onClick={() => finish.start(view)}>
                      {view === "submit" ? "Submit attempt" : view === "reveal" ? "Reveal the reference" : "Abandon attempt"}
                   </Button>
                </div>
