@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { StrictMode, type ComponentProps } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryDiagramFakeApi, fakeMemoryReference } from "@/lib/memory-diagrams/fake";
@@ -77,6 +77,19 @@ describe("one memory drawing", () => {
       expect(screen.getByText("Only your own saved drawing is here. There is no peek at the diagram you studied.")).toBeInTheDocument();
    });
 
+   it("keeps the immediate post-start study sitting under StrictMode", async () => {
+      const api = createMemoryDiagramFakeApi();
+      api.seedAttempt({ id: ID });
+      markMemoryStudyOnce(ID);
+      render(
+         <StrictMode>
+            <MemoryAttemptPage attemptId={ID} apiUrl={API} getAccessToken={async () => "ada"} fetch={api.fetch} />
+         </StrictMode>,
+      );
+      expect((await screen.findAllByText("Synthetic request path")).length).toBeGreaterThan(0);
+      expect(screen.queryByTestId("memory-board")).toBeNull();
+   });
+
    it("uses the exact conservative wording for publication movement in study without calling it a diagram change", async () => {
       const api = createMemoryDiagramFakeApi();
       api.seedAttempt({ id: ID, newer_content_available: true });
@@ -132,6 +145,7 @@ describe("one memory drawing", () => {
       expect(await screen.findByTestId("memory-comparison")).toHaveTextContent("available");
       expect(screen.queryByTestId("memory-board")).toBeNull();
       expect(api.calls(`/me/prep/preparation/memory-diagrams/${ID}/complete`).filter((call) => call.method === "POST")).toHaveLength(1);
+      expect(screen.getByText("You can look, but not change it.")).toBeInTheDocument();
    });
 
    it("terminal comparison failure shows only the saved learner graph with the exact honest fallback", async () => {
@@ -158,6 +172,17 @@ describe("one memory drawing", () => {
       expect(screen.getByText("Own terminal part")).toBeInTheDocument();
       expect(screen.queryByText("Reader")).toBeNull();
       expect(screen.queryByTestId("memory-comparison")).toBeNull();
+   });
+
+   it("deletes a terminal drawing only after one confirmation", async () => {
+      const api = createMemoryDiagramFakeApi();
+      api.seedAttempt({ id: ID, status: "completed", completed_at: "2026-12-30T11:00:00.000Z" });
+      renderPage(api);
+      fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+      expect(api.store.rows.some((row) => row.id === ID)).toBe(true);
+      fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+      await vi.waitFor(() => expect(api.store.rows.some((row) => row.id === ID)).toBe(false));
+      expect(push).toHaveBeenCalledWith("/progress/drawings");
    });
 
    it("comparison Study and draw again creates a new empty attempt or continues the active race", async () => {

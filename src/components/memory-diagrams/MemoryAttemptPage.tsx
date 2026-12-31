@@ -11,7 +11,7 @@ import { SignInState, useSignin } from "@/components/preparation/reads";
 import { createMemoryDiagramClient, memoryDiagramClient, newIdempotencyKey, type MemoryDiagramClient } from "@/lib/memory-diagrams/client";
 import { createMemoryDiagramEngine } from "@/lib/memory-diagrams/graphResource";
 import { memoryDiagramTitle } from "@/lib/memory-diagrams/titles";
-import { markMemoryStudyOnce, takeMemoryStudyOnce } from "@/lib/memory-diagrams/studyMarkers";
+import { hasMemoryStudyOnce, markMemoryStudyOnce, takeMemoryStudyOnce } from "@/lib/memory-diagrams/studyMarkers";
 import type { MemoryDiagramAttemptDetail, MemoryDiagramComparison, MemoryDiagramReference } from "@/lib/memory-diagrams/types";
 import type { DiagramEngine, Refusal } from "@/lib/practice-graph/diagramSave";
 import { diffDiagram } from "@/lib/practice-graph/diagramSave";
@@ -76,13 +76,20 @@ export function MemoryAttemptPage({ attemptId, apiUrl, fetch: injectedFetch, get
    const [title, setTitle] = useState("A diagram");
    const [engine, setEngine] = useState<DiagramEngine | null>(null);
    const [refusal, setRefusal] = useState<Refusal | null>(null);
-   const [study] = useState(() => takeMemoryStudyOnce(attemptId));
+   const [study] = useState(() => hasMemoryStudyOnce(attemptId));
    const [studying, setStudying] = useState(study);
    const [confirming, setConfirming] = useState<"finish" | "giveup" | null>(null);
+   const [deleting, setDeleting] = useState(false);
    const [busy, setBusy] = useState(false);
    const [message, setMessage] = useState<string | null>(null);
    const terminalKnown = useRef(false);
    const engineRef = useRef<DiagramEngine | null>(null);
+
+   // Reading the one-shot marker is pure; consuming it is an effect. That keeps the immediate
+   // post-Start sitting intact under React StrictMode while a later reopen still has no peek.
+   useEffect(() => {
+      if (study) takeMemoryStudyOnce(attemptId);
+   }, [study, attemptId]);
 
    useEffect(() => {
       if (!client || signin !== "signed-in") return;
@@ -239,6 +246,20 @@ export function MemoryAttemptPage({ attemptId, apiUrl, fetch: injectedFetch, get
       setMessage("We could not start another drawing now. Your finished drawing is still here.");
    };
 
+   const deleteAttempt = async () => {
+      if (!client) return;
+      setBusy(true);
+      setMessage(null);
+      const result = await client.deleteAttempt(attemptId);
+      setBusy(false);
+      if (result.status === "ok") {
+         router.push("/progress/drawings");
+         return;
+      }
+      setDeleting(false);
+      setMessage("We could not delete this drawing. It is still here.");
+   };
+
    if (signin === "signed-out" || detail.kind === "unauthenticated") return <SignInState path={`/progress/drawings/${encodeURIComponent(attemptId)}`} holds="Your drawing stays private to you." />;
    if (!client || detail.kind === "gone") {
       return (
@@ -348,6 +369,7 @@ export function MemoryAttemptPage({ attemptId, apiUrl, fetch: injectedFetch, get
             </Button>
          ) : null}
          <StaticLearnerGraph draft={learnerDraft} ariaLabel={`Your saved drawing of ${title}`} />
+         <p className="m-0 text-sm text-muted-foreground">You can look, but not change it.</p>
       </div>
    );
 
@@ -370,6 +392,9 @@ export function MemoryAttemptPage({ attemptId, apiUrl, fetch: injectedFetch, get
                <Button asChild variant="outline" className="min-h-11">
                   <Link prefetch={false} href="/progress/drawings">Your drawings</Link>
                </Button>
+               <Button type="button" variant="ghost" className="min-h-11 text-destructive" disabled={busy} onClick={() => setDeleting(true)}>
+                  Delete
+               </Button>
             </div>
          </div>
          {message ? (
@@ -378,6 +403,10 @@ export function MemoryAttemptPage({ attemptId, apiUrl, fetch: injectedFetch, get
             </p>
          ) : null}
          <MemoryComparison comparison={result} title={title} />
+         <p className="m-0 text-sm text-muted-foreground">You can look, but not change it.</p>
+         <ConfirmDialog open={deleting} onOpenChange={(open) => !open && setDeleting(false)} title="Delete this drawing?" confirm="Delete" cancel="Keep it" busy={busy} destructive onConfirm={() => void deleteAttempt()}>
+            <p className="m-0">This removes the saved drawing. It cannot be brought back.</p>
+         </ConfirmDialog>
       </div>
    );
 }
