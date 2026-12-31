@@ -19,6 +19,34 @@ export interface ApplyOptions<T> {
    select?: (result: { draft: DiagramDraft } & T) => Selection;
 }
 
+
+/** Copies learner-entered text for elements that exist in both drafts. Memory drawing uses this only as a
+    presentation undo rule, so undoing a structure step cannot silently revert later note text. */
+function overlayText(target: DiagramDraft, current: DiagramDraft): DiagramDraft {
+   const copyNodeText = (nodes: DiagramDraft["graph"]["nodes"]) =>
+      nodes.map((node) => {
+         const later = current.graph.nodes.find((candidate) => candidate.id === node.id);
+         return later ? { ...node, label: later.label, explanation: later.explanation } : node;
+      });
+   const copyEdgeText = (edges: DiagramDraft["graph"]["edges"]) =>
+      edges.map((edge) => {
+         const later = current.graph.edges.find((candidate) => candidate.id === edge.id);
+         return later ? { ...edge, tag: later.tag, explanation: later.explanation } : edge;
+      });
+   return {
+      ...target,
+      graph: {
+         ...target.graph,
+         nodes: copyNodeText(target.graph.nodes),
+         edges: copyEdgeText(target.graph.edges),
+         boundaries: target.graph.boundaries.map((boundary) => {
+            const later = current.graph.boundaries.find((candidate) => candidate.id === boundary.id);
+            return later ? { ...boundary, label: later.label } : boundary;
+         }),
+      },
+   };
+}
+
 // A never-saved engine behind the null-tolerant hook: it exists only so the hook order is stable while the diagram read is in the
 // air or failed. Nothing renders the editor then, so its resource never answers and its draft is never shown.
 const INERT_ENGINE: DiagramEngine = new AutosaveEngine<DiagramDraft, DiagramOut, DiagramPatch>({
@@ -37,7 +65,7 @@ const INERT_ENGINE: DiagramEngine = new AutosaveEngine<DiagramDraft, DiagramOut,
  * The editor's single source of truth: the draft is the autosave engine's, so the canvas, the Inspector and the Outline can never hold
  * diverging copies. Selection is shared UI state (never saved). History is per engine, so a new session or attempt starts with none.
  */
-function useGraphEditorCore(engine: DiagramEngine, readOnly: boolean) {
+function useGraphEditorCore(engine: DiagramEngine, readOnly: boolean, scopedUndo = false) {
    const snapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot, engine.getSnapshot);
    // eslint-disable-next-line react-hooks/exhaustive-deps -- one history per engine: a new engine (session, attempt) starts empty
    const history = useMemo(() => new GraphHistory(), [engine]);
@@ -70,7 +98,10 @@ function useGraphEditorCore(engine: DiagramEngine, readOnly: boolean) {
             return result;
          }
          if (result.draft !== before) {
-            history.record(before, options.key);
+            // Memory drawing scopes undo to diagram structure. Note text is learner writing, not a hidden
+            // attachment to the last shape or arrow step, so it is not consumed by that undo history.
+            if (scopedUndo && options.key?.startsWith("text:")) history.seal();
+            else history.record(before, options.key);
             engine.edit(() => result.draft);
          }
          if (options.select) setSelection(options.select(result));
@@ -78,20 +109,21 @@ function useGraphEditorCore(engine: DiagramEngine, readOnly: boolean) {
          rerender();
          return result;
       },
-      [announce, engine, history, locked],
+      [announce, engine, history, locked, scopedUndo],
    );
 
    const step = useCallback(
       (direction: "undo" | "redo") => {
          if (locked) return;
          const current = engine.getSnapshot().draft;
-         const target = direction === "undo" ? history.undo(current) : history.redo(current);
-         if (!target) return announce(direction === "undo" ? "Nothing to undo." : "Nothing to redo.");
+         const entry = direction === "undo" ? history.undoDetailed(current) : history.redoDetailed(current);
+         if (!entry) return announce(direction === "undo" ? "Nothing to undo." : "Nothing to redo.");
+         const target = scopedUndo && !entry.textOperation ? overlayText(entry.draft, current) : entry.draft;
          engine.edit(() => target);
          announce(direction === "undo" ? "Undone." : "Redone.");
          rerender();
       },
-      [announce, engine, history, locked],
+      [announce, engine, history, locked, scopedUndo],
    );
 
    /** The other version replaced this one (Take theirs, Review): earlier steps no longer describe it, so they are dropped. */
@@ -142,8 +174,8 @@ function useGraphEditorCore(engine: DiagramEngine, readOnly: boolean) {
    };
 }
 
-export function useGraphEditor(engine: DiagramEngine, readOnly: boolean) {
-   return useGraphEditorCore(engine, readOnly);
+export function useGraphEditor(engine: DiagramEngine, readOnly: boolean, scopedUndo = false) {
+   return useGraphEditorCore(engine, readOnly, scopedUndo);
 }
 
 /**
@@ -151,8 +183,8 @@ export function useGraphEditor(engine: DiagramEngine, readOnly: boolean) {
  * holding the margin survives the read finishing — text typed into the margin while the diagram loads keeps its focus and state.
  * Null means there is no diagram editor yet (or at all); callers already null-gate every use.
  */
-export function useGraphEditorMaybe(engine: DiagramEngine | null, readOnly: boolean): GraphEditor | null {
-   const editor = useGraphEditorCore(engine ?? INERT_ENGINE, readOnly);
+export function useGraphEditorMaybe(engine: DiagramEngine | null, readOnly: boolean, scopedUndo = false): GraphEditor | null {
+   const editor = useGraphEditorCore(engine ?? INERT_ENGINE, readOnly, scopedUndo);
    return engine ? editor : null;
 }
 

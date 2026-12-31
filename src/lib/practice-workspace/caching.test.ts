@@ -7,14 +7,14 @@ describe("no shared caching of practice pages (P9-R-PRV-06, P9-AC-09.2)", () => 
    it("answers the attempt and history pages private, no-store", async () => {
       const rules = await nextConfig.headers!();
       const by = (source: string) => rules.find((rule) => rule.source === source)?.headers;
-      for (const source of ["/practice/attempts/:path*", "/practice/history"]) {
+      for (const source of ["/practice/attempts/:path*", "/practice/history", "/progress/drawings", "/progress/drawings/:path*"]) {
          expect(by(source), source).toContainEqual({ key: "Cache-Control", value: "private, no-store" });
       }
    });
 
    it("leaves the Problem index and the reader's headers alone", async () => {
       const rules = await nextConfig.headers!();
-      expect(rules.map((rule) => rule.source).sort()).toEqual(["/:path*", "/practice/attempts/:path*", "/practice/history"]);
+      expect(rules.map((rule) => rule.source).sort()).toEqual(["/:path*", "/practice/attempts/:path*", "/practice/history", "/progress/drawings", "/progress/drawings/:path*"]);
       expect(rules.find((rule) => rule.source === "/:path*")?.headers.some(({ key }) => key === "Cache-Control")).toBe(false);
    });
 

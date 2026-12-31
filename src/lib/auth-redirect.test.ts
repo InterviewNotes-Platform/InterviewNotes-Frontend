@@ -35,6 +35,8 @@ describe("safeRedirectPath", () => {
         "/practice/coding",
         "/progress",
         "/progress/mistakes",
+        "/progress/drawings",
+        "/progress/drawings/00000000-0000-4000-8000-000000000001",
         "/",
         "/#tracks",
     ])("keeps the canonical catalog destination %s", (value) => {
@@ -88,6 +90,8 @@ describe("safeRedirectPath", () => {
         "/practice/attempts",
         "/practice/attempts/",
         "/practice/attempts/not-a-uuid",
+        "/progress/drawings/not-a-uuid",
+        "/progress/drawings/00000000-0000-4000-8000-000000000001/x",
         "/practice/attempts/00000000-0000-4000-8000-000000000001/x",
         "/practice/history/",
         "/practice/x/../../login",

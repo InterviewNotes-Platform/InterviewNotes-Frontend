@@ -195,14 +195,15 @@ describe("practice foundations", () => {
       ]);
       const editorModules = /from "@\/components\/practice-graph\/(DiagramEditor|CanvasView|CurvedEdge|shapes|Inspector|Outline|ElementFields|DiagramTrouble|useGraphEditor)"/;
       // The margin cluster composes the editor surface; it is part of the lazy chunk because only MarginBoardLoader reaches it,
-      // and the loader is a dynamic import. Inside the board the canvas is split further: MarginCanvas alone carries React Flow,
-      // reached from MarginBoard only by a dynamic import, so the margin's chrome loads without it. Nothing else may import the
-      // editor modules or the cluster.
+      // and the loader is a dynamic import. The memory editor is likewise one lazy chunk reached only through MemoryBoard's
+      // dynamic import. Inside each board the canvas is split further: MarginCanvas alone carries React Flow, reached only by a
+      // dynamic import, so the margin's chrome loads without it. Nothing else may import the editor modules or these clusters.
       const MARGIN_CLUSTER = ["components/practice-workspace/MarginBoard.tsx", "components/practice-workspace/MarginCanvas.tsx", "components/practice-workspace/MarginPanel.tsx"];
       // The before view follows the same split: BaselineView is the xyflow-free shell and BaselineCanvas alone carries React Flow into its own dynamic chunk.
       const BASELINE_CLUSTER = ["components/practice-workspace/BaselineCanvas.tsx", "components/practice-workspace/BaselineView.tsx"];
+      const MEMORY_CLUSTER = ["components/memory-diagrams/MemoryEditorInner.tsx", "components/memory-diagrams/MemoryMargin.tsx"];
       const outside = walk(SRC).filter(
-         (path) => /\.(ts|tsx)$/.test(path) && !path.includes("/practice-graph/") && !MARGIN_CLUSTER.includes(name(path)) && !BASELINE_CLUSTER.includes(name(path)) && !/\.test\.(ts|tsx)$/.test(path) && editorModules.test(text(path)),
+         (path) => /\.(ts|tsx)$/.test(path) && !path.includes("/practice-graph/") && !MARGIN_CLUSTER.includes(name(path)) && !BASELINE_CLUSTER.includes(name(path)) && !MEMORY_CLUSTER.includes(name(path)) && !/\.test\.(ts|tsx)$/.test(path) && editorModules.test(text(path)),
       );
       expect(outside.map(name)).toEqual([]);
       const clusterImporter = /from "\.\/(MarginBoard|MarginCanvas|MarginPanel)"|practice-workspace\/(MarginBoard|MarginCanvas|MarginPanel)"/;
@@ -210,11 +211,15 @@ describe("practice foundations", () => {
          (path) =>
             /\.(ts|tsx)$/.test(path) &&
             !MARGIN_CLUSTER.includes(name(path)) &&
+            !MEMORY_CLUSTER.includes(name(path)) &&
             name(path) !== "components/practice-workspace/MarginBoardLoader.tsx" &&
             !/\.test\.(ts|tsx)$/.test(path) &&
             clusterImporter.test(text(path)),
       );
       expect(clusterOutside.map(name)).toEqual([]);
+      const memoryBoard = text(join(SRC, "components/memory-diagrams/MemoryBoard.tsx"));
+      expect(memoryBoard).toContain('dynamic(() => import("./MemoryEditorInner")');
+      expect(memoryBoard).not.toMatch(/^import (?!type)[^;]*"\.\/MemoryEditorInner"/m);
       const marginLoader = text(join(SRC, "components/practice-workspace/MarginBoardLoader.tsx"));
       expect(marginLoader).toContain('dynamic(() => import("./MarginBoard")');
       expect(marginLoader).not.toMatch(/^import (?!type)[^;]*"\.\/MarginBoard"/m);

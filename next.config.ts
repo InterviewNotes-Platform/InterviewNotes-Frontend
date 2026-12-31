@@ -30,6 +30,8 @@ const nextConfig: NextConfig = {
     { source: "/:path*", headers: securityHeaderEntries() },
     { source: "/practice/attempts/:path*", headers: [{ key: "Cache-Control", value: "private, no-store" }] },
     { source: "/practice/history", headers: [{ key: "Cache-Control", value: "private, no-store" }] },
+    { source: "/progress/drawings", headers: [{ key: "Cache-Control", value: "private, no-store" }] },
+    { source: "/progress/drawings/:path*", headers: [{ key: "Cache-Control", value: "private, no-store" }] },
   ],
 };
 

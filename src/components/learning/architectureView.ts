@@ -253,6 +253,8 @@ export function architectureView(payload: unknown): ArchitectureInteractionView 
    return {
       schema: "educational-interaction@1",
       ...(typeof payload.interaction_id === "string" && payload.interaction_id.length > 0 ? { interaction_id: payload.interaction_id } : {}),
+      ...(typeof payload.owner_type === "string" && payload.owner_type.length > 0 ? { owner_type: payload.owner_type } : {}),
+      ...(typeof payload.owner_id === "string" && payload.owner_id.length > 0 ? { owner_id: payload.owner_id } : {}),
       kind: payload.kind,
       kind_version: 1,
       title: payload.title,
