@@ -111,7 +111,7 @@ export function JournalScreen({ repository: injected }: { repository?: Preparati
          const body = nextPlan[part.key as keyof ConversationPlan];
          return typeof body === "string" && body.trim().length === 0;
       });
-      return first ? first.heading.toLowerCase() : null;
+      return first ? first.heading.charAt(0).toLowerCase() + first.heading.slice(1) : null;
    }, [nextPlan]);
 
    const visibleEntries = useMemo(
