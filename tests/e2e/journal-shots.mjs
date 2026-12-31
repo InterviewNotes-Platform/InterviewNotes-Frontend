@@ -61,13 +61,13 @@ function makeJournal() {
    ];
    const plans = [
       {
-         id: "cp-1", title: "Salary conversation with the manager", kind: "compensation", goal: "A number in writing by the end of the week.",
+         id: "cp-1", title: "Salary conversation with the manager", kind: "negotiation", goal: "A number in writing by the end of the week.",
          audience: null, mission_id: null, mission_title: null, planned_on: "2027-01-06",
          opening: "", key_points: "", objections_responses: "", desired_commitment: "", audience_concerns: "", context: "", outcome_reflection: "",
          status: "preparing", sensitivity: "normal", created_at: now, updated_at: now, version: 0,
       },
       {
-         id: "cp-2", title: "Asking for the staff project", kind: "scope", goal: "The project or a clear answer why not.",
+         id: "cp-2", title: "Asking for the staff project", kind: "other", goal: "The project or a clear answer why not.",
          audience: null, mission_id: null, mission_title: null, planned_on: null,
          opening: "Synthetic opening: I want to talk about the migration track.",
          key_points: "Synthetic point: the delivery record.\nSynthetic point: the team cost of waiting.",
@@ -229,7 +229,19 @@ try {
          const page = await context.newPage();
          const errors = [];
          page.on("pageerror", (error) => errors.push(String(error)));
+         if (process.env.JOURNAL_SHOTS_DEBUG === "1") {
+            page.on("response", (response) => {
+               if (response.url().includes("/me/prep")) console.log("DEBUG RESP", response.status(), response.url().slice(-80));
+            });
+            page.on("requestfailed", (request) => {
+               if (request.url().includes("/me/prep")) console.log("DEBUG FAILED", request.url().slice(-80), request.failure()?.errorText);
+            });
+         }
          await page.goto(`${APP}/practice/journal`, { waitUntil: "networkidle" });
+         if (process.env.JOURNAL_SHOTS_DEBUG === "1") {
+            await page.waitForTimeout(3000);
+            console.log("DEBUG PAGE TEXT:", (await page.locator("body").innerText()).slice(0, 500));
+         }
          await page.waitForSelector("text=Conversations coming up", { timeout: 20000 });
          await shoot(page, `${viewport.tag}-${scheme}-list`);
          // Open the entry.
