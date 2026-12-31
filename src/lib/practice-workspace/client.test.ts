@@ -41,6 +41,8 @@ const CALLS: Record<RouteId, (client: PracticeClient) => Promise<unknown>> = {
    retry_evaluation: (c) => c.retryEvaluation(ID, KEY),
    close_evaluation: (c) => c.closeEvaluation(ID),
    get_attempt_comparison: (c) => c.getAttemptComparison(ID, "3f2c9d5e-0000-4000-8000-000000000002"),
+   release_changed_constraint: (c) => c.releaseChangedConstraint(ID),
+   get_changed_constraint_baseline: (c) => c.getChangedConstraintBaseline(ID),
    submit_attempt: (c) => c.submitAttempt(ID, { diagram_version: 1, stage_versions: { frame: 1 } }, KEY),
    reveal_attempt: (c) => c.revealAttempt(ID, { confirm: true }),
    abandon_attempt: (c) => c.abandonAttempt(ID),

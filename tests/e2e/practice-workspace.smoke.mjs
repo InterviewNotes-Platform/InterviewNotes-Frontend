@@ -55,7 +55,7 @@ async function loadFakes() {
    const out = mkdtempSync(join(tmpdir(), "p9-t13-fakes-"));
    const file = join(out, "fakes.mjs");
    await build({
-      stdin: { contents: `export * from "./src/lib/practice-workspace/fakeApi"; export * from "./src/lib/practice-workspace/fakeAttempts"; export { PRACTICE_TERMS_VERSION } from "./src/lib/practice-terms";`, resolveDir: ROOT, loader: "ts" },
+      stdin: { contents: `export * from "./src/lib/practice-workspace/fakeApi"; export * from "./src/lib/practice-workspace/fakeAttempts"; export * from "./src/lib/practice-graph/fakeDiagram"; export { PRACTICE_TERMS_VERSION } from "./src/lib/practice-terms";`, resolveDir: ROOT, loader: "ts" },
       bundle: true,
       format: "esm",
       platform: "node",
@@ -541,6 +541,7 @@ async function interviewFlow(browser, fakes, viewport) {
    check(`${label}: the clock counts whole minutes down from the chosen length`, /^(45|44) min left$/.test(firstRead ?? ""), firstRead ?? "");
    check(`${label}: the header names the interview`, (await page.getByText("Interview", { exact: true }).count()) >= 1);
    check(`${label}: no time-up note while time remains`, (await page.getByText(/Nothing is lost/).count()) === 0);
+   check(`${label}: the quiet line warns that the task may change`, (await page.getByText("The task may change part-way. You get no extra time.").count()) === 1);
    // The aids stay closed: opening the margin's guide entry must show the closed lines, never a hint or reveal control.
    await openTheMargin(page);
    await page.getByRole("button", { name: /Hints and guidance/ }).click();
@@ -551,6 +552,57 @@ async function interviewFlow(browser, fakes, viewport) {
    if (viewport.width === 1280) await shot(page, "P9-interview-workspace-light-1280");
    if (viewport.width === 320) await shot(page, "P9-interview-workspace-light-320");
    await audit(page, `${label} (interview workspace)`, viewport);
+   await context.close();
+   check(`${label}: no console error, warning or uncaught error`, problems.length === 0, problems.join(" | "));
+}
+
+// --- scenario: the changed constraint (screen 7) ---
+// A seeded interview is aged server-side past the release point before the page ever opens: the driver's first read
+// already owes the release, and the browser shows what the learner sees — the row, the bar, the before view, the
+// finish-stop — without any harness-only fast-forward inside the page.
+async function changedConstraintFlow(browser, fakes, viewport) {
+   const label = `changed constraint ${viewport.width}`;
+   const { server, context, page, problems } = await newPage(browser, fakes, viewport, "light", { consent: { requiredVersion: fakes.PRACTICE_TERMS_VERSION, accepted: true } });
+   const id = await server.seed(READER, "senior", `cc-${viewport.width}`, { practice_format: "interview", time_limit_minutes: 30 });
+   // A small drawing and a frame word, both written before the change lands, so the before view has frozen work to show.
+   fakes.installFakeDiagram(server.api, server.store).writeElsewhere(id, () => ({
+      schema: "in.arch-graph/1",
+      nodes: [
+         { id: "n_00000000000000000000000000", type: "service", label: "API" },
+         { id: "n_00000000000000000000000001", type: "queue", label: "Queue" },
+      ],
+      edges: [{ id: "e_00000000000000000000000000", from: "n_00000000000000000000000000", to: "n_00000000000000000000000001", kind: "async_message" }],
+      boundaries: [],
+   }));
+   await server.api.fetch(`${API}/me/practice/attempts/${id}/stages/frame`, { method: "PATCH", headers: { Authorization: "Bearer fake-token-learner" }, body: JSON.stringify({ set_fields: { task: "Design the search ranking service." }, version: 1 }) });
+   // Twenty-one minutes of active time gone in a thirty-minute interview: the release was due at twenty.
+   server.store.ageAttempt(id, 21 * 60_000);
+   await page.goto(`${APP}/practice/attempts/${id}`);
+   await page.getByRole("heading", { level: 1, name: "Frame" }).waitFor({ timeout: 60000 });
+   const question = page.getByText(/Synthetic changed constraint/);
+   await question.first().waitFor({ timeout: 30000 });
+   check(`${label}: the release fired exactly once`, server.log.filter((entry) => entry === "POST /me/practice/attempts/" + id + "/changed-constraint/release").length === 1, server.log.filter((entry) => entry.includes("changed-constraint")).join(" | "));
+   check(`${label}: the change row carries the whole question under the brief`, (await question.count()) >= 1);
+   check(`${label}: the arrival bar is up with Got it`, (await page.getByRole("button", { name: "Got it" }).count()) >= 1);
+   if (viewport.width === 1280) await shot(page, "P9-changed-constraint-arrival-light-1280");
+   if (viewport.width === 320) await shot(page, "P9-changed-constraint-arrival-light-320");
+   await page.getByRole("button", { name: "Got it" }).first().click();
+   await page.waitForTimeout(300);
+   check(`${label}: Got it puts the bar away calmly`, (await page.getByRole("button", { name: "Got it" }).count()) === 0);
+   // The before view: read-only, with the frozen words, and Back to now returns.
+   await page.getByRole("button", { name: "See before" }).first().click();
+   await page.getByText("From before the change. You can look, not edit.").waitFor({ timeout: 30000 });
+   await page.locator(".react-flow").first().waitFor({ timeout: 60000 });
+   check(`${label}: the before view shows the frozen words`, (await page.getByText("Design the search ranking service.").count()) >= 1);
+   check(`${label}: the before view draws the frozen parts`, (await page.locator(".react-flow__node").count()) >= 2, `nodes: ${await page.locator(".react-flow__node").count()}`);
+   check(`${label}: the live workspace is not inside the before view`, (await page.getByRole("heading", { level: 1, name: "Frame" }).count()) === 0);
+   if (viewport.width === 1280) await shot(page, "P9-changed-constraint-before-light-1280");
+   if (viewport.width === 320) await shot(page, "P9-changed-constraint-before-light-320");
+   await audit(page, `${label} (before view)`, viewport);
+   await page.getByRole("button", { name: "Back to now" }).first().click();
+   await page.getByRole("heading", { level: 1, name: "Frame" }).waitFor({ timeout: 30000 });
+   check(`${label}: Back to now returns to the live workspace`, true);
+   await audit(page, `${label} (workspace after release)`, viewport);
    await context.close();
    check(`${label}: no console error, warning or uncaught error`, problems.length === 0, problems.join(" | "));
 }
@@ -582,9 +634,11 @@ async function run() {
       ["workspace 320 dark", () => workspaceFlow(browser, fakes, { width: 320, height: 700 }, "dark", false)],
       ["interview 1280 light", () => interviewFlow(browser, fakes, { width: 1280, height: 900 })],
       ["interview 320 light", () => interviewFlow(browser, fakes, { width: 320, height: 700 })],
+      ["changed constraint 1280 light", () => changedConstraintFlow(browser, fakes, { width: 1280, height: 900 })],
+      ["changed constraint 320 light", () => changedConstraintFlow(browser, fakes, { width: 320, height: 700 })],
    ];
    try {
-      for (const [name, scenario] of scenarios) {
+      for (const [name, scenario] of scenarios.filter(([name]) => !process.env.SMOKE_ONLY || name.includes(process.env.SMOKE_ONLY))) {
          try {
             await scenario();
          } catch (error) {

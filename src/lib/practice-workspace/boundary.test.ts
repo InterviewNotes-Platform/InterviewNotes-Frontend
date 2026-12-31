@@ -47,7 +47,10 @@ describe("practice foundations", () => {
             "components/practice-workspace/AttemptReview.tsx",
             "components/practice-workspace/AttemptRoute.tsx",
             "components/practice-workspace/AttemptWorkspace.tsx",
+            "components/practice-workspace/BaselineCanvas.tsx",
+            "components/practice-workspace/BaselineView.tsx",
             "components/practice-workspace/BriefSection.tsx",
+            "components/practice-workspace/ChangedConstraintSection.tsx",
             "components/practice-workspace/ConfirmDialog.tsx",
             "components/practice-workspace/EvaluationPanel.tsx",
             "components/practice-workspace/FinishDialog.tsx",
@@ -59,6 +62,7 @@ describe("practice foundations", () => {
             "components/practice-workspace/PracticeDataPrivacyControls.tsx",
             "components/practice-workspace/SelfReviewStep.tsx",
             "components/practice-workspace/reviewState.ts",
+            "components/practice-workspace/useChangedConstraint.ts",
             "components/practice-workspace/useEvaluationBudget.ts",
             "components/practice-workspace/useFinish.ts",
             "components/practice-workspace/useInterviewTimer.ts",
@@ -186,6 +190,7 @@ describe("practice foundations", () => {
          "components/practice-graph/CurvedEdge.tsx",
          "components/practice-graph/DiagramEditor.tsx",
          "components/practice-graph/shapes.tsx",
+         "components/practice-workspace/BaselineCanvas.tsx",
          "components/practice-workspace/MarginCanvas.tsx",
       ]);
       const editorModules = /from "@\/components\/practice-graph\/(DiagramEditor|CanvasView|CurvedEdge|shapes|Inspector|Outline|ElementFields|DiagramTrouble|useGraphEditor)"/;
@@ -194,9 +199,11 @@ describe("practice foundations", () => {
       // dynamic import. Inside each board the canvas is split further: MarginCanvas alone carries React Flow, reached only by a
       // dynamic import, so the margin's chrome loads without it. Nothing else may import the editor modules or these clusters.
       const MARGIN_CLUSTER = ["components/practice-workspace/MarginBoard.tsx", "components/practice-workspace/MarginCanvas.tsx", "components/practice-workspace/MarginPanel.tsx"];
+      // The before view follows the same split: BaselineView is the xyflow-free shell and BaselineCanvas alone carries React Flow into its own dynamic chunk.
+      const BASELINE_CLUSTER = ["components/practice-workspace/BaselineCanvas.tsx", "components/practice-workspace/BaselineView.tsx"];
       const MEMORY_CLUSTER = ["components/memory-diagrams/MemoryEditorInner.tsx", "components/memory-diagrams/MemoryMargin.tsx"];
       const outside = walk(SRC).filter(
-         (path) => /\.(ts|tsx)$/.test(path) && !path.includes("/practice-graph/") && !MARGIN_CLUSTER.includes(name(path)) && !MEMORY_CLUSTER.includes(name(path)) && !/\.test\.(ts|tsx)$/.test(path) && editorModules.test(text(path)),
+         (path) => /\.(ts|tsx)$/.test(path) && !path.includes("/practice-graph/") && !MARGIN_CLUSTER.includes(name(path)) && !BASELINE_CLUSTER.includes(name(path)) && !MEMORY_CLUSTER.includes(name(path)) && !/\.test\.(ts|tsx)$/.test(path) && editorModules.test(text(path)),
       );
       expect(outside.map(name)).toEqual([]);
       const clusterImporter = /from "\.\/(MarginBoard|MarginCanvas|MarginPanel)"|practice-workspace\/(MarginBoard|MarginCanvas|MarginPanel)"/;
@@ -216,6 +223,9 @@ describe("practice foundations", () => {
       const marginLoader = text(join(SRC, "components/practice-workspace/MarginBoardLoader.tsx"));
       expect(marginLoader).toContain('dynamic(() => import("./MarginBoard")');
       expect(marginLoader).not.toMatch(/^import (?!type)[^;]*"\.\/MarginBoard"/m);
+      const baselineShell = text(join(SRC, "components/practice-workspace/BaselineView.tsx"));
+      expect(baselineShell).toContain('import("./BaselineCanvas")');
+      expect(baselineShell).not.toMatch(/^import (?!type)[^;]*"\.\/BaselineCanvas"/m);
       const board = text(join(SRC, "components/practice-workspace/MarginBoard.tsx"));
       expect(board).toContain('import("./MarginCanvas")');
       expect(board).not.toMatch(/^import (?!type)[^;]*"\.\/MarginCanvas"/m);

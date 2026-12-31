@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AttemptDetailOut, InterviewTimerOut } from "@/lib/practice-workspace/types";
+import type { AttemptDetailOut, ChangedConstraintOut, InterviewTimerOut } from "@/lib/practice-workspace/types";
 import { usePracticeSession } from "./practiceSession";
 
 export interface TimerRead {
    timer: InterviewTimerOut;
+   /** The changed constraint as the same answer reported it: active time drives both, so one re-read serves the clock and the release. */
+   changedConstraint: ChangedConstraintOut | null;
    /** The local clock reading when this server answer arrived: the countdown measures from here, never from the device clock's absolute value. */
    receivedAtMs: number;
 }
@@ -20,7 +22,7 @@ export interface TimerRead {
  */
 export function useInterviewTimer(initial: AttemptDetailOut, active: boolean) {
    const { client, signal } = usePracticeSession();
-   const [read, setRead] = useState<TimerRead | null>(() => (initial.timer ? { timer: initial.timer, receivedAtMs: Date.now() } : null));
+   const [read, setRead] = useState<TimerRead | null>(() => (initial.timer ? { timer: initial.timer, changedConstraint: initial.changed_constraint ?? null, receivedAtMs: Date.now() } : null));
    const [version, setVersion] = useState(0);
    const inFlight = useRef(false);
 
@@ -33,7 +35,7 @@ export function useInterviewTimer(initial: AttemptDetailOut, active: boolean) {
          .then((result) => {
             if (signal.aborted) return;
             if (result.status === "ok" && result.data.timer) {
-               setRead({ timer: result.data.timer, receivedAtMs: Date.now() });
+               setRead({ timer: result.data.timer, changedConstraint: result.data.changed_constraint ?? null, receivedAtMs: Date.now() });
                setVersion((count) => count + 1);
             }
          })

@@ -22,6 +22,9 @@ import { useAttemptWorkspace, type DiagramState } from "./useAttemptWorkspace";
 import { useFinish } from "./useFinish";
 import { useStageGuide } from "./useStageGuide";
 import { useInterviewTimer } from "./useInterviewTimer";
+import { useChangedConstraint } from "./useChangedConstraint";
+import { ChangedConstraintBar, ChangedConstraintLine } from "./ChangedConstraintSection";
+import { BaselineView } from "./BaselineView";
 
 interface Props {
    detail: AttemptDetailOut;
@@ -81,9 +84,22 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
    // The fold state lives in the margin board; the skip link unfolds the margin synchronously through this nonce so the
    // stage's written field exists to focus (flushSync: the focus lookup in the same click task must see the open panel).
    const [unfoldNonce, setUnfoldNonce] = useState(0);
+   // "Answer" is stronger than the skip link: the follow-ups answer box itself, open and focused — even when a part's
+   // note is open, which the skip link deliberately leaves alone. The board unfolds on it, the margin opens the field.
+   const [answerNonce, setAnswerNonce] = useState(0);
    // Hooks before the loading return: the server's pause means the timer truth lives in re-reads,
    // so this subscription must not appear and disappear with the load.
    const interviewTimer = useInterviewTimer(detail, status === "active");
+   const interviewFormat = detail.practice_format === "interview";
+   const change = useChangedConstraint(detail, interviewTimer.read, status === "active", interviewTimer.reread);
+   const [before, setBefore] = useState(false);
+   // The finish-stop: the server refused the submit because the change is due. The release fires under the same
+   // waiting rule as ever; the submit itself is never repeated for the learner — they read the change and press again.
+   const finishState = finish.state;
+   useEffect(() => {
+      if (finishState.kind === "release_required") change.releaseNow();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [finishState.kind]);
    const openNotesForSkip = useCallback(() => {
       flushSync(() => setUnfoldNonce((nonce) => nonce + 1));
    }, []);
@@ -114,6 +130,21 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
       moved.current = true;
       setCurrent(position);
    }, []);
+   // "Answer" goes straight to the step-6 follow-ups box: the stage opens, the margin unfolds, and the writing box
+   // itself takes focus — the learner asked for exactly this, so moving focus is correct here and nowhere else.
+   const answerFollowUps = useCallback(() => {
+      change.gotIt();
+      moved.current = false;
+      // Answering happens in the live workspace: the before view never stays up underneath it.
+      setBefore(false);
+      setCurrent("follow_ups");
+      flushSync(() => setAnswerNonce((nonce) => nonce + 1));
+      requestAnimationFrame(() => {
+         // The answer box specifically — a part note's name input is never the target, however the margin was arranged.
+         document.querySelector<HTMLElement>("#practice-notes-panel [data-margin-field]")?.focus();
+      });
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
    useEffect(() => {
       if (moved.current) heading.current?.focus();
    }, [current]);
@@ -138,7 +169,9 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
 
    return (
       <div data-practice-workspace="" className="mx-auto w-full max-w-[96rem] px-4 pb-10 md:px-6 lg:px-8 lg:pb-14">
-         <SkipToInput target="practice-notes-panel" label="Skip to writing" prepare={openNotesForSkip} />
+         {/* No writing exists in the before view: the link would rearrange the hidden margin without moving focus,
+             and Back to now would not be the workspace that was left. */}
+         {before && change.constraint?.state === "released" ? null : <SkipToInput target="practice-notes-panel" label="Skip to writing" prepare={openNotesForSkip} />}
          <main className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
             <header className="sticky top-0 z-30 -mx-4 grid grid-cols-[minmax(0,1fr)] gap-3 border-b border-border bg-background px-4 py-3 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
                <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -185,8 +218,27 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
             {!ended && timeUp && status === "active" ? <TimeUpNote /> : null}
 
             <BriefSection challenge={detail.challenge} />
+            {interviewFormat && status === "active" ? (
+               <ChangedConstraintLine
+                  change={change}
+                  before={before}
+                  onToggleBefore={() => {
+                     if (!before) change.loadBaseline();
+                     setBefore((value) => !value);
+                  }}
+                  onAnswer={answerFollowUps}
+               />
+            ) : null}
+            {finishState.kind === "release_required" ? (
+               <p role="status" className="m-0 mt-3 rounded-lg border border-border bg-surface px-4 py-3 text-body">
+                  Not finished yet. The task has changed. Read it, then press Finish again.
+               </p>
+            ) : null}
 
-            <section aria-label="Whiteboard workspace" className="grid min-w-0 gap-3">
+            {before && change.constraint?.state === "released" ? <BaselineView change={change} onBack={() => setBefore(false)} /> : null}
+            {/* Hidden, never unmounted, while the before view is up: the live board keeps the editor's undo history,
+                the open notes and their autosave — Back to now returns to the workspace exactly as it was left. */}
+            <section aria-label="Whiteboard workspace" className={before && change.constraint?.state === "released" ? "hidden" : "grid min-w-0 gap-3"}>
                <div className="min-w-0">
                   <p className="m-0 text-supporting font-semibold tracking-wide text-primary uppercase">
                      <span>
@@ -214,6 +266,7 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                         challenge: detail.challenge,
                         ownQuestionsSaved: ownQuestions,
                         unfoldNonce,
+                        answerNonce,
                         previous: index > 0 ? positions[index - 1] : null,
                         next: index < positions.length - 1 ? positions[index + 1] : null,
                         onGo: go,
@@ -238,7 +291,12 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                   />
                </div>
             </section>
-
+            {interviewFormat && status === "active" && !before ? (
+               <ChangedConstraintBar
+                  change={change}
+                  onAnswer={answerFollowUps}
+               />
+            ) : null}
          </main>
       </div>
    );
