@@ -2,6 +2,8 @@
 // Run from the repo root:  node tests/e2e/practice-graph.smoke.mjs
 //   SMOKE_SHOTS=<dir>   saves the evidence screenshots
 //   SMOKE_PROD=1        uses `next start` on an existing production build in `.next` (bundle isolation and performance need it)
+//                       the build must carry the harness env: NEXT_PUBLIC_* inlines at build time, so a build without
+//                       NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:3192 (and the publishable key, api url, practice flag) signs every learner out
 //   SMOKE_REUSE=1       uses servers already listening on the three ports below instead of starting them
 //   SMOKE_ONLY=<a,b>    runs only the named scenarios
 //   SMOKE_JSON=<file>   writes the measurements (bundle, latency, frames) as JSON
@@ -1106,7 +1108,9 @@ async function run() {
          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "smoke-key",
          NEXT_PUBLIC_PRACTICE_ENABLED: "true",
       };
-      if (PROD) start("npx", ["next", "start", "-p", String(APP_PORT)], env);
+      // The repo's own binary, never npx: npx can resolve a different Next from the network, and a mismatched server
+      // serving this build renders nothing at all.
+      if (PROD) start(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(APP_PORT)], env);
       else start("npx", ["next", "dev", "--webpack", "-p", String(APP_PORT)], { ...env, NEXT_DIST_DIR: ".next-preview" });
    }
    await Promise.all([waitFor(`${API}/health`), waitFor(`${APP}/login`)]);
