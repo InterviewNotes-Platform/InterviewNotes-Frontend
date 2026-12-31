@@ -374,7 +374,6 @@ function NewEntryPicker({ repository, onCancel, onCreated }: { repository: Prepa
             if (typeof fields.title === "string" && fields.title) setTitle((current) => current || fields.title as string);
          })
          .catch(() => {});
-      // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [repository]);
    const submit = async () => {
       if (!title.trim() || busy) return;
@@ -473,7 +472,6 @@ function NewPlanPicker({ repository, onCancel, onCreated }: { repository: Prepar
             if (typeof fields.goal === "string" && fields.goal) setGoal((current) => current || fields.goal as string);
          })
          .catch(() => {});
-      // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [repository]);
 
    const submit = async () => {
