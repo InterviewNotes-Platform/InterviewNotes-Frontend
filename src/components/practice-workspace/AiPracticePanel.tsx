@@ -127,7 +127,24 @@ function pendingMessage(pending: TranscriptPendingOut[]): string | null {
  * An operation whose outcome is unknown is pinned to the stage and original body that created it. While it remains unresolved,
  * every new AI action is locked; the explicit retry reuses that operation rather than risking a duplicate or sending it to another stage.
  */
-export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: string; position: Position; readOnly: boolean }) {
+export function AiPracticePanel({
+   attemptId,
+   position,
+   readOnly,
+   interview = false,
+   timeUp = false,
+   onSettled,
+}: {
+   attemptId: string;
+   position: Position;
+   readOnly: boolean;
+   /** Interview format: the server refuses nudges there, and the interviewer stops when the time is up. */
+   interview?: boolean;
+   /** The server-derived interview time is up: turns and checks are refused there, so the panel closes them plainly. */
+   timeUp?: boolean | null;
+   /** Every AI action re-reads the interview timer when it settles (the server pauses the clock while it works). */
+   onSettled?: () => void;
+}) {
    const { client, signal, owner } = usePracticeSession();
    const initialResume = useMemo(() => readAiResume(owner, attemptId), [owner, attemptId]);
    const [entries, setEntries] = useState<Entry[]>([]);
@@ -242,6 +259,9 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
 
    async function perform(action: Action, retry = false) {
       if (busy || readOnly || liveServerPending || hydrationLocked) return;
+      // The server refuses turns and checks on an expired interview, and nudges in every interview; the panel closes both rather than offering a retry of a refusal.
+      if (timeUp) return;
+      if (interview && action === "nudge") return;
       const currentFailure = failure;
       if (currentFailure?.unknown && (!retry || currentFailure.action !== action || currentFailure.position !== position)) return;
       if (action === "turn" && draft.trim() === "" && !(retry && currentFailure?.unknown)) return;
@@ -272,6 +292,9 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
               ? await client.modelNudge(attemptId, operation.position, operation.key, { signal })
               : await client.stageCheck(attemptId, operation.position, operation.key, { signal });
       setBusy(null);
+      // The server pauses the interview clock while this action is in flight; only now that it has settled —
+      // refused or answered — does the timer read tell the truth about what the pause cost or saved.
+      onSettled?.();
       if (signal.aborted) return;
       if (result.status !== "ok") {
          const refusal = messageFor(result);
@@ -329,7 +352,7 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
             <h2 id="ai-interviewer-heading" className="m-0 text-body font-semibold text-foreground">
                AI interviewer
             </h2>
-            <p className="m-0 mt-1 text-supporting text-muted-foreground">Ask a question aloud in writing, request a nudge, or check this stage.</p>
+            <p className="m-0 mt-1 text-supporting text-muted-foreground">{interview ? "Ask a question aloud in writing, or check this stage." : "Ask a question aloud in writing, request a nudge, or check this stage."}</p>
          </div>
 
          <div role="log" aria-label="Interview conversation" tabIndex={0} className="grid max-h-96 gap-3 overflow-y-auto pr-1" data-ai-transcript="">
@@ -363,6 +386,12 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
             </div>
          ) : null}
 
+         {timeUp && !readOnly ? (
+            <p role="note" className="m-0 rounded-md border border-border bg-background px-3 py-2 text-supporting text-muted-foreground">
+               Time is up, so the interviewer has stopped. Your writing is untouched — you can keep working and submit when you are ready.
+            </p>
+         ) : null}
+
          <div className="grid gap-2">
             <label htmlFor="ai-turn" className="text-supporting font-semibold text-foreground">
                Your answer or question
@@ -370,22 +399,24 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
             <textarea
                id="ai-turn"
                value={draft}
-               disabled={readOnly || busy !== null || unknown || liveServerPending || hydrationLocked}
+               disabled={readOnly || busy !== null || unknown || liveServerPending || hydrationLocked || timeUp === true}
                onChange={(event) => setDrafts((current) => ({ ...current, [position]: event.target.value }))}
                rows={4}
                maxLength={4000}
                className="min-h-24 w-full rounded-md border border-border bg-background px-3 py-2 text-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
             />
             <div className="flex flex-wrap gap-2">
-               <Button type="button" className="min-h-11" disabled={readOnly || busy !== null || draft.trim() === "" || unknown || liveServerPending || hydrationLocked} onClick={() => void perform("turn")}>
+               <Button type="button" className="min-h-11" disabled={readOnly || busy !== null || draft.trim() === "" || unknown || liveServerPending || hydrationLocked || timeUp === true} onClick={() => void perform("turn")}>
                   {busy === "turn" ? "Sending…" : "Send"}
                </Button>
-               <Button type="button" variant="outline" className="min-h-11" disabled={readOnly || busy !== null || unknown || liveServerPending || hydrationLocked} onClick={() => void perform("check")}>
+               <Button type="button" variant="outline" className="min-h-11" disabled={readOnly || busy !== null || unknown || liveServerPending || hydrationLocked || timeUp === true} onClick={() => void perform("check")}>
                   {busy === "check" ? "Checking…" : "Check this stage"}
                </Button>
-               <Button type="button" variant="outline" className="min-h-11" disabled={readOnly || busy !== null || unknown || liveServerPending || hydrationLocked} onClick={() => void perform("nudge")}>
-                  {busy === "nudge" ? "Asking…" : "Nudge me"}
-               </Button>
+               {interview ? null : (
+                  <Button type="button" variant="outline" className="min-h-11" disabled={readOnly || busy !== null || unknown || liveServerPending || hydrationLocked} onClick={() => void perform("nudge")}>
+                     {busy === "nudge" ? "Asking…" : "Nudge me"}
+                  </Button>
+               )}
             </div>
          </div>
 
@@ -395,7 +426,7 @@ export function AiPracticePanel({ attemptId, position, readOnly }: { attemptId: 
                {visibleFailure.position !== position && visibleFailure.unknown ? (
                   <p className="m-0 text-supporting text-muted-foreground">This request started in {STAGE_COPY[visibleFailure.position].label}. Return to that stage to try it again without duplicating it.</p>
                ) : null}
-               {visibleFailure.retryable && visibleFailure.position === position ? (
+               {visibleFailure.retryable && visibleFailure.position === position && timeUp !== true ? (
                   <Button type="button" variant="outline" className="min-h-11 justify-self-start" onClick={() => void perform(visibleFailure.action, true)}>
                      Try again
                   </Button>

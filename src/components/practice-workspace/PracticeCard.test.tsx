@@ -441,7 +441,11 @@ describe("the practice-data acknowledgement", () => {
 
    it("accepts the applicable version, creates one self-guided attempt and opens the workspace", async () => {
       const r = rig();
-      await toNotice(r);
+      render(r.ui());
+      await screen.findByRole("button", { name: "Start practice" });
+      fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
+      await clickStart();
+      await within(card()).findByRole("heading", { name: "Before you practice" });
       fireEvent.click(within(card()).getByRole("button", { name: "Accept and start" }));
       await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(1));
       expect(r.store.calls("post_consent")[0].body).toEqual({ document_id: "practice-data", document_version: TERMS });
@@ -530,6 +534,68 @@ describe("the practice-data acknowledgement", () => {
       await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(1));
       expect(r.store.calls("post_consent")).toHaveLength(0);
       expect((r.store.calls("create_attempt")[0].body as { target_seniority: string }).target_seniority).toBe("staff");
+   });
+});
+
+describe("choosing the format", () => {
+   it("offers guided and interview, guided pressed by default, and no interview length until interview is chosen", async () => {
+      const { ui } = rig();
+      render(ui());
+      await screen.findByRole("button", { name: "Start practice" });
+      expect(within(card()).getByRole("button", { name: /Guided/ })).toHaveAttribute("aria-pressed", "true");
+      expect(within(card()).getByRole("button", { name: /Interview/ })).toHaveAttribute("aria-pressed", "false");
+      expect(within(card()).queryByRole("group", { name: "Choose the interview length in minutes" })).not.toBeInTheDocument();
+   });
+
+   it("offers the interview length only with the interview format, 60 minutes by default", async () => {
+      const { ui } = rig();
+      render(ui());
+      await screen.findByRole("button", { name: "Start practice" });
+      fireEvent.click(within(card()).getByRole("button", { name: /Interview/ }));
+      const lengths = within(card()).getByRole("group", { name: "Choose the interview length in minutes" });
+      expect(within(lengths).getByRole("button", { name: "60 min" })).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(within(card()).getByRole("button", { name: /Guided/ }));
+      expect(within(card()).queryByRole("group", { name: "Choose the interview length in minutes" })).not.toBeInTheDocument();
+   });
+
+   it("sends the interview format and chosen minutes on create, and nothing of either in guided", async () => {
+      const r = rig();
+      render(r.ui());
+      await screen.findByRole("button", { name: "Start practice" });
+      fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
+      fireEvent.click(within(card()).getByRole("button", { name: /Interview/ }));
+      fireEvent.click(within(card()).getByRole("button", { name: "45 min" }));
+      await clickStart();
+      await within(card()).findByRole("heading", { name: "Before you practice" });
+      fireEvent.click(within(card()).getByRole("button", { name: "Accept and start" }));
+      await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+      const create = r.store.calls("create_attempt");
+      expect(create).toHaveLength(1);
+      expect(create[0].body).toEqual({ content_id: CONTENT, mode: "self", target_seniority: "senior", practice_format: "interview", time_limit_minutes: 45 });
+   });
+
+   it("sends no format members at all when guided is left chosen (guided is semantic absence)", async () => {
+      const r = rig();
+      render(r.ui());
+      await screen.findByRole("button", { name: "Start practice" });
+      fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
+      await clickStart();
+      await within(card()).findByRole("heading", { name: "Before you practice" });
+      fireEvent.click(within(card()).getByRole("button", { name: "Accept and start" }));
+      await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+      expect(r.store.calls("create_attempt")[0].body).toEqual({ content_id: CONTENT, mode: "self", target_seniority: "senior" });
+   });
+
+   it("keeps the chosen length when the format is toggled back to interview", async () => {
+      const r = rig();
+      render(r.ui());
+      await screen.findByRole("button", { name: "Start practice" });
+      fireEvent.click(within(card()).getByRole("radio", { name: "Senior" }));
+      fireEvent.click(within(card()).getByRole("button", { name: /Interview/ }));
+      fireEvent.click(within(card()).getByRole("button", { name: "30 min" }));
+      fireEvent.click(within(card()).getByRole("button", { name: /Guided/ }));
+      fireEvent.click(within(card()).getByRole("button", { name: /Interview/ }));
+      expect(within(card()).getByRole("button", { name: "30 min" })).toHaveAttribute("aria-pressed", "true");
    });
 });
 
