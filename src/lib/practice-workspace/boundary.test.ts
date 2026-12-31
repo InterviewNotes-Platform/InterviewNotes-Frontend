@@ -53,6 +53,7 @@ describe("practice foundations", () => {
             "components/practice-workspace/FinishDialog.tsx",
             "components/practice-workspace/MarginBoard.tsx",
             "components/practice-workspace/MarginBoardLoader.tsx",
+            "components/practice-workspace/MarginCanvas.tsx",
             "components/practice-workspace/MarginPanel.tsx",
             "components/practice-workspace/PracticeDataControls.tsx",
             "components/practice-workspace/PracticeDataPrivacyControls.tsx",
@@ -107,6 +108,7 @@ describe("practice foundations", () => {
             "components/practice-graph/Inspector.tsx",
             "components/practice-graph/Outline.tsx",
             "components/practice-graph/shapes.tsx",
+            "components/practice-graph/silhouette.tsx",
             "components/practice-graph/useGraphEditor.ts",
             "lib/practice-graph/canonical.ts",
             "lib/practice-graph/diagramSave.ts",
@@ -182,17 +184,19 @@ describe("practice foundations", () => {
          "components/practice-graph/CurvedEdge.tsx",
          "components/practice-graph/DiagramEditor.tsx",
          "components/practice-graph/shapes.tsx",
-         "components/practice-workspace/MarginBoard.tsx",
+         "components/practice-workspace/MarginCanvas.tsx",
       ]);
       const editorModules = /from "@\/components\/practice-graph\/(DiagramEditor|CanvasView|CurvedEdge|shapes|Inspector|Outline|ElementFields|DiagramTrouble|useGraphEditor)"/;
       // The margin cluster composes the editor surface; it is part of the lazy chunk because only MarginBoardLoader reaches it,
-      // and the loader is a dynamic import. Nothing else may import the editor modules or the cluster.
-      const MARGIN_CLUSTER = ["components/practice-workspace/MarginBoard.tsx", "components/practice-workspace/MarginPanel.tsx"];
+      // and the loader is a dynamic import. Inside the board the canvas is split further: MarginCanvas alone carries React Flow,
+      // reached from MarginBoard only by a dynamic import, so the margin's chrome loads without it. Nothing else may import the
+      // editor modules or the cluster.
+      const MARGIN_CLUSTER = ["components/practice-workspace/MarginBoard.tsx", "components/practice-workspace/MarginCanvas.tsx", "components/practice-workspace/MarginPanel.tsx"];
       const outside = walk(SRC).filter(
          (path) => /\.(ts|tsx)$/.test(path) && !path.includes("/practice-graph/") && !MARGIN_CLUSTER.includes(name(path)) && !/\.test\.(ts|tsx)$/.test(path) && editorModules.test(text(path)),
       );
       expect(outside.map(name)).toEqual([]);
-      const clusterImporter = /from "\.\/(MarginBoard|MarginPanel)"|practice-workspace\/(MarginBoard|MarginPanel)"/;
+      const clusterImporter = /from "\.\/(MarginBoard|MarginCanvas|MarginPanel)"|practice-workspace\/(MarginBoard|MarginCanvas|MarginPanel)"/;
       const clusterOutside = walk(SRC).filter(
          (path) =>
             /\.(ts|tsx)$/.test(path) &&
@@ -205,6 +209,9 @@ describe("practice foundations", () => {
       const marginLoader = text(join(SRC, "components/practice-workspace/MarginBoardLoader.tsx"));
       expect(marginLoader).toContain('dynamic(() => import("./MarginBoard")');
       expect(marginLoader).not.toMatch(/^import (?!type)[^;]*"\.\/MarginBoard"/m);
+      const board = text(join(SRC, "components/practice-workspace/MarginBoard.tsx"));
+      expect(board).toContain('import("./MarginCanvas")');
+      expect(board).not.toMatch(/^import (?!type)[^;]*"\.\/MarginCanvas"/m);
       const loader = text(join(SRC, "components/practice-graph/DiagramEditorLoader.tsx"));
       expect(loader).toContain('dynamic(() => import("./DiagramEditor")');
       expect(loader).not.toMatch(/^import (?!type)[^;]*"\.\/DiagramEditor"/m);
