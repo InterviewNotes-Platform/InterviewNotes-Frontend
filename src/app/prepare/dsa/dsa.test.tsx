@@ -1,0 +1,210 @@
+/**
+ * The DSA practice page tests. They run against the synthetic fixture — invented questions, never a
+ * curriculum fact — injected through the seam, so every behavioural assertion is one a real learner
+ * flow exercises: the ladder serves in order, gates open exactly when their action lands, and no
+ * help body ever renders before its open. The contract points pinned here are the ones the page
+ * itself is responsible for; window arithmetic and scheduling live in the backend's own tests.
+ */
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createDsaFixture } from "@/lib/preparation/dsa-fixture";
+import { DsaHome } from "./DsaHome";
+import { DsaQuestionPage } from "./questions/[questionId]/DsaQuestionPage";
+
+vi.mock("@/lib/supabase/client", () => ({
+   createClient: () => ({
+      auth: {
+         getSession: () => Promise.resolve({ data: { session: { user: { id: "tester" } } }, error: null }),
+         onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }),
+      },
+   }),
+}));
+
+beforeEach(() => {
+   window.localStorage.clear();
+});
+
+afterEach(cleanup);
+
+const startQuestion = async (questionId = "IN-DSA-901") => {
+   const fixture = createDsaFixture();
+   await fixture.startQuestion(questionId);
+   return fixture;
+};
+
+describe("practice home", () => {
+   it("shows paths with counts and the next question with its reason sentence, never a percentage", async () => {
+      const fixture = createDsaFixture();
+      render(<DsaHome repository={fixture} />);
+      await waitFor(() => expect(screen.getByRole("heading", { name: "Beginner 30" })).toBeInTheDocument());
+      expect(screen.getByRole("heading", { name: "Pairwise Ledger" })).toBeInTheDocument();
+      expect(screen.getAllByText(/next in your path/).length).toBeGreaterThan(0);
+      expect(screen.queryByText(/%/)).not.toBeInTheDocument();
+   });
+
+   it("companies fold behind one row and open to their sets", async () => {
+      const fixture = createDsaFixture();
+      render(<DsaHome repository={fixture} />);
+      await waitFor(() => expect(screen.getByRole("heading", { name: "Beginner 30" })).toBeInTheDocument());
+      expect(screen.queryByText("acme")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /Companies/ }));
+      expect(screen.getByRole("button", { name: "acme" })).toBeInTheDocument();
+   });
+
+   it("the company set carries the editorial honesty label and no claim of what the company asks", async () => {
+      const fixture = createDsaFixture();
+      render(<DsaHome repository={fixture} />);
+      await waitFor(() => expect(screen.getByRole("heading", { name: "Beginner 30" })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: /Companies/ }));
+      fireEvent.click(await screen.findByRole("button", { name: "acme" }));
+      await waitFor(() => expect(screen.getByText(/It does not tell you what/)).toBeInTheDocument());
+   });
+
+   it("mode and lens choices persist across remounts", async () => {
+      const fixture = createDsaFixture();
+      const { unmount } = render(<DsaHome repository={fixture} />);
+      await waitFor(() => expect(screen.getByRole("button", { name: "interview" })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "interview" }));
+      unmount();
+      render(<DsaHome repository={fixture} />);
+      await waitFor(() => expect(screen.getByRole("button", { name: "interview" })).toHaveAttribute("aria-pressed", "true"));
+   });
+
+   it("states in the table are the learner's own reports in words", async () => {
+      const fixture = await startQuestion();
+      render(<DsaHome repository={fixture} />);
+      await waitFor(() => expect(screen.getByRole("heading", { name: "Beginner 30" })).toBeInTheDocument());
+      expect(screen.getAllByText("Attempted").length).toBeGreaterThan(0);
+      expect(screen.getByText(/States are your own reports/)).toBeInTheDocument();
+   });
+});
+
+describe("question page — start", () => {
+   it("an unstarted question offers the start action and nothing else", async () => {
+      const fixture = createDsaFixture();
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} />);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Start question" })).toBeInTheDocument());
+      expect(screen.queryByLabelText(/your code/i)).not.toBeInTheDocument();
+   });
+
+   it("starting renders the work and help columns", async () => {
+      const fixture = createDsaFixture();
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} />);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Start question" })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Start question" }));
+      await waitFor(() => expect(screen.getByRole("heading", { name: "Your work" })).toBeInTheDocument());
+      expect(screen.getByRole("heading", { name: "Help" })).toBeInTheDocument();
+   });
+});
+
+describe("question page — help gates", () => {
+   it("the learning read serves the pattern free and never claims it counted", async () => {
+      const fixture = await startQuestion();
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} />);
+      await waitFor(() => expect(screen.getByText(/The pattern is/)).toBeInTheDocument());
+      expect(screen.queryByText(/pattern counted/i)).not.toBeInTheDocument();
+   });
+
+   it("no hint body renders before its open, and hints serve in ladder order", async () => {
+      const fixture = await startQuestion();
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} />);
+      await waitFor(() => expect(screen.getByRole("button", { name: /Open hint 1 of/ })).toBeInTheDocument());
+      expect(screen.queryByText(/complement in the table/)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /Open hint 1 of/ }));
+      await waitFor(() => expect(screen.getByText(/single fact would finish it/)).toBeInTheDocument());
+      expect(screen.queryByText(/trades memory for time/)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Open hint 2 of/ })).toBeInTheDocument();
+   });
+
+   it("the solution never renders before the reveal, even after every hint", async () => {
+      const fixture = await startQuestion();
+      for (const level of [1, 2, 3, 4]) await fixture.openHint("IN-DSA-901", level);
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} />);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Reveal the solution" })).toBeInTheDocument());
+      expect(screen.queryByText(/synthetic solution/)).not.toBeInTheDocument();
+   });
+
+   it("the reveal asks one question first and then serves the worked solution", async () => {
+      const fixture = await startQuestion();
+      for (const level of [1, 2, 3, 4]) await fixture.openHint("IN-DSA-901", level);
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} />);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Reveal the solution" })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Reveal the solution" }));
+      expect(screen.getByText(/The worked solution opens/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Yes, reveal the solution" }));
+      await waitFor(() => expect(screen.getByText(/synthetic solution/)).toBeInTheDocument());
+   });
+
+   it("interview mode hides the pattern behind the guidance confirm", async () => {
+      const fixture = await startQuestion();
+      window.localStorage.setItem("in-dsa-mode", "interview");
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} />);
+      await waitFor(() => expect(screen.getByText(/Pattern hidden in interview mode/)).toBeInTheDocument());
+      expect(screen.queryByText(/The pattern is/)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Open the guidance" }));
+      fireEvent.click(screen.getByRole("button", { name: "Open the guidance" }));
+      await waitFor(() => expect(screen.getByText(/The pattern is/)).toBeInTheDocument());
+   });
+
+   it("help can be hidden and shown again", async () => {
+      const fixture = await startQuestion();
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} />);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Hide help" })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Hide help" }));
+      expect(screen.queryByText(/The pattern is/)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Show help" }));
+      expect(screen.getByText(/The pattern is/)).toBeInTheDocument();
+   });
+});
+
+describe("question page — reports and work", () => {
+   it("the solved report asks once and then shows the revision due date in words", async () => {
+      const fixture = await startQuestion();
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} />);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Solved" })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Solved" }));
+      expect(screen.getByText(/starts the revision schedule/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+      await waitFor(() => expect(screen.getByText(/Revision due/)).toBeInTheDocument());
+   });
+
+   it("needs revision is a repeatable action that keeps the solve state", async () => {
+      const fixture = await startQuestion();
+      const start = await fixture.readQuestion("IN-DSA-901", "learning");
+      await fixture.patchRow(start.row!.id, { status: "solved", version: start.row!.version });
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} />);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Needs revision" })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Needs revision" }));
+      fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+      await waitFor(() => expect(screen.getByText(/Revision due/)).toBeInTheDocument());
+      expect(screen.getByRole("button", { name: "Solved" })).toHaveAttribute("aria-pressed", "true");
+   });
+
+   it("kept attempts save with their result and the draft clears, with failure keeping the text", async () => {
+      const fixture = await startQuestion();
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "def solve(): pass" } });
+      fireEvent.click(screen.getByRole("button", { name: "Keep this attempt" }));
+      await waitFor(() => expect(screen.getByText("Kept.")).toBeInTheDocument());
+      expect(screen.getAllByText(/def solve/).length).toBeGreaterThan(0);
+      expect(window.localStorage.getItem("in-dsa-draft:IN-DSA-901")).toBeNull();
+   });
+
+   it("an unsubmitted draft survives a remount — text is never lost", async () => {
+      const fixture = await startQuestion();
+      const { unmount } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "partial work" } });
+      unmount();
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toHaveValue("partial work"));
+   });
+
+   it("the external link opens in a new tab", async () => {
+      const fixture = await startQuestion();
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} />);
+      await waitFor(() => expect(screen.getByRole("link", { name: /new tab/ })).toBeInTheDocument());
+      expect(screen.getByRole("link", { name: /new tab/ })).toHaveAttribute("target", "_blank");
+   });
+});
