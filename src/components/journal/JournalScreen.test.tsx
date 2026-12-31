@@ -10,6 +10,10 @@ vi.mock("@/lib/supabase/client", () => ({
    }),
 }));
 import { fixturePreparationRepository } from "@/lib/preparation/fixture";
+import { PreparationReadError } from "@/lib/preparation/real-client";
+
+const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn(), forward: vi.fn(), refresh: vi.fn(), prefetch: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => nav }));
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import { JournalScreen } from "./JournalScreen";
 
@@ -277,6 +281,8 @@ describe("the interview journal screen", () => {
 
    it("a delete with words still pending never writes them afterwards", async () => {
       const base = fixturePreparationRepository();
+      const entries = await base.listJournalEntries();
+      const deletedId = entries.items[0].id;
       renderScreen(base);
       fireEvent.click(await screen.findByRole("button", { name: /System design, sample company/ }));
       const reflection = await screen.findByLabelText("What happened");
@@ -286,11 +292,52 @@ describe("the interview journal screen", () => {
       await waitFor(() => {
          expect(screen.queryByRole("button", { name: /System design, sample company/ })).toBeNull();
       });
-      /* Past the debounce and more: no draft may exist for the deleted entry. */
+      /* Past the debounce and more: the deleted row's own draft key must stay empty. */
       await new Promise((r) => setTimeout(r, 1500));
-      const entries = await base.listJournalEntries();
-      const draft = await base.readDraft(`interview-journal:${entries.items.length ? "7c3d1a00-0000-4000-8000-000000000001" : "none"}`).catch(() => null);
+      const draft = await base.readDraft(`interview-journal:${deletedId}`).catch(() => null);
       expect(draft).toBeNull();
+   });
+
+   it("a failed delete restores the pending words and they save again", async () => {
+      const base = fixturePreparationRepository();
+      const entries = await base.listJournalEntries();
+      const entry = entries.items[0];
+      let failOnce = true;
+      const repository: PreparationRepository = {
+         ...base,
+         deleteJournalEntry: async (id, version) => {
+            if (failOnce) {
+               failOnce = false;
+               throw new PreparationReadError("synthetic failure", { status: 500 });
+            }
+            return base.deleteJournalEntry(id, version);
+         },
+      };
+      renderScreen(repository);
+      fireEvent.click(await screen.findByRole("button", { name: /System design, sample company/ }));
+      const reflection = await screen.findByLabelText("What happened");
+      fireEvent.change(reflection, { target: { value: "Words that must survive the failed delete." } });
+      fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+      fireEvent.click(screen.getByRole("button", { name: "Delete it" }));
+      /* The delete fails, the words come back, and the autosave writes them. */
+      expect(await screen.findByText("Saved", {}, { timeout: 5000 })).toBeInTheDocument();
+      const after = await base.readJournalEntry(entry.id);
+      expect(after.reflection).toBe("Words that must survive the failed delete.");
+   });
+
+   it("leaving with unconfirmed words settles them onto the server first", async () => {
+      const base = fixturePreparationRepository();
+      const entries = await base.listJournalEntries();
+      const entry = entries.items[0];
+      renderScreen(base);
+      fireEvent.click(await screen.findByRole("button", { name: /System design, sample company/ }));
+      const reflection = await screen.findByLabelText("What happened");
+      fireEvent.change(reflection, { target: { value: "Settled through the leave guard." } });
+      /* The debounce has not fired; the settlement writes before any exit may proceed. */
+      const { mayLeave } = await import("@/lib/leave-guard");
+      expect(await mayLeave()).toBe(true);
+      const after = await base.readJournalEntry(entry.id);
+      expect(after.reflection).toBe("Settled through the leave guard.");
    });
 
    it("a restored draft saves without needing another keystroke", async () => {
