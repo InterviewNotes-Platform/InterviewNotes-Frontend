@@ -293,3 +293,65 @@ describe("question page — integrator review round", () => {
       expect(screen.getByLabelText(/minutes practiced/i)).toHaveValue(null);
    });
 });
+
+describe("practice home — integrator review round", () => {
+   it("a company set shows the queue-driven next question with its reason, exactly as a path does", async () => {
+      const fixture = createDsaFixture();
+      render(<DsaHome repository={fixture} />);
+      fireEvent.click(screen.getByRole("button", { name: /Companies/ }));
+      fireEvent.click(await screen.findByRole("button", { name: "acme" }));
+      await waitFor(() => expect(screen.getByRole("link", { name: "Open question" })).toBeInTheDocument());
+      expect(screen.getAllByText(/next in your path|editorial|because/i).length).toBeGreaterThan(0);
+   });
+
+   it("the Solved filter keeps solved questions whose review is due", async () => {
+      const fixture = createDsaFixture();
+      const start = await fixture.startQuestion("IN-DSA-901");
+      if (start.outcome !== "created") throw new Error("fixture start failed");
+      await fixture.patchRow(start.row.id, { status: "solved", version: start.row.version });
+      render(<DsaHome repository={fixture} />);
+      await waitFor(() => expect(screen.getByRole("combobox", { name: "Show" })).toBeInTheDocument());
+      fireEvent.change(screen.getByRole("combobox", { name: "Show" }), { target: { value: "Solved" } });
+      await waitFor(() => expect(screen.getAllByText("Pairwise Ledger").length).toBeGreaterThan(0));
+   });
+});
+
+describe("write keys", () => {
+   it("the real client sends an idempotency key inside the backend rule", async () => {
+      const { createDsaClient } = await import("@/lib/preparation/dsa-real");
+      const seen: string[] = [];
+      const client = createDsaClient({
+         baseUrl: "https://example.invalid",
+         getAccessToken: () => Promise.resolve("token"),
+         fetch: ((input: unknown, init: { headers: Record<string, string> }) => {
+            seen.push(init.headers["Idempotency-Key"]);
+            return Promise.resolve(new Response(JSON.stringify({ outcome: "created", row: { id: "r1" }, candidates: [] }), { status: 201 }));
+         }) as never,
+      });
+      await client.startQuestion("IN-DSA-901");
+      expect(seen[0]).toMatch(/^[A-Za-z0-9_-]{16,64}$/);
+   });
+});
+
+describe("question page — draft preservation during a save", () => {
+   it("edits typed while the save is in flight are not deleted from the device", async () => {
+      const fixture = await startQuestion();
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         release = resolve;
+      });
+      const original = fixture.createSubmission.bind(fixture);
+      fixture.createSubmission = (async (...args: never[]) => {
+         await gate;
+         return (original as never)(...args);
+      }) as never;
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "first version" } });
+      fireEvent.click(screen.getByRole("button", { name: "Keep this attempt" }));
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "first version plus newer edits" } });
+      release();
+      await waitFor(() => expect(screen.getByText("Kept.")).toBeInTheDocument());
+      expect(window.localStorage.getItem("in-dsa-draft:test-owner:IN-DSA-901")).toBe("first version plus newer edits");
+   });
+});
