@@ -36,7 +36,7 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | nul
 export function parsePracticeQuery(raw: Record<string, string | string[] | undefined>): PracticeQuery {
    const { cursor } = raw;
    return {
-      tag: isKebab(raw.tag) ? raw.tag : null,
+      tag: isKebab(raw.tag) && !INTERNAL_TAGS.has(raw.tag) ? raw.tag : null,
       difficulty: oneOf(raw.difficulty, DIFFICULTIES),
       level: oneOf(raw.level, LEVELS),
       track: isKebab(raw.track) ? raw.track : null,

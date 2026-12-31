@@ -131,6 +131,12 @@ describe("problemTopics", () => {
       expect(problemTopics([meta({ tags: ["practice-ready", "practice-ai-ready", "ranking"] }), meta({ tags: ["practice-ready"] })])).toEqual(["ranking"]);
    });
 
+   it("reads a link filtered by an internal tag as if the filter were absent, like any unknown value", () => {
+      expect(parsePracticeQuery({ tag: "practice-ready" }).tag).toBeNull();
+      expect(parsePracticeQuery({ tag: "practice-ai-ready" }).tag).toBeNull();
+      expect(parsePracticeQuery({ tag: "ranking" }).tag).toBe("ranking");
+   });
+
    it("is empty for no Problems, or Problems with no tags", () => {
       expect(problemTopics([])).toEqual([]);
       expect(problemTopics([meta({ tags: [] })])).toEqual([]);
