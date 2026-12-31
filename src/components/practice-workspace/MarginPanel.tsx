@@ -9,7 +9,8 @@ import { cn } from "@/lib/utils";
 import { MAX_FIELD_CHARS, STAGE_COPY, STATUS_LABEL, stageFields, withSavedFields, type MlSubsection } from "@/lib/practice-workspace/stages";
 import { diffStage, type StageEngine, type StageDraft } from "@/lib/practice-workspace/stageSave";
 import type { Position, StageStatus } from "@/lib/practice-workspace/types";
-import { nodeName, NODE_TYPE } from "@/lib/practice-graph/vocabulary";
+import { EDGE_KIND_LABEL, nodeName, NODE_TYPE } from "@/lib/practice-graph/vocabulary";
+import { addEdge, deleteEdge, type DNode } from "@/lib/practice-graph/model";
 import { NodeFields, EdgeFields, BoundaryFields } from "@/components/practice-graph/ElementFields";
 import { Outline } from "@/components/practice-graph/Outline";
 import { Silhouette } from "@/components/practice-graph/shapes";
@@ -103,6 +104,83 @@ function StageFieldEntry({
 }
 
 /**
+/**
+ * The part note's arrows (contract §5.2): the phone and keyboard way to connect. Removal always acts on the part
+ * whose note is open — the edges listed here are the entry's own outgoing edges by construction, never captured
+ * from a part that was picked or dragged afterwards. On a phone the list sits above the note text.
+ */
+function NoteArrows({ editor, node, locked }: { editor: GraphEditor; node: DNode; locked: boolean }) {
+   const [picking, setPicking] = useState(false);
+   const outgoing = editor.draft.graph.edges.filter((edge) => edge.from === node.id);
+   const targets = new Set(outgoing.map((edge) => edge.to));
+   const candidates = editor.draft.graph.nodes.filter((other) => other.id !== node.id && !targets.has(other.id));
+   const remove = (id: string, name: string, detail: string) =>
+      editor.apply((d) => deleteEdge(d, id), { announce: `Removed the ${detail} to ${name}. Undo brings it back.` });
+   const add = (target: DNode) => {
+      setPicking(false);
+      // No selection: picking the arrow would close the note through the selection sync, and this is the phone and keyboard
+      // way to connect several parts in a row — the note stays open.
+      editor.apply((d) => addEdge(d, node.id, target.id), {
+         announce: (r) => (r.existing ? `${nodeName(node.label, node.type)} already connects to ${nodeName(target.label, target.type)}.` : `Connected ${nodeName(node.label, node.type)} to ${nodeName(target.label, target.type)}. Request, not yet explained.`),
+      });
+   };
+   return (
+      <div className="mb-2" data-note-arrows="">
+         <b className="text-supporting font-semibold tracking-wide text-muted-foreground uppercase">{outgoing.length ? "Arrows go to" : "No arrows from here yet"}</b>
+         {outgoing.length ? (
+            <ul className="m-0 mt-1 grid list-none gap-1 p-0">
+               {outgoing.map((edge) => {
+                  const target = editor.draft.graph.nodes.find((other) => other.id === edge.to);
+                  if (!target) return null;
+                  const name = nodeName(target.label, target.type);
+                  // Two arrows can reach the same part with a different kind or tag: each row names its own arrow — by kind, then
+                  // tag — so neither the row nor its removal control is ever indistinguishable from the other's.
+                  const detail = `${EDGE_KIND_LABEL[edge.kind].toLowerCase()} arrow${edge.tag ? ` · ${edge.tag}` : ""}`;
+                  return (
+                     <li key={edge.id} className="flex items-center gap-1.5">
+                        <svg className="size-4 shrink-0 text-muted-foreground" viewBox={`-2 -2 ${NODE_TYPE[target.type].w + 4} ${NODE_TYPE[target.type].h + 4}`} aria-hidden="true" focusable="false">
+                           <Silhouette type={target.type} w={NODE_TYPE[target.type].w} h={NODE_TYPE[target.type].h} />
+                        </svg>
+                        <button type="button" aria-label={`${name}, ${detail}: open its note`} title={`${name} — ${detail}`} onClick={() => editor.select({ kind: "node", id: target.id })} className="min-w-0 flex-1 truncate rounded px-1 py-2 text-left text-body text-foreground transition-micro hover:bg-surface">
+                           {name} <span className="text-supporting text-muted-foreground">({detail})</span>
+                        </button>
+                        {!locked ? (
+                           <button type="button" aria-label={`Remove the ${detail} to ${name}`} onClick={() => remove(edge.id, name, detail)} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted-foreground transition-micro hover:bg-surface hover:text-foreground">
+                              ×
+                           </button>
+                        ) : null}
+                     </li>
+                  );
+               })}
+            </ul>
+         ) : null}
+         {!locked && candidates.length > 0 ? (
+            <div className="mt-1">
+               <button type="button" aria-expanded={picking} onClick={() => setPicking((value) => !value)} className="min-h-11 rounded-lg px-3 text-body font-medium text-primary transition-micro hover:bg-surface">
+                  Add an arrow
+               </button>
+               {picking ? (
+                  <div role="group" aria-label="The arrow goes to" className="mt-1 rounded-lg border border-border p-2">
+                     <span className="text-supporting text-muted-foreground">Which part does it go to?</span>
+                     <div className="mt-1 grid gap-0.5">
+                        {candidates.map((target) => (
+                           <button key={target.id} type="button" onClick={() => add(target)} className="flex min-h-11 items-center gap-2 rounded-lg px-2 text-left text-body text-foreground transition-micro hover:bg-surface">
+                              <svg className="size-4 shrink-0 text-muted-foreground" viewBox={`-2 -2 ${NODE_TYPE[target.type].w + 4} ${NODE_TYPE[target.type].h + 4}`} aria-hidden="true" focusable="false">
+                                 <Silhouette type={target.type} w={NODE_TYPE[target.type].w} h={NODE_TYPE[target.type].h} />
+                              </svg>
+                              {nodeName(target.label, target.type)}
+                           </button>
+                        ))}
+                     </div>
+                  </div>
+               ) : null}
+            </div>
+         ) : null}
+      </div>
+   );
+}
+
+/**
  * The margin of the approved screen-6 design: every writing surface beside the drawing — one entry per part of the diagram,
  * one per written field of the active stage, and the stage guide. Picking a part on the canvas opens its entry; opening an
  * entry picks the part. The Outline (the contract's keyboard and phone editing surface, §5.4) is the margin's second view.
@@ -157,6 +235,14 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
       if (view !== "notes") setView("notes");
       if (namingId) setOpenEntry(`node:${namingId}`);
    }
+
+   const escapeToCanvas = (kind: "node" | "edge" | "boundary", id: string) => () => {
+      const target =
+         kind === "node"
+            ? document.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)
+            : document.querySelector<HTMLElement>(".pg-canvas");
+      target?.focus();
+   };
 
    const toggle = (key: string, select?: { kind: "node" | "edge" | "boundary"; id: string }) => {
       const opening = openEntry !== key;
@@ -257,18 +343,18 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
             </div>
          ) : (
             <div className="min-h-0 flex-1 overflow-y-auto">
-               <ul className="m-0 grid list-none gap-0.5 p-1.5">
+               <ul className="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-0.5 p-1.5">
                   {selectionExtra ? (
                      <li className="rounded-lg bg-surface">
                         {selectionExtra.kind === "edge" ? (
                            <div className="px-2 py-2">
                               <p className="m-0 mb-2 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">Connection</p>
-                              {editor ? <EdgeFields key={selectionExtra.id} editor={editor} id={selectionExtra.id} confirmLargeDelete={confirmLargeDelete} /> : null}
+                              {editor ? <EdgeFields key={selectionExtra.id} editor={editor} id={selectionExtra.id} onEscape={escapeToCanvas("edge", selectionExtra.id)} confirmLargeDelete={confirmLargeDelete} /> : null}
                            </div>
                         ) : (
                            <div className="px-2 py-2">
                               <p className="m-0 mb-2 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">Boundary</p>
-                              {editor ? <BoundaryFields key={selectionExtra.id} editor={editor} id={selectionExtra.id} confirmLargeDelete={confirmLargeDelete} /> : null}
+                              {editor ? <BoundaryFields key={selectionExtra.id} editor={editor} id={selectionExtra.id} onEscape={escapeToCanvas("boundary", selectionExtra.id)} confirmLargeDelete={confirmLargeDelete} /> : null}
                            </div>
                         )}
                      </li>
@@ -292,7 +378,8 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
                            </button>
                            {open && editor ? (
                               <div className="px-2 pb-3" data-margin-note={node.id}>
-                                 <NodeFields key={node.id} editor={editor} id={node.id} confirmLargeDelete={confirmLargeDelete} />
+                                 <NoteArrows editor={editor} node={node} locked={locked} />
+                                 <NodeFields key={node.id} editor={editor} id={node.id} onEscape={escapeToCanvas("node", node.id)} confirmLargeDelete={confirmLargeDelete} />
                               </div>
                            ) : null}
                         </li>

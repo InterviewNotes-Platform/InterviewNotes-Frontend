@@ -148,3 +148,13 @@
 @media (prefers-reduced-motion: reduce) {
    .pg-editor *, .pg-editor *::before, .pg-editor *::after { transition: none !important; animation: none !important; }
 }
+
+/* The connect gesture (contract §5.2): the status line floats over the canvas's top edge; the first-arrow tip until the first connection. */
+.pg-connect-status { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 12; display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--foreground); font-size: 0.8125rem; box-shadow: 0 2px 8px rgb(0 0 0 / 0.08); }
+.pg-connect-cancel { min-height: 44px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--foreground); font-size: 0.8125rem; cursor: pointer; }
+.pg-connect-cancel:hover { background: var(--surface, var(--accent)); }
+.pg-connect-tip { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 12; margin: 0; max-width: 26rem; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--muted-foreground); font-size: 0.8125rem; text-align: center; box-shadow: 0 2px 8px rgb(0 0 0 / 0.08); }
+
+/* The picked part's arrow handle on its right edge carries the arrow affordance (contract §5.2). */
+.pg-editor .react-flow__node.selected .react-flow__handle-right { width: 16px; height: 16px; border-width: 1.5px; background: var(--primary); border-color: var(--primary); }
+.pg-editor .react-flow__node.selected .react-flow__handle-right::after { content: ""; position: absolute; inset: 3px; background: var(--card); clip-path: polygon(15% 5%, 90% 50%, 15% 95%, 15% 62%, 55% 50%, 15% 38%); }
