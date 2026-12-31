@@ -32,6 +32,9 @@ const FREE_CHAPTER = freeChapterAccess && {
    headings: [{ id: "anatomy-heading", level: 2, text: "Anatomy heading" }],
 };
 const PRIVATE = "private, no-store";
+// Browser-readable routes that need it carry the same permissive test-harness CORS shape as /me/prep;
+// the real backend decides its own allowlist.
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, x-e2e-caller, idempotency-key", "access-control-allow-methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS" };
 /** Every /catalog request, with its query string and the preview credential it presented, served or refused. */
 const catalogLog = [];
 /**
@@ -167,6 +170,8 @@ function interactionOut(authored, identity) {
          kind: authored.kind,
          kind_version: authored.kind_version,
          interaction_id: authored.interaction_id,
+         ...(authored.owner?.owner_type ? { owner_type: authored.owner.owner_type } : {}),
+         ...(authored.owner?.owner_id ? { owner_id: authored.owner.owner_id } : {}),
          title: authored.payload.title,
          summary: authored.payload.summary,
          owning_section_id: authored.payload.owning_section_id,
@@ -187,6 +192,8 @@ function interactionOut(authored, identity) {
       kind: authored.kind,
       kind_version: authored.kind_version,
       interaction_id: authored.interaction_id,
+      ...(authored.owner?.owner_type ? { owner_type: authored.owner.owner_type } : {}),
+      ...(authored.owner?.owner_id ? { owner_id: authored.owner.owner_id } : {}),
       title: authored.payload.title,
       summary: authored.payload.summary,
       capabilities,
@@ -329,7 +336,7 @@ function catalog(req, res, path, query) {
    const item = id && (FREE_CHAPTER?.id === id ? FREE_CHAPTER : items.get(id));
    if (!item) return send(res, 404, { detail: "Item not found" });
 
-   if (match[3] === "/meta") return send(res, 200, meta(item));
+   if (match[3] === "/meta") return send(res, 200, meta(item), CORS);
    const identity = identityOf(req);
    if (match[3] === "/related") {
       const { status } = authorize(item, identity, []);
@@ -406,7 +413,6 @@ const itemStateCallers = [];
 /** `PUT /__item-state?user=<id>&continuity=off` mirrors `CONTINUITY_ENABLED` for that fixture user only, so parallel tests do not meet; `DELETE` turns it back on and, with `content=<id>`, drops that one row. */
 const continuityOff = new Set();
 const itemRows = new Map();
-const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, x-e2e-caller, idempotency-key", "access-control-allow-methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS" };
 const CONTENT_ID = /^(knowledge|lesson|problem)\.[a-z0-9]+(-[a-z0-9]+)*$/;
 const respond = (res, status, body) => send(res, status, body, { ...CORS, "cache-control": PRIVATE });
 

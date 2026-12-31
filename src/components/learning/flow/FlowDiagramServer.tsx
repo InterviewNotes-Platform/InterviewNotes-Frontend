@@ -7,6 +7,9 @@ import { BuildupStepsDisclosure } from "./BuildupStepsDisclosure";
 import { FlowDiagram } from "./FlowDiagram";
 import { flowModelFor } from "./flowModelCache";
 import { KeepInViewToggle } from "./KeepInViewToggle";
+import { MemoryDiagramEntry } from "@/components/memory-diagrams/MemoryDiagramEntry";
+import { memoryInteractionEligible } from "@/lib/memory-diagrams/eligibility";
+import { memoryDiagramEnabled } from "@/lib/memory-diagrams/flag";
 
 /**
  * The server side of the flow diagram (RD-1 §6b): the elkjs layout and every derived geometry are
@@ -95,6 +98,7 @@ export async function FlowDiagramServer({ view, initialView, focusOnArrival, req
    return chrome(
       <>
          <FlowDiagram model={model} initialView={initialView} focusOnArrival={focusOnArrival} storageId={view.interaction_id ?? view.title} buildup={buildup} />
+         {memoryDiagramEnabled() && memoryInteractionEligible(view) ? <MemoryDiagramEntry contentId={view.owner_id} interactionId={view.interaction_id} title={view.title} /> : null}
       </>
    );
 }
