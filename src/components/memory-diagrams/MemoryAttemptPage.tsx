@@ -203,6 +203,7 @@ export function MemoryAttemptPage({ attemptId, apiUrl, fetch: injectedFetch, get
       const clean = await settle();
       if (!clean) {
          setBusy(false);
+         setConfirming(null);
          setMessage("Save or resolve the unsaved changes first. Nothing was finished or given up.");
          return;
       }

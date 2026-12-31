@@ -148,6 +148,26 @@ describe("one memory drawing", () => {
       expect(screen.getByText("You can look, but not change it.")).toBeInTheDocument();
    });
 
+   it("returns the learner to the save problem when ending cannot happen yet", async () => {
+      const api = createMemoryDiagramFakeApi();
+      api.seedAttempt({ id: ID });
+      renderPage(api);
+      fireEvent.click(await screen.findByRole("button", { name: "Add learner part" }));
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 1700));
+      });
+      api.store.saveOffline = true;
+      fireEvent.click(screen.getByRole("button", { name: "Add learner part" }));
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 1700));
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Finish" }));
+      expect(await screen.findByText("Save or resolve the unsaved changes first. Nothing was finished or given up.")).toBeInTheDocument();
+      await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      expect(api.calls(`/me/prep/preparation/memory-diagrams/${ID}/complete`).filter((call) => call.method === "POST")).toHaveLength(0);
+   });
+
    it("terminal comparison failure shows only the saved learner graph with the exact honest fallback", async () => {
       const api = createMemoryDiagramFakeApi();
       const row = api.seedAttempt({ id: ID, status: "completed", completed_at: "2026-12-30T11:00:00.000Z" });
