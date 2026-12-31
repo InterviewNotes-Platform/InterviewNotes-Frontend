@@ -7,7 +7,7 @@
  */
 
 import type { FlashcardDeck, FlashcardDueRead, FlashcardOutcome } from "./flashcards";
-import type { ConfidenceCreateInput, ConfidencePatchInput, ExternalProblemList, GoalProgress, MistakeCreateInput, MistakeList, MistakePatchInput, MockSessionList, NextProblems, PreparationConfidence, PreparationConfidenceList, PreparationDraft, PreparationDraftPutInput, PreparationGoalPatch, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionCompletionInput, RevisionScheduleList, SkillEvidenceRead } from "./types";
+import type { ConfidenceCreateInput, ConfidencePatchInput, ConversationPlan, ConversationPlanCreateInput, ConversationPlanList, ConversationPlanPatchInput, ExternalProblemList, GoalProgress, InterviewJournalEntry, InterviewJournalEntryList, JournalEntryCreateInput, JournalEntryPatchInput, JournalOutcome, JournalStage, MistakeCreateInput, MistakeList, MistakePatchInput, MockSessionList, NextProblems, PlanStatus, PreparationConfidence, PreparationConfidenceList, PreparationDraft, PreparationDraftPutInput, PreparationGoalPatch, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionCompletionInput, RevisionScheduleList, SkillEvidenceRead } from "./types";
 
 export type PreparationWriteOptions = {
    /** Supply the same key for every retry of one user action; a fresh one is generated when omitted. */
@@ -32,6 +32,18 @@ export type PreparationRepository = {
    listConfidence(options?: { topicKey?: string; resourceKind?: string; resourceId?: string; limit?: number; offset?: number }): Promise<PreparationConfidenceList>;
    createConfidence(input: ConfidenceCreateInput, options?: PreparationWriteOptions): Promise<PreparationConfidence>;
    patchConfidence(confidenceId: string, patch: ConfidencePatchInput): Promise<PreparationConfidence>;
+   /* ---- interview journal + conversation plans: behind the journal-communication flag (contract D4.6).
+      Every list read pages with limit/offset; the total lets the screen answer the 200/100 bounds honestly. */
+   listJournalEntries(options?: { limit?: number; offset?: number; stage?: JournalStage; outcome?: JournalOutcome }): Promise<InterviewJournalEntryList>;
+   readJournalEntry(entryId: string): Promise<InterviewJournalEntry>;
+   createJournalEntry(input: JournalEntryCreateInput, options?: PreparationWriteOptions): Promise<InterviewJournalEntry>;
+   patchJournalEntry(entryId: string, patch: JournalEntryPatchInput): Promise<InterviewJournalEntry>;
+   deleteJournalEntry(entryId: string, version: number): Promise<void>;
+   listConversationPlans(options?: { limit?: number; offset?: number; status?: PlanStatus }): Promise<ConversationPlanList>;
+   readConversationPlan(planId: string): Promise<ConversationPlan>;
+   createConversationPlan(input: ConversationPlanCreateInput, options?: PreparationWriteOptions): Promise<ConversationPlan>;
+   patchConversationPlan(planId: string, patch: ConversationPlanPatchInput): Promise<ConversationPlan>;
+   deleteConversationPlan(planId: string, version: number): Promise<void>;
    readDraft(draftKey: string): Promise<PreparationDraft>;
    putDraft(draftKey: string, input: PreparationDraftPutInput): Promise<PreparationDraft>;
    deleteDraft(draftKey: string, version: number): Promise<void>;

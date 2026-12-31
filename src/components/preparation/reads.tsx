@@ -58,7 +58,16 @@ export type Signin = "checking" | "signed-in" | "signed-out" | "check-failed";
  * "check-failed", an ended session as cleanly signed out.
  */
 export function useSignin(): Signin {
-   const [signin, setSignin] = useState<Signin>("checking");
+   return useSigninIdentity().signin;
+}
+
+/**
+ * The sign-in check with the session's user identity attached. Surfaces holding a learner's private rows key
+ * on the identity: an account switch in another tab is a SIGNED_IN event with no signed-out in between, and
+ * without the identity nothing would ever change — the previous account's rows would stay on screen.
+ */
+export function useSigninIdentity(): { signin: Signin; userId: string | null } {
+   const [state, setState] = useState<{ signin: Signin; userId: string | null }>({ signin: "checking", userId: null });
    useEffect(() => {
       let live = true;
       let unsubscribe: (() => void) | undefined;
@@ -66,22 +75,22 @@ export function useSignin(): Signin {
          .then(() => createClient().auth.getSession())
          .then(({ data, error }) => {
             if (!live) return;
-            if (data.session) setSignin("signed-in");
-            else if (error) setSignin("check-failed");
-            else setSignin("signed-out");
+            if (data.session) setState({ signin: "signed-in", userId: data.session.user?.id ?? null });
+            else if (error) setState({ signin: "check-failed", userId: null });
+            else setState({ signin: "signed-out", userId: null });
          })
          .catch(() => {
-            if (live) setSignin("check-failed");
+            if (live) setState({ signin: "check-failed", userId: null });
          });
       // A learner's private rows must not survive sign-out (Devin Review SEC finding): follow the same
       // auth changes the header follows. In an unconfigured build the construction throws and the chain
       // quietly does nothing — the getSession chain above already reads as check-failed there.
       Promise.resolve()
          .then(() =>
-            createClient().auth.onAuthStateChange((event) => {
+            createClient().auth.onAuthStateChange((event, session) => {
                if (!live) return;
-               if (event === "SIGNED_OUT") setSignin("signed-out");
-               else if (event === "SIGNED_IN") setSignin("signed-in");
+               if (event === "SIGNED_OUT") setState({ signin: "signed-out", userId: null });
+               else if (event === "SIGNED_IN") setState({ signin: "signed-in", userId: session?.user?.id ?? null });
             })
          )
          .then((result) => {
@@ -99,7 +108,7 @@ export function useSignin(): Signin {
          unsubscribe?.();
       };
    }, []);
-   return signin;
+   return state;
 }
 
 /**
