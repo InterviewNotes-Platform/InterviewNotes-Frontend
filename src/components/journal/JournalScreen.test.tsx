@@ -1,0 +1,195 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+const session = vi.hoisted(() => ({ signedIn: true }));
+vi.mock("@/lib/supabase/client", () => ({
+   createClient: () => ({
+      auth: {
+         getSession: () => Promise.resolve({ data: { session: session.signedIn ? { user: { id: "tester" }, access_token: "tok" } : null }, error: null }),
+         onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
+      },
+   }),
+}));
+import { fixturePreparationRepository } from "@/lib/preparation/fixture";
+import type { PreparationRepository } from "@/lib/preparation/repository";
+import { JournalScreen } from "./JournalScreen";
+
+function renderScreen(repository?: PreparationRepository) {
+   return render(<JournalScreen repository={repository ?? fixturePreparationRepository()} />);
+}
+
+describe("the interview journal screen", () => {
+   it("shows the strip with the next conversation and what is still unwritten", async () => {
+      renderScreen();
+      expect(await screen.findByText((content) => content.includes("A conversation that is coming up"), { selector: "p" })).toBeInTheDocument();
+      expect(screen.getByText(/Not written yet:/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Write it" })).toBeInTheDocument();
+   });
+
+   it("lists interviews and conversations in their sections with learner-entered outcome words", async () => {
+      renderScreen();
+      expect(await screen.findByRole("heading", { name: "Conversations coming up" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Interviews" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /System design, sample company/ })).toBeInTheDocument();
+      expect(screen.getByText(/You noted: Waiting/)).toBeInTheDocument();
+   });
+
+   it("opens an entry and saves typing as it is typed", async () => {
+      renderScreen();
+      fireEvent.click(await screen.findByRole("button", { name: /System design, sample company/ }));
+      const reflection = await screen.findByLabelText("What happened");
+      expect(reflection).toHaveValue("Synthetic reflection text.");
+      fireEvent.change(reflection, { target: { value: "Synthetic reflection text. More words." } });
+      expect(await screen.findByText("Saved", {}, { timeout: 4000 })).toBeInTheDocument();
+   });
+
+   it("searches browser-side across the item's own words", async () => {
+      renderScreen();
+      const find = await screen.findByLabelText("Find in your journal");
+      fireEvent.change(find, { target: { value: "question one" } });
+      await waitFor(() => {
+         expect(screen.getByRole("button", { name: /System design, sample company/ })).toBeInTheDocument();
+      });
+      fireEvent.change(find, { target: { value: "nonexistentword" } });
+      expect(await screen.findByText("Nothing matches.")).toBeInTheDocument();
+   });
+
+   it("creates an entry through the round picker and opens it", async () => {
+      renderScreen();
+      const buttons = await screen.findAllByRole("button", { name: "+ New entry" });
+      fireEvent.click(buttons[0]);
+      fireEvent.change(await screen.findByLabelText("What do you call it"), { target: { value: "Behavioral round" } });
+      fireEvent.click(screen.getByRole("button", { name: "Start writing" }));
+      expect(await screen.findByLabelText("What happened", {}, { timeout: 4000 })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Behavioral round/ })).toBeInTheDocument();
+   });
+
+   it("creates a plan requiring a goal", async () => {
+      renderScreen();
+      fireEvent.click(await screen.findByRole("button", { name: "+ New conversation" }));
+      fireEvent.change(await screen.findByLabelText("What do you call it"), { target: { value: "Salary talk" } });
+      expect(screen.getByRole("button", { name: "Start writing" })).toBeDisabled();
+      fireEvent.change(screen.getByLabelText("What you want from it"), { target: { value: "A number in writing." } });
+      fireEvent.click(screen.getByRole("button", { name: "Start writing" }));
+      expect(await screen.findByLabelText("My main points", {}, { timeout: 4000 })).toBeInTheDocument();
+   });
+
+   it("delete asks once and says there is no undo", async () => {
+      renderScreen();
+      fireEvent.click(await screen.findByRole("button", { name: /System design, sample company/ }));
+      fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+      expect(screen.getByText(/There is no undo/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+      expect(screen.queryByText(/There is no undo/)).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+      fireEvent.click(screen.getByRole("button", { name: "Delete it" }));
+      await waitFor(() => {
+         expect(screen.queryByRole("button", { name: /System design, sample company/ })).toBeNull();
+      });
+   });
+
+   it("the questions part carries the plain privacy note", async () => {
+      renderScreen();
+      fireEvent.click(await screen.findByRole("button", { name: /System design, sample company/ }));
+      expect(await screen.findByText(/Some companies ask you not to share their questions/)).toBeInTheDocument();
+      expect(screen.getByText(/This stays private/)).toBeInTheDocument();
+   });
+
+   it("Write it opens the plan with focus in the first unwritten core part, and again after going back", async () => {
+      renderScreen();
+      fireEvent.click(await screen.findByRole("button", { name: "Write it" }));
+      expect(await screen.findByLabelText("How I start", {}, { timeout: 4000 })).toHaveFocus();
+      /* Back to the list, then Write it again: the same opening must happen again. */
+      fireEvent.click(screen.getByRole("button", { name: "← All entries" }));
+      fireEvent.click(screen.getByRole("button", { name: "Write it" }));
+      expect(await screen.findByLabelText("How I start", {}, { timeout: 4000 })).toHaveFocus();
+   });
+
+   it("Add to my points copies the lesson words into the main points", async () => {
+      renderScreen();
+      fireEvent.click(await screen.findByRole("button", { name: /A conversation that is coming up/ }));
+      const add = await screen.findByRole("button", { name: /Add to my main points: Synthetic lesson/ });
+      fireEvent.click(add);
+      const points = screen.getByLabelText("My main points");
+      expect(points).toHaveValue("Synthetic key points.\nSynthetic lesson.");
+   });
+
+   it("Copy as text copies the composed words", async () => {
+      const written: string[] = [];
+      Object.defineProperty(navigator, "clipboard", {
+         value: { writeText: (text: string) => (written.push(text), Promise.resolve()) },
+         configurable: true,
+      });
+      renderScreen();
+      fireEvent.click(await screen.findByRole("button", { name: /System design, sample company/ }));
+      fireEvent.click(await screen.findByRole("button", { name: "Copy as text" }));
+      await waitFor(() => expect(written.length).toBe(1));
+      expect(written[0]).toContain("System design, sample company");
+      expect(written[0]).toContain("What happened");
+      expect(written[0]).toContain("Synthetic reflection text.");
+   });
+
+   it("the journal-full notice is absent below the real count", async () => {
+      renderScreen();
+      expect(await screen.findByRole("button", { name: /System design/ })).toBeInTheDocument();
+      expect(screen.queryByText(/journal is full/)).toBeNull();
+   });
+
+   it("read it through shows the plan in reading order", async () => {
+      renderScreen();
+      fireEvent.click(await screen.findByRole("button", { name: /A conversation that is coming up/ }));
+      fireEvent.click(await screen.findByRole("button", { name: "Read it through" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByText("Synthetic goal for the conversation.")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Back to writing" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+   });
+
+   it("restores a saved draft whose base version matches the entry", async () => {
+      const repository = fixturePreparationRepository();
+      const entries = await repository.listJournalEntries();
+      const entry = entries.items[0];
+      await repository.putDraft(`interview-journal:${entry.id}`, {
+         schema_version: "in.prep-journal-draft/1",
+         payload: { base_version: entry.version, fields: { reflection: "Words rescued from a crash." } },
+         version: 0,
+      });
+      renderScreen(repository);
+      fireEvent.click(await screen.findByRole("button", { name: /System design, sample company/ }));
+      expect(await screen.findByLabelText("What happened")).toHaveValue("Words rescued from a crash.");
+   });
+
+   it("the journal-full notice appears at the real count of 200", async () => {
+      const base = fixturePreparationRepository();
+      const repository: PreparationRepository = {
+         ...base,
+         listJournalEntries: async (options) => {
+            const page = await base.listJournalEntries(options);
+            return { ...page, total: 200 };
+         },
+      };
+      renderScreen(repository);
+      expect(await screen.findByText(/Your journal is full — 200 entries/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "+ New entry" })).toBeNull();
+   });
+
+   it("a failed save says so honestly and the words stay", async () => {
+      const base = fixturePreparationRepository();
+      let fail = true;
+      const repository: PreparationRepository = {
+         ...base,
+         patchJournalEntry: async (id, patch) => {
+            if (fail) throw new Error("offline");
+            return base.patchJournalEntry(id, patch);
+         },
+      };
+      renderScreen(repository);
+      fireEvent.click(await screen.findByRole("button", { name: /System design, sample company/ }));
+      const reflection = await screen.findByLabelText("What happened");
+      fireEvent.change(reflection, { target: { value: "Typed while offline." } });
+      expect(await screen.findByText(/Could not save/, {}, { timeout: 4000 })).toBeInTheDocument();
+      expect(reflection).toHaveValue("Typed while offline.");
+      fail = false;
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(await screen.findByText("Saved", {}, { timeout: 4000 })).toBeInTheDocument();
+   });
+});

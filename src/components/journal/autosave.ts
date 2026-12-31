@@ -1,0 +1,174 @@
+/**
+ * The journal's save machinery. Everything on the page saves as it is typed — there is no save button,
+ * matching the approved design ("saved as you type"). The contract rules that shape this hook:
+ *
+ * - a patch carries the current version; a 409 re-reads once and retries once, then tells the truth;
+ * - unsubmitted words are backed up in a server draft (`interview-journal:{id}` / `conversation-plan:{id}`);
+ *   the draft is never the save mechanism, only the crash net;
+ * - a successful save carries the draft's version as `source_draft_version` so the server deletes the
+ *   draft in the same transaction — the page deletes a draft after saving, never before;
+ * - nothing is ever written to browser storage or the address bar (contract §11).
+ */
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { PreparationReadError } from "@/lib/preparation/real-client";
+import type { PreparationRepository } from "@/lib/preparation/repository";
+import type { PreparationDraftPutInput } from "@/lib/preparation/types";
+
+export type SaveState = "settled" | "dirty" | "saving" | "saved" | "failed" | "conflict";
+
+export type AutosaveConfig<Row extends { version: number }> = {
+   repository: PreparationRepository;
+   /** The server row being edited; replaced in place when a save lands so the version chain never forks. */
+   row: Row;
+   draftKey: string;
+   schemaVersion: PreparationDraftPutInput["schema_version"];
+   /** Build the patch body from the dirty field map. */
+   patch: (dirty: Record<string, unknown>, version: number, sourceDraftVersion: number | undefined) => Record<string, unknown>;
+   save: (row: Row, body: Record<string, unknown>) => Promise<Row>;
+   reload: (row: Row) => Promise<Row>;
+   /** Reported with the server row each time a save lands, so the parent list stays fresh. */
+   onSaved?: (row: Row) => void;
+};
+
+export function useAutosave<Row extends { id: string; version: number }>(config: AutosaveConfig<Row>) {
+   const { repository, row, draftKey, schemaVersion } = config;
+   const [saveState, setSaveState] = useState<SaveState>("settled");
+   const [current, setCurrent] = useState<Row>(row);
+   const dirtyRef = useRef<Record<string, unknown>>({});
+   const rowRef = useRef(row);
+   const savingRef = useRef(false);
+   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+   const draftVersionRef = useRef<number>(0);
+   const draftReadyRef = useRef<Promise<void>>(Promise.resolve());
+   const [draftNotice, setDraftNotice] = useState<string | null>(null);
+   const [restored, setRestored] = useState<Record<string, unknown> | null>(null);
+   const [draftSettled, setDraftSettled] = useState(false);
+
+   useEffect(() => {
+      rowRef.current = current;
+   }, [current]);
+
+   /* On open, read the draft. A draft whose base version matches this row is restored into the dirty map;
+      anything else is left alone — an older draft never overwrites a newer row. */
+   useEffect(() => {
+      let live = true;
+      draftReadyRef.current = (async () => {
+         try {
+            const draft = await repository.readDraft(draftKey);
+            if (!live) return;
+            draftVersionRef.current = draft.version;
+            const payload = draft.payload as { base_version?: number; fields?: Record<string, unknown> };
+            if (payload && payload.base_version === row.version && payload.fields && Object.keys(payload.fields).length > 0) {
+               setRestored({ ...payload.fields });
+               dirtyRef.current = { ...payload.fields };
+               setSaveState("dirty");
+            }
+         } catch (error) {
+            if (!live) return;
+            if (!(error instanceof PreparationReadError && error.status === 404)) {
+               setDraftNotice("A saved draft could not be read. Your words are still safe here.");
+            }
+         }
+         if (live) setDraftSettled(true);
+      })();
+      return () => {
+         live = false;
+      };
+      // Once per open row.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [repository, draftKey]);
+
+   const writeDraft = useCallback(async (): Promise<number | undefined> => {
+      await draftReadyRef.current;
+      const fields = dirtyRef.current;
+      if (Object.keys(fields).length === 0) return draftVersionRef.current || undefined;
+      try {
+         const input: PreparationDraftPutInput = {
+            schema_version: schemaVersion,
+            payload: { base_version: rowRef.current.version, fields },
+            version: draftVersionRef.current,
+         };
+         let draft;
+         try {
+            draft = await repository.putDraft(draftKey, input);
+         } catch (error) {
+            if (!(error instanceof PreparationReadError && error.status === 404 && draftVersionRef.current !== 0)) throw error;
+            draft = await repository.putDraft(draftKey, { ...input, version: 0 });
+         }
+         draftVersionRef.current = draft.version;
+         return draft.version;
+      } catch {
+         return undefined;
+      }
+   }, [repository, draftKey, schemaVersion]);
+
+   const flush = useCallback(async () => {
+      if (savingRef.current) return;
+      const dirty = dirtyRef.current;
+      if (Object.keys(dirty).length === 0) return;
+      savingRef.current = true;
+      setSaveState("saving");
+      const sending = { ...dirty };
+      try {
+         const draftVersion = await writeDraft();
+         const body = config.patch(sending, rowRef.current.version, draftVersion);
+         let saved: Row;
+         try {
+            saved = await config.save(rowRef.current, body);
+         } catch (error) {
+            if (!(error instanceof PreparationReadError && error.conflict)) throw error;
+            /* One re-read and one retry, honestly: the re-read wins for every field this session did not
+               touch, the typed words win for the fields it did. */
+            const fresh = await config.reload(rowRef.current);
+            const retriedBody = config.patch(sending, fresh.version, draftVersion);
+            saved = await config.save(fresh, retriedBody);
+         }
+         for (const key of Object.keys(sending)) {
+            if (dirtyRef.current[key] === sending[key]) delete dirtyRef.current[key];
+         }
+         setRestored({});
+         setCurrent(saved);
+         config.onSaved?.(saved);
+         setSaveState(Object.keys(dirtyRef.current).length > 0 ? "dirty" : "saved");
+      } catch (error) {
+         if (error instanceof PreparationReadError && error.conflict) setSaveState("conflict");
+         else setSaveState("failed");
+      } finally {
+         savingRef.current = false;
+      }
+   }, [writeDraft, config]);
+
+   const flushRef = useRef(flush);
+   useEffect(() => {
+      flushRef.current = flush;
+   }, [flush]);
+
+   const edit = useCallback((field: string, value: unknown) => {
+      dirtyRef.current = { ...dirtyRef.current, [field]: value };
+      setSaveState("dirty");
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => {
+         void flushRef.current();
+      }, 900);
+   }, []);
+
+   /* Leaving the page or switching items never strands typed words: flush whatever is dirty. */
+   useEffect(() => {
+      return () => {
+         if (timerRef.current) clearTimeout(timerRef.current);
+         if (Object.keys(dirtyRef.current).length > 0) void flushRef.current();
+      };
+   }, []);
+
+   return {
+      saveState,
+      edit,
+      retry: flush,
+      /** Fields restored from a draft; null until the draft read settles. Editors mount their inputs once `draftSettled`. */
+      restored: restored ?? {},
+      draftSettled,
+      draftNotice,
+      current,
+   };
+}

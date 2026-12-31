@@ -38,6 +38,16 @@ import {
    type PreparationConfidenceList,
    type PreparationDraft,
    MISTAKE_SOURCE_KINDS,
+   JOURNAL_STAGES,
+   JOURNAL_FORMATS,
+   JOURNAL_OUTCOMES,
+   JOURNAL_SENSITIVITIES,
+   PLAN_KINDS,
+   PLAN_STATUSES,
+   type InterviewJournalEntry,
+   type InterviewJournalEntryList,
+   type ConversationPlan,
+   type ConversationPlanList,
    MOCK_MODES,
    MOCK_STATUSES,
 } from "./types";
@@ -563,4 +573,64 @@ export function isSkillEvidenceRead(value: unknown): value is SkillEvidenceRead 
       isNum(value.excluded_attempt_counts.no_readable_units) &&
       isNum(value.excluded_attempt_counts.outside_display_window)
    );
+}
+
+/* ------------------------------------------- journal + conversation plans */
+
+const journalRowBase = (item: Record<string, unknown>): boolean =>
+   isStr(item.id) &&
+   isStr(item.title) &&
+   isNullableStr(item.mission_id) &&
+   isNullableStr(item.mission_title) &&
+   isStr(item.created_at) &&
+   isStr(item.updated_at) &&
+   isNum(item.version) &&
+   JOURNAL_SENSITIVITIES.includes(item.sensitivity as never);
+
+export function isInterviewJournalEntry(item: unknown): item is InterviewJournalEntry {
+   return (
+      isObj(item) &&
+      journalRowBase(item) &&
+      JOURNAL_STAGES.includes(item.stage as never) &&
+      isNullableStr(item.company) &&
+      isNullableStr(item.role) &&
+      isNullableStr(item.interview_on) &&
+      JOURNAL_FORMATS.includes(item.format as never) &&
+      JOURNAL_OUTCOMES.includes(item.outcome as never) &&
+      Array.isArray(item.tags) &&
+      item.tags.every(isStr) &&
+      isStr(item.reflection) &&
+      isStr(item.questions_recalled) &&
+      isStr(item.lessons) &&
+      isStr(item.next_actions)
+   );
+}
+
+export function isInterviewJournalEntryList(value: unknown): value is InterviewJournalEntryList {
+   if (!isObj(value) || !Array.isArray(value.items) || !isNum(value.total)) return false;
+   return value.items.every(isInterviewJournalEntry);
+}
+
+export function isConversationPlan(item: unknown): item is ConversationPlan {
+   return (
+      isObj(item) &&
+      journalRowBase(item) &&
+      PLAN_KINDS.includes(item.kind as never) &&
+      isStr(item.goal) &&
+      isNullableStr(item.audience) &&
+      isNullableStr(item.planned_on) &&
+      isStr(item.opening) &&
+      isStr(item.key_points) &&
+      isStr(item.objections_responses) &&
+      isStr(item.desired_commitment) &&
+      isStr(item.audience_concerns) &&
+      isStr(item.context) &&
+      isStr(item.outcome_reflection) &&
+      PLAN_STATUSES.includes(item.status as never)
+   );
+}
+
+export function isConversationPlanList(value: unknown): value is ConversationPlanList {
+   if (!isObj(value) || !Array.isArray(value.items) || !isNum(value.total)) return false;
+   return value.items.every(isConversationPlan);
 }
