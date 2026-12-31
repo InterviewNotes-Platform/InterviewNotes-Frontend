@@ -33,6 +33,8 @@ interface Props {
    /** Starts open on wide screens; the fold state is the workspace's so the strip survives stage switches. */
    folded: boolean;
    onFold: (folded: boolean) => void;
+   /** The board watches the view: in full screen the slip answers a pick the Outline surface leaves unseen. */
+   onViewChange?: (view: "notes" | "outline") => void;
    /** A toolbar or keyboard add asking for naming in the margin: the nonce changes per add, the id is the new part. */
    namingNonce?: number;
    namingId?: string | null;
@@ -191,9 +193,13 @@ export function NoteArrows({ editor, node, locked }: { editor: GraphEditor; node
  * entry picks the part. The Outline (the contract's keyboard and phone editing surface, §5.4) is the margin's second view.
  * Folding hands the room to the drawing and never loses text.
  */
-export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly, mlSubsections, guide, challenge, ownQuestionsSaved, confirmLargeDelete, folded, onFold, namingNonce, namingId, unfoldNonce, answerNonce, previous, next, onGo, openOutlineRef, fullscreen, onOpenSlip }: Props) {
+export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly, mlSubsections, guide, challenge, ownQuestionsSaved, confirmLargeDelete, folded, onFold, namingNonce, namingId, unfoldNonce, answerNonce, previous, next, onGo, openOutlineRef, fullscreen, onOpenSlip, onViewChange }: Props) {
    const [view, setView] = useState<"notes" | "outline">("notes");
    const effectiveView = editor ? view : "notes";
+
+   useEffect(() => {
+      onViewChange?.(effectiveView);
+   }, [effectiveView, onViewChange]);
    const [openEntry, setOpenEntry] = useState<string | null>(() => `field:${withSavedFields(stageFields(position, mlSubsections), stageEngine.getSnapshot().saved.fields)[0]?.key}`);
    const searchRef = useRef<HTMLInputElement>(null);
    const stage = useStageSnapshot(stageEngine);

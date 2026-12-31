@@ -17,7 +17,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 // exactly as the production editor hands them over — the full-screen bar's half of the wiring is the real one.
 const editors: GraphEditor[] = [];
 // The canvas's captured props: the naming signal is the toolbar/keyboard add's channel, driven straight from the tests.
-const canvasProps: { onNamingAdd?: (id: string) => void }[] = [];
+const canvasProps: Record<string, unknown>[] = [];
 const zoomCalls: string[] = [];
 vi.mock("@/components/practice-graph/DiagramEditor", async () => {
    const { createElement, useEffect } = await import("react");
@@ -49,13 +49,33 @@ import { PracticeGate } from "./PracticeGate";
 const API = "https://api.example.test";
 const SD = "problem.llm-attribute-extraction-pipeline";
 
+const PHONE_QUERY = "(max-width: 767px), (orientation: landscape) and (max-height: 500px)";
 const stubMatchMedia = (phone: boolean) => {
    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: phone && query === "(max-width: 767px)",
+      matches: phone && query === PHONE_QUERY,
       media: query,
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
    }));
+};
+
+// A matchMedia the test can turn mid-session: the query object live-reads the variable and the change listeners
+// actually fire, so a rotation's effect on an open full screen is testable.
+let mediaPhone = false;
+const mediaListeners = new Set<() => void>();
+const stubLiveMedia = () => {
+   vi.stubGlobal("matchMedia", (query: string) => ({
+      get matches() {
+         return mediaPhone && query === PHONE_QUERY;
+      },
+      media: query,
+      addEventListener: (_: string, listener: () => void) => mediaListeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => mediaListeners.delete(listener),
+   }));
+};
+const turnPhone = (landscape: boolean) => {
+   mediaPhone = !landscape;
+   mediaListeners.forEach((listener) => listener());
 };
 
 async function open() {
@@ -91,6 +111,8 @@ beforeEach(() => {
    // A wide-screen test's innerWidth must never leak into the next mount.
    Object.defineProperty(window, "innerWidth", { value: ORIGINAL_INNER_WIDTH, configurable: true, writable: true });
    stubMatchMedia(false);
+   mediaPhone = false;
+   mediaListeners.clear();
 });
 afterEach(() => {
    vi.restoreAllMocks();
@@ -270,7 +292,7 @@ describe("full screen on a phone", () => {
       fireEvent.click(fullScreenButton());
       act(() => editors.at(-1)!.apply((draft) => addNode(draft, "service", { label: "Billing service", at: { x: 200, y: 200 } })));
       const added = editors.at(-1)!.draft.graph.nodes.find((node) => node.label === "Billing service")!;
-      act(() => canvasProps.at(-1)!.onNamingAdd!(added.id));
+      act(() => (canvasProps.at(-1)!.onNamingAdd as (id: string) => void)(added.id));
       expect(screen.queryByRole("dialog", { name: "Your drawing, full screen" })).not.toBeInTheDocument();
       // Upright, the margin is open with the new part's note ready for its name.
       expect(screen.getByRole("button", { name: "Fold the margin" })).toBeInTheDocument();
@@ -288,6 +310,17 @@ describe("one note editor at a time in full screen", () => {
       // The margin unfolds as the note surface: no second editor of the same note survives beside it.
       expect(within(dialog()).queryByRole("region", { name: "Note: Loans service" })).not.toBeInTheDocument();
       expect(await within(dialog()).findByRole("textbox", { name: /what it does|explanation/i })).toBeInTheDocument();
+   });
+
+   it("the slip still answers a pick while the unfolded margin is on the Outline", async () => {
+      await open();
+      const nodeId = editors.at(-1)!.draft.graph.nodes.find((node) => node.label === "Loans service")!.id;
+      fireEvent.click(fullScreenButton());
+      fireEvent.click(within(dialog()).getByRole("button", { name: "Open the margin" }));
+      fireEvent.click(within(dialog()).getByRole("button", { name: "Outline" }));
+      // The Outline is the keyboard surface and stays on it — the pick's note would be nowhere without the slip.
+      act(() => editors.at(-1)!.select({ kind: "node", id: nodeId }));
+      expect(within(dialog()).getByRole("region", { name: "Note: Loans service" })).toBeInTheDocument();
    });
 });
 
@@ -326,5 +359,31 @@ describe("the fold the full screen borrowed", () => {
       fireEvent.click(fullScreenButton());
       fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
       expect(screen.queryByRole("button", { name: "Fold the margin" })).not.toBeInTheDocument();
+   });
+
+   it("a naming add inside the full screen keeps the margin open after Close — the name field is mid-writing", async () => {
+      Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true, writable: true });
+      await open();
+      fireEvent.click(fullScreenButton());
+      act(() => editors.at(-1)!.apply((draft) => addNode(draft, "service", { label: "Billing service", at: { x: 200, y: 200 } })));
+      const added = editors.at(-1)!.draft.graph.nodes.find((node) => node.label === "Billing service")!;
+      act(() => (canvasProps.at(-1)!.onNamingAdd as (id: string) => void)(added.id));
+      fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
+      // Folding it back over the name field the learner is writing in is not restoring anything — it is losing it.
+      expect(screen.getByRole("button", { name: "Fold the margin" })).toBeInTheDocument();
+   });
+
+   it("a media query turning while open never re-records the entry fold", async () => {
+      Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true, writable: true });
+      stubLiveMedia();
+      await open();
+      expect(screen.getByRole("button", { name: "Fold the margin" })).toBeInTheDocument();
+      fireEvent.click(fullScreenButton());
+      // The phone question flips mid-session — a rotation, a resize across the breakpoint: the entry fold was
+      // recorded on entering and nothing inside the full screen records it again over the top.
+      act(() => turnPhone(true));
+      act(() => turnPhone(false));
+      fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
+      expect(screen.getByRole("button", { name: "Fold the margin" })).toBeInTheDocument();
    });
 });

@@ -1071,6 +1071,14 @@ async function fullscreen(browser, fakes) {
       check("fullscreen phone: the card turns to landscape", rotated === "rotated", rotated);
       // No writing: the margin strip shows parts for looking, never the fields.
       check("fullscreen phone: no written field is open in the looking glass", (await dialog.locator("[data-fields=node] textarea").count()) === 0);
+      // Physically turning the phone sideways must not end the looking glass: it is a phone in either orientation
+      // (contract 5.1) — the note still reads and writing still returns the page upright, never edits in place.
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.waitForTimeout(400);
+      check("fullscreen phone landscape: still no written field in the looking glass", (await dialog.locator("[data-fields=node] textarea").count()) === 0);
+      check("fullscreen phone landscape: Write is still the only way in", (await dialog.getByRole("button", { name: "Write" }).count()) > 0);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(400);
       // The canvas resolves against the rotated sheet, never the viewport: page-era phone heights would clip it past the bar.
       const contained = await page.evaluate(() => {
          const board = document.querySelector("[data-margin-board]")?.getBoundingClientRect();

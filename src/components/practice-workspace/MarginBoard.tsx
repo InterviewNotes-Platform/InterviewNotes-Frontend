@@ -212,7 +212,10 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
       // The canvas mounted with the page, so the bridge is long registered — the one losing race (opening before the
       // canvas chunk even arrives) merely leaves the zoom as it was, with Fit one press away.
       zoomRef.current?.fit();
-   }, [fsOpen, fsPhone, onFoldMargin]);
+      // fsPhone is deliberately not a dependency: this answers entering and nothing else. A phone physically rotating
+      // inside the full screen must not re-run it — the re-run would record the temporary fold as the entry fold and
+      // clear the learner's intent, so Close would leave a margin that started open folded (the integrator's rotation case).
+   }, [fsOpen, onFoldMargin]);
 
    useEffect(() => {
       if (wasOpenRef.current && !fsOpen && entryFoldRef.current !== null) {
@@ -246,9 +249,11 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
    const handleNamingAdd = useCallback(
       (id: string) => {
          if (fsOpen && fsPhone) {
-            foldIntentRef.current = true;
             fsClose();
          }
+         // Wherever the add happens inside the full screen, the margin unfolds for the naming — and Close must not fold
+         // it back over the name field the learner is writing in. The unfold is theirs to keep, so it is a fold intent.
+         if (fsOpen) foldIntentRef.current = true;
          onNamingAdd(id);
       },
       [fsOpen, fsPhone, fsClose, onNamingAdd],
@@ -257,9 +262,11 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
    // The slip follows the canvas selection exactly the way the margin's entries do: picking a part opens its note,
    // closing the note clears the pick. Only in full screen — outside it the margin itself answers the selection.
    const selection = editor?.selection ?? null;
-   // Only while the margin is folded: unfolded inside the full screen, the margin itself is the part's note editor —
-   // a slip beside it would put two editors of the same note side by side.
-   const slipNode = fsOpen && marginFolded && selection?.kind === "node" ? (editor?.draft.graph.nodes.find((node) => node.id === selection.id) ?? null) : null;
+   // The slip steps aside only for a margin already editing the note — unfolded on the Notes view. Folded, the margin
+   // is the strip; on the Outline it is the keyboard surface, and the pick's note would be nowhere without the slip.
+   const [marginView, setMarginView] = useState<"notes" | "outline">("notes");
+   const marginShowsNote = !marginFolded && marginView === "notes";
+   const slipNode = fsOpen && !marginShowsNote && selection?.kind === "node" ? (editor?.draft.graph.nodes.find((node) => node.id === selection.id) ?? null) : null;
 
    // Choosing to write on a phone returns the page upright (contract §5.1): leave full screen; the selection stays,
    // so the margin — unfolded here — opens the same part's note for writing.
@@ -354,6 +361,7 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
                onGo={onGo}
                fullscreen={fsOpen}
                onOpenSlip={openSlip}
+               onViewChange={setMarginView}
             />
          </div>
       </div>
