@@ -15,7 +15,9 @@ export interface DsaClientConfig {
    timeoutMs?: number;
 }
 
-const key = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() + crypto.randomUUID() : `${Date.now()}${Math.random()}`.replaceAll(".", ""));
+// One dashed-stripped uuid is 32 hex characters, inside the backend write-key rule
+// `^[A-Za-z0-9_-]{16,64}$` — the doubled form ran 72 characters and every write was rejected.
+const key = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID().replaceAll("-", "") : `${Date.now()}${Math.random()}`.replaceAll(".", ""));
 
 export function createDsaClient(config: DsaClientConfig): DsaRepository {
    const fetcher = config.fetch ?? fetch;
