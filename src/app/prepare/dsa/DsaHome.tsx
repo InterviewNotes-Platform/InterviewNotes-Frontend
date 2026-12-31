@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSignin } from "@/components/preparation/reads";
 import { dsaRepository, PATH_LABELS, PATH_ORDER } from "@/lib/preparation/dsa";
 import type { DsaRepository } from "@/lib/preparation/dsa-repository";
@@ -70,6 +70,11 @@ export function DsaHome({ repository: injected }: { repository?: DsaRepository }
    const [company, setCompany] = useState<DsaCompanyRead | null>(null);
    const [query, setQuery] = useState("");
    const [stateFilter, setStateFilter] = useState("");
+   const attemptRef = useRef(0);
+   const loadedRef = useRef(false);
+   useEffect(() => {
+      loadedRef.current = queue !== null || path !== null || company !== null;
+   }, [queue, path, company]);
 
    useEffect(() => {
       const storedMode = readStored(MODE_KEY);
@@ -85,14 +90,21 @@ export function DsaHome({ repository: injected }: { repository?: DsaRepository }
    const refresh = useCallback(() => {
       const repository = injected ?? dsaRepository();
       if (!repository || signin !== "signed-in") {
+         // `checking` settles asynchronously into one of the real states; it is never a failure.
+         if (signin === "checking") return;
          setLoad(signin === "signed-out" ? "signed-out" : "unavailable");
          return;
       }
-      setLoad("loading");
+      // A lens or mode choice re-reads through this same path: the current page stays up while the
+      // new answer lands, and a slower earlier answer can never overwrite a newer choice
+      // (integrator review 8262597162 point 6). Only the first read blanks into loading.
+      const attempt = ++attemptRef.current;
+      if (!loadedRef.current) setLoad("loading");
       const queueRead = repository.readQueue({ lens, mode });
       const lensRead = isCompany ? repository.readCompany(lens, mode) : repository.readPath(lens, mode);
       Promise.all([queueRead, lensRead]).then(
          ([queueAnswer, lensAnswer]) => {
+            if (attempt !== attemptRef.current) return;
             setQueue(queueAnswer);
             if ("lanes" in lensAnswer) {
                setCompany(lensAnswer);
@@ -103,7 +115,10 @@ export function DsaHome({ repository: injected }: { repository?: DsaRepository }
             }
             setLoad("ready");
          },
-         () => setLoad("unavailable")
+         () => {
+            if (attempt !== attemptRef.current) return;
+            setLoad("unavailable");
+         }
       );
    }, [injected, lens, mode, signin, isCompany]);
 

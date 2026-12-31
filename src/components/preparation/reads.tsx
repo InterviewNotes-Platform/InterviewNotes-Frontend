@@ -57,6 +57,27 @@ export type Signin = "checking" | "signed-in" | "signed-out" | "check-failed";
  * app — a construction that throws in an unconfigured build and a network-failed refresh both read as
  * "check-failed", an ended session as cleanly signed out.
  */
+/**
+ * The signed-in owner's id, for keying device-local state (drafts) to the account that wrote it:
+ * null until the session resolves and whenever it has not. Same getSession chain as useSignin.
+ */
+export function useOwnerId(): string | null {
+   const [owner, setOwner] = useState<string | null>(null);
+   useEffect(() => {
+      let live = true;
+      Promise.resolve()
+         .then(() => createClient().auth.getSession())
+         .then(({ data }) => {
+            if (live) setOwner(data.session?.user?.id ?? null);
+         })
+         .catch(() => {});
+      return () => {
+         live = false;
+      };
+   }, []);
+   return owner;
+}
+
 export function useSignin(): Signin {
    const [signin, setSignin] = useState<Signin>("checking");
    useEffect(() => {

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSignin } from "@/components/preparation/reads";
+import { useOwnerId, useSignin } from "@/components/preparation/reads";
 import { dsaRepository } from "@/lib/preparation/dsa";
 import type { DsaRepository } from "@/lib/preparation/dsa-repository";
 import type { DsaMode, DsaQuestionRead } from "@/lib/preparation/dsa-types";
@@ -21,8 +21,8 @@ type LoadState = "loading" | "ready" | "unavailable" | "signed-out" | "not-found
 
 const LANGUAGES = ["python", "java", "javascript", "typescript", "go", "cpp", "csharp"];
 
-const draftKey = (questionId: string) => `in-dsa-draft:${questionId}`;
-const languageKey = (questionId: string) => `in-dsa-language:${questionId}`;
+const draftKey = (ownerId: string, questionId: string) => `in-dsa-draft:${ownerId}:${questionId}`;
+const languageKey = (ownerId: string, questionId: string) => `in-dsa-language:${ownerId}:${questionId}`;
 const MODE_KEY = "in-dsa-mode";
 
 function readStored(key: string): string | null {
@@ -49,10 +49,16 @@ function removeStored(key: string) {
    }
 }
 
-export function DsaQuestionPage({ questionId, repository: injected }: { questionId: string; repository?: DsaRepository }) {
+export function DsaQuestionPage({ questionId, repository: injected, ownerId: injectedOwner }: { questionId: string; repository?: DsaRepository; ownerId?: string }) {
+   const sessionOwner = useOwnerId();
+   const ownerId = injectedOwner ?? sessionOwner;
    const signin = useSignin();
    const [load, setLoad] = useState<LoadState>("loading");
    const [read, setRead] = useState<DsaQuestionRead | null>(null);
+   const readRef = useRef<DsaQuestionRead | null>(null);
+   useEffect(() => {
+      readRef.current = read;
+   }, [read]);
    const [mode, setMode] = useState<DsaMode>("learning");
    const [helpHidden, setHelpHidden] = useState(false);
    const [choiceRequired, setChoiceRequired] = useState<{ row_id: string; url: string; title: string | null; status: string; created_at: string }[] | null>(null);
@@ -69,10 +75,15 @@ export function DsaQuestionPage({ questionId, repository: injected }: { question
    const refresh = useCallback(() => {
       const repo = repository();
       if (!repo || signin !== "signed-in") {
+         // `checking` settles asynchronously into one of the real states; it is never a failure.
+         if (signin === "checking") return;
          setLoad(signin === "signed-out" ? "signed-out" : "unavailable");
          return;
       }
-      setLoad("loading");
+      // A write re-reads through this same path: the current read stays on screen while the new
+      // one lands, so an open hint never drops the timer, the attempt or the scroll (integrator
+      // review 8262597162 point 1). Only the first read blanks into loading.
+      if (!readRef.current) setLoad("loading");
       repo.readQuestion(questionId, mode).then(
          (answer) => {
             setRead(answer);
@@ -201,6 +212,7 @@ export function DsaQuestionPage({ questionId, repository: injected }: { question
          read={read}
          mode={mode}
          repository={repository()}
+         ownerId={ownerId}
          helpHidden={helpHidden}
          onHelpHidden={setHelpHidden}
          mobileTab={mobileTab}
@@ -214,6 +226,7 @@ function StartedQuestion({
    read,
    mode,
    repository,
+   ownerId,
    helpHidden,
    onHelpHidden,
    mobileTab,
@@ -223,6 +236,7 @@ function StartedQuestion({
    read: DsaQuestionRead;
    mode: DsaMode;
    repository: DsaRepository | null;
+   ownerId: string | null;
    helpHidden: boolean;
    onHelpHidden: (hidden: boolean) => void;
    mobileTab: "work" | "help";
@@ -276,7 +290,7 @@ function StartedQuestion({
 
          <div className="mt-6 grid gap-8 md:grid-cols-2">
             <div className={mobileTab === "help" ? "hidden md:block" : ""}>
-               <YourWork read={read} repository={repository} onChanged={onChanged} />
+               <YourWork read={read} repository={repository} ownerId={ownerId} onChanged={onChanged} />
             </div>
             <div className={mobileTab === "work" ? "hidden md:block" : ""}>
                {helpHidden ? (
@@ -332,9 +346,9 @@ function ReportAndTime({ read, repository, onChanged }: { read: DsaQuestionRead;
 
    const currentSeconds = row.practice_seconds_total ?? 0;
 
-   const logTime = (seconds: number) => {
+   const logTime = (seconds: number, done?: () => void) => {
       if (seconds <= 0) return;
-      patch({ practice_seconds_total: currentSeconds + Math.round(seconds) });
+      patch({ practice_seconds_total: currentSeconds + Math.round(seconds) }, done);
    };
 
    useEffect(() => {
@@ -384,7 +398,8 @@ function ReportAndTime({ read, repository, onChanged }: { read: DsaQuestionRead;
             {!timerRunning ? (
                <button
                   type="button"
-                  className="min-h-11 rounded-md border border-border px-3"
+                  disabled={busy}
+                  className="min-h-11 rounded-md border border-border px-3 disabled:opacity-50"
                   onClick={() => {
                      startedRef.current = Date.now();
                      setTimerRunning(true);
@@ -400,14 +415,18 @@ function ReportAndTime({ read, repository, onChanged }: { read: DsaQuestionRead;
                   </span>
                   <button
                      type="button"
-                     className="min-h-11 rounded-md border border-border px-3"
+                     disabled={busy}
+                     className="min-h-11 rounded-md border border-border px-3 disabled:opacity-50"
                      onClick={() => {
-                        if (timerRef.current) window.clearInterval(timerRef.current);
+                        // The timer keeps running until the save lands: a failed write loses no time,
+                        // and stopping again logs the whole elapsed span since nothing was written.
                         const seconds = (Date.now() - (startedRef.current ?? Date.now())) / 1000;
-                        startedRef.current = null;
-                        setTimerRunning(false);
-                        setElapsed(0);
-                        logTime(seconds);
+                        logTime(seconds, () => {
+                           if (timerRef.current) window.clearInterval(timerRef.current);
+                           startedRef.current = null;
+                           setTimerRunning(false);
+                           setElapsed(0);
+                        });
                      }}
                   >
                      Stop and log time
@@ -426,13 +445,12 @@ function ReportAndTime({ read, repository, onChanged }: { read: DsaQuestionRead;
                />
                <button
                   type="button"
-                  className="min-h-11 rounded-md border border-border px-3"
+                  disabled={busy}
+                  className="min-h-11 rounded-md border border-border px-3 disabled:opacity-50"
                   onClick={() => {
                      const minutes = Number.parseInt(manualMinutes, 10);
-                     if (minutes > 0) {
-                        logTime(minutes * 60);
-                        setManualMinutes("");
-                     }
+                     // The input clears only once the save lands: a failed write keeps the minutes.
+                     if (minutes > 0) logTime(minutes * 60, () => setManualMinutes(""));
                   }}
                >
                   Log minutes
@@ -484,25 +502,40 @@ function ReportButton({
    );
 }
 
-function YourWork({ read, repository, onChanged }: { read: DsaQuestionRead; repository: DsaRepository | null; onChanged: () => void }) {
+function YourWork({ read, repository, ownerId, onChanged }: { read: DsaQuestionRead; repository: DsaRepository | null; ownerId: string | null; onChanged: () => void }) {
    const row = read.row!;
    const questionId = read.question.id;
-   const [code, setCode] = useState(() => readStored(draftKey(questionId)) ?? "");
-   const [language, setLanguage] = useState(() => readStored(languageKey(questionId)) ?? "python");
-   const [result, setResult] = useState<"passed" | "failed" | "partial">("passed");
+   // The draft and the language are keyed to the account that wrote them: another account signing
+   // into the same browser never sees them (integrator review 8262597162 point 2, the
+   // practiceDrafts owner precedent). Until the owner resolves nothing reads or writes.
+   const [code, setCode] = useState(() => (ownerId ? (readStored(draftKey(ownerId, questionId)) ?? "") : ""));
+   const [language, setLanguage] = useState(() => (ownerId ? (readStored(languageKey(ownerId, questionId)) ?? "python") : "python"));
+   const [result, setResult] = useState<"unrun" | "passed" | "failed" | "partial">("unrun");
    const [note, setNote] = useState("");
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState<string | null>(null);
    const [saved, setSaved] = useState(false);
    const [confirmingEmpty, setConfirmingEmpty] = useState(false);
 
+   // The owner resolves after the first paint: adopt whatever this account drafted earlier, once.
    useEffect(() => {
-      if (code) store(draftKey(questionId), code);
-   }, [code, questionId]);
+      if (!ownerId) return;
+      const storedDraft = readStored(draftKey(ownerId, questionId));
+      if (storedDraft) setCode((current) => (current ? current : storedDraft)); // eslint-disable-line react-hooks/set-state-in-effect -- one-shot adoption of this account's stored draft once the owner resolves, the preparation hydration precedent
+      const storedLanguage = readStored(languageKey(ownerId, questionId));
+      if (storedLanguage) setLanguage(storedLanguage);
+   }, [ownerId, questionId]);
 
    useEffect(() => {
-      store(languageKey(questionId), language);
-   }, [language, questionId]);
+      if (!ownerId) return;
+      // An emptied box removes the draft: nothing is kept that the learner erased.
+      if (code) store(draftKey(ownerId, questionId), code);
+      else removeStored(draftKey(ownerId, questionId));
+   }, [code, questionId, ownerId]);
+
+   useEffect(() => {
+      if (ownerId) store(languageKey(ownerId, questionId), language);
+   }, [language, questionId, ownerId]);
 
    const submit = () => {
       if (!repository) return;
@@ -518,8 +551,9 @@ function YourWork({ read, repository, onChanged }: { read: DsaQuestionRead; repo
             setBusy(false);
             setSaved(true);
             setConfirmingEmpty(false);
-            removeStored(draftKey(questionId));
+            if (ownerId) removeStored(draftKey(ownerId, questionId));
             setNote("");
+            setResult("unrun");
             onChanged();
          },
          () => {
@@ -562,6 +596,7 @@ function YourWork({ read, repository, onChanged }: { read: DsaQuestionRead; repo
             <label className="flex items-center gap-2">
                Result of this attempt
                <select value={result} onChange={(event) => setResult(event.target.value as never)} className="min-h-11 rounded-md border border-border bg-background px-2">
+                  <option value="unrun">not run — no result to claim</option>
                   <option value="passed">passed the practice site&apos;s tests</option>
                   <option value="failed">failed some tests</option>
                   <option value="partial">partly working</option>
@@ -702,7 +737,7 @@ function HelpPanel({
                   onClick={() => (confirming === "guidance" ? act(() => repository!.openGuidance(questionId)) : setConfirming("guidance"))}
                   className="min-h-11 rounded-md border border-border px-4 text-sm"
                >
-                  {confirming === "guidance" ? "Open the guidance" : "Open the guidance"}
+                  {confirming === "guidance" ? "Yes, open the guidance" : "Open the guidance"}
                </button>
                {confirming === "guidance" ? (
                   <>
