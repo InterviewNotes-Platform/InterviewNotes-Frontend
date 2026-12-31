@@ -426,7 +426,7 @@ export function AiPracticePanel({
                {visibleFailure.position !== position && visibleFailure.unknown ? (
                   <p className="m-0 text-supporting text-muted-foreground">This request started in {STAGE_COPY[visibleFailure.position].label}. Return to that stage to try it again without duplicating it.</p>
                ) : null}
-               {visibleFailure.retryable && visibleFailure.position === position ? (
+               {visibleFailure.retryable && visibleFailure.position === position && timeUp !== true ? (
                   <Button type="button" variant="outline" className="min-h-11 justify-self-start" onClick={() => void perform(visibleFailure.action, true)}>
                      Try again
                   </Button>
