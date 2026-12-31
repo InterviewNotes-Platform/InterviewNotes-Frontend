@@ -201,6 +201,12 @@ describe("full screen on a phone", () => {
       expect(zoomCalls).toContain("fit");
    });
 
+   it("fits on a computer too: the initial fit races the layout often enough to open tiny", async () => {
+      await open();
+      fireEvent.click(fullScreenButton());
+      expect(zoomCalls).toContain("fit");
+   });
+
    it("is for looking and reading: the note reads, and choosing to write returns the page upright", async () => {
       stubMatchMedia(true);
       await open();

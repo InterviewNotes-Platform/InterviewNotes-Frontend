@@ -194,11 +194,12 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
    useEffect(() => {
       if (!fsOpen) return;
       onFoldMargin(true);
-      // On a phone the sheet rotates and the geometry changes entirely: the viewport measured for the narrow canvas
-      // leaves the drawing tiny in the looking glass, and looking is what the glass is for. The canvas mounted with the
-      // page, so the bridge is long registered — the one losing race (opening before the canvas chunk even arrives)
-      // merely leaves the zoom as it was, with Fit one press away.
-      if (fsPhone) zoomRef.current?.fit();
+      // Full screen is for looking at the drawing, so it opens fitted wherever it opens: on a phone the sheet rotates
+      // and the upright canvas's zoom would leave the drawing tiny, and on a computer the initial fit races the layout
+      // often enough that the canvas can open at a fraction of its proper size. The zoom is the learner's afterwards.
+      // The canvas mounted with the page, so the bridge is long registered — the one losing race (opening before the
+      // canvas chunk even arrives) merely leaves the zoom as it was, with Fit one press away.
+      zoomRef.current?.fit();
    }, [fsOpen, fsPhone, onFoldMargin]);
 
    // The slip follows the canvas selection exactly the way the margin's entries do: picking a part opens its note,
