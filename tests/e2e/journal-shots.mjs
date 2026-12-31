@@ -192,7 +192,7 @@ function makeJournal() {
 
 start("node", ["tests/e2e/catalog/fake-api.mjs", String(API_PORT), String(AUTH_PORT)], {});
 start("npx", ["next", "dev", "--webpack", "-p", String(APP_PORT)], {
-   NEXT_DIST_DIR: `.next-journal-shots`,
+   NEXT_DIST_DIR: `.next-smoke-journal`,
    NEXT_TELEMETRY_DISABLED: "1",
    API_URL: API,
    NEXT_PUBLIC_API_URL: API,
