@@ -158,3 +158,37 @@
 /* The picked part's arrow handle on its right edge carries the arrow affordance (contract §5.2). */
 .pg-editor .react-flow__node.selected .react-flow__handle-right { width: 16px; height: 16px; border-width: 1.5px; background: var(--primary); border-color: var(--primary); }
 .pg-editor .react-flow__node.selected .react-flow__handle-right::after { content: ""; position: absolute; inset: 3px; background: var(--card); clip-path: polygon(15% 5%, 90% 50%, 15% 95%, 15% 62%, 55% 50%, 15% 38%); }
+
+/* On a phone the drawing's full screen turns to landscape (contract §5.1): in portrait the whole sheet
+   rotates around the centre, so the drawing gets the long axis while the phone stays upright in the hand;
+   in landscape it simply fills the screen. Doubled class outranks the utility layer regardless of order. */
+@media (orientation: portrait) {
+   .pgh-fs-phone.pgh-fs-phone {
+      inset: auto;
+      left: 50%;
+      top: 50%;
+      width: 100dvh;
+      height: 100dvw;
+      max-width: none;
+      transform: translate(-50%, -50%) rotate(90deg);
+   }
+}
+
+/* In full screen the canvas fills what the bar leaves: the editor's clamp was sized for a page it no longer shares. */
+[data-fullscreen] .pg-editor.pg-editor {
+   height: 100%;
+   border: 0;
+   border-radius: 0;
+}
+
+/* At phone widths the page-era rules size the canvas against the viewport (62dvh, min 360px) — inside the rotated
+   sheet that is a height the sheet does not have, and fit then centres the drawing on canvas clipped past the bar.
+   In full screen the chain resolves against the sheet instead, at every width. */
+[data-fullscreen] .pg-body {
+   height: 100%;
+   grid-template-rows: minmax(0, 1fr);
+}
+[data-fullscreen] .pg-canvas {
+   height: 100%;
+   min-height: 0;
+}
