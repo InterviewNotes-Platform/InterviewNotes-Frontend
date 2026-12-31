@@ -2,6 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeDiagram } from "@/lib/practice-graph/fakeDiagram";
+import { addNode } from "@/lib/practice-graph/model";
 import { PRACTICE_TERMS_VERSION } from "@/lib/practice-terms";
 import { createPracticeClient } from "@/lib/practice-workspace/client";
 import { createFakePracticeApi } from "@/lib/practice-workspace/fakeApi";
@@ -13,10 +14,15 @@ vi.mock("next/link", async () => {
    const { createElement } = await import("react");
    return { default: ({ prefetch, ...props }: ComponentProps<"a"> & { prefetch?: boolean }) => createElement("a", { "data-prefetch": String(prefetch), ...props }) };
 });
+// The editor state objects are captured so a test can drive the graph exactly as picking on the canvas would.
+const editors: import("@/components/practice-graph/useGraphEditor").GraphEditor[] = [];
 vi.mock("@/components/practice-graph/DiagramEditor", async () => {
    const { createElement } = await import("react");
    return {
-      DiagramEditorView: (props: { canvasOverlay?: ReactNode }) => createElement("div", null, props.canvasOverlay, createElement("div", { "data-diagram-stub": "true" })),
+      DiagramEditorView: (props: { canvasOverlay?: ReactNode; editor: import("@/components/practice-graph/useGraphEditor").GraphEditor }) => {
+         editors.push(props.editor);
+         return createElement("div", null, props.canvasOverlay, createElement("div", { "data-diagram-stub": "true" }));
+      },
       default: () => null,
    };
 });
@@ -160,8 +166,8 @@ describe("the before view", () => {
       fireEvent.click(screen.getAllByRole("button", { name: "Got it" })[0]);
       fireEvent.click(screen.getAllByRole("button", { name: "See before" })[0]);
       expect(await screen.findByText("From before the change. You can look, not edit.")).toBeInTheDocument();
-      // The live workspace is behind the view, not in it.
-      expect(screen.queryByRole("heading", { level: 1, name: "Frame" })).not.toBeInTheDocument();
+      // The live workspace is behind the view, hidden rather than unmounted, so Back to now keeps its undo history.
+      expect(screen.getByText("Frame", { selector: "h1" }).closest("section")).toHaveClass("hidden");
       expect(rig.store.calls("get_changed_constraint_baseline")).toHaveLength(1);
       fireEvent.click(screen.getAllByRole("button", { name: "Back to now" })[0]);
       expect(await screen.findByRole("heading", { level: 1, name: "Frame" })).toBeInTheDocument();
@@ -195,5 +201,127 @@ describe("the finish-stop", () => {
       expect(rig.store.calls("submit_attempt")).toHaveLength(1);
       // And the change itself is now there to read.
       expect((await screen.findAllByText(/Synthetic changed constraint/)).length).toBeGreaterThan(0);
+   }, 20000);
+});
+
+describe("the question's read", () => {
+   it("pages the transcript until the follow-up event is found, past the first 200 events", async () => {
+      const rig = await seedInterview();
+      rig.store.seedTranscript(rig.id, 205);
+      rig.store.ageAttempt(rig.id, 210_000);
+      await renderAttempt(rig);
+      expect((await screen.findAllByText(/Synthetic changed constraint/, undefined, { timeout: 8000 })).length).toBeGreaterThan(0);
+      expect(rig.store.calls("get_transcript").length).toBeGreaterThanOrEqual(2);
+   }, 20000);
+
+   it("a failed read is said plainly and retried, never an empty task", async () => {
+      const rig = await seedInterview();
+      rig.store.ageAttempt(rig.id, 210_000);
+      let transcriptReads = 0;
+      const failingOnce = (async (input: RequestInfo | URL, init?: RequestInit) => {
+         if (String(input).includes("/transcript")) {
+            transcriptReads += 1;
+            if (transcriptReads === 1) return new Response("synthetic failure", { status: 500 });
+         }
+         return rig.api.fetch(input as never, init);
+      }) as typeof fetch;
+      render(
+         <PracticeGate apiUrl={API} owner="ada" getAccessToken={async () => rig.token} fetch={failingOnce}>
+            <AttemptRoute attemptId={rig.id} />
+         </PracticeGate>,
+      );
+      expect((await screen.findAllByText(/The changed task could not be loaded/, undefined, { timeout: 8000 })).length).toBeGreaterThan(0);
+      fireEvent.click(screen.getAllByRole("button", { name: "Try again" })[0]);
+      expect((await screen.findAllByText(/Synthetic changed constraint/, undefined, { timeout: 8000 })).length).toBeGreaterThan(0);
+   }, 20000);
+});
+
+describe("the before view's recovery", () => {
+   it("Try again loads it after one failed read", async () => {
+      const rig = await seedInterview();
+      rig.store.ageAttempt(rig.id, 210_000);
+      await renderAttempt(rig);
+      await screen.findByTestId("changed-constraint-bar");
+      fireEvent.click(screen.getAllByRole("button", { name: "Got it" })[0]);
+      rig.api.failNext("network");
+      fireEvent.click(screen.getAllByRole("button", { name: "See before" })[0]);
+      expect(await screen.findByText("The before view could not be loaded. Your work now is unaffected.")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await vi.waitFor(() => expect(rig.store.calls("get_changed_constraint_baseline").length).toBeGreaterThanOrEqual(2), { timeout: 8000 });
+      await vi.waitFor(() => expect(screen.queryByText("The before view could not be loaded. Your work now is unaffected.")).not.toBeInTheDocument(), { timeout: 8000 });
+      // And the load is not asked again on its own: exactly the two reads, the failure and the retry.
+      expect(rig.store.calls("get_changed_constraint_baseline")).toHaveLength(2);
+   }, 20000);
+
+   it("Answer leaves the before view for the live follow-ups stage", async () => {
+      const rig = await seedInterview();
+      rig.store.ageAttempt(rig.id, 210_000);
+      await renderAttempt(rig);
+      await screen.findByTestId("changed-constraint-bar");
+      fireEvent.click(screen.getAllByRole("button", { name: "Got it" })[0]);
+      fireEvent.click(screen.getAllByRole("button", { name: "See before" })[0]);
+      await screen.findByText("From before the change. You can look, not edit.");
+      fireEvent.click(screen.getAllByRole("button", { name: "Answer" })[0]);
+      expect(await screen.findByRole("heading", { level: 1, name: "Follow-ups" })).toBeInTheDocument();
+      expect(screen.queryByText("From before the change. You can look, not edit.")).not.toBeInTheDocument();
+   }, 20000);
+
+   it("Back to now keeps the diagram's undo history: the workspace was hidden, never unmounted", async () => {
+      const rig = await seedInterview();
+      rig.store.ageAttempt(rig.id, 210_000);
+      await renderAttempt(rig);
+      await screen.findByTestId("changed-constraint-bar");
+      await screen.findByText("", { selector: "[data-diagram-stub=true]" });
+      // The editor object is recreated per state change, so each read takes the freshest capture.
+      act(() => editors.at(-1)!.apply((draft) => addNode(draft, "service", { label: "Undo probe", at: { x: 100, y: 100 } })));
+      expect(editors.at(-1)!.canUndo).toBe(true);
+      fireEvent.click(screen.getAllByRole("button", { name: "Got it" })[0]);
+      fireEvent.click(screen.getAllByRole("button", { name: "See before" })[0]);
+      await screen.findByText("From before the change. You can look, not edit.");
+      fireEvent.click(screen.getAllByRole("button", { name: "Back to now" })[0]);
+      await screen.findByText("Frame", { selector: "h1" });
+      // An unmount would have rebuilt the editor with an empty history; hidden, it still holds the add.
+      expect(editors.at(-1)!.canUndo).toBe(true);
+      expect(editors.at(-1)!.draft.graph.nodes.some((node) => node.label === "Undo probe")).toBe(true);
+   }, 20000);
+});
+
+describe("the answer path's focus", () => {
+   it("Answer opens and focuses the follow-ups answer box even when a part's note was open", async () => {
+      const rig = await seedInterview();
+      rig.store.ageAttempt(rig.id, 210_000);
+      await renderAttempt(rig);
+      await screen.findByTestId("changed-constraint-bar");
+      await screen.findByText("", { selector: "[data-diagram-stub=true]" });
+      act(() => editors.at(-1)!.apply((draft) => addNode(draft, "service", { label: "Loans service", at: { x: 100, y: 100 } })));
+      fireEvent.click(screen.getAllByRole("button", { name: "Got it" })[0]);
+      // The first Answer lands on the follow-ups stage; then the learner opens a part's note there.
+      fireEvent.click(screen.getAllByRole("button", { name: "Answer" })[0]);
+      expect(await screen.findByRole("heading", { level: 1, name: "Follow-ups" })).toBeInTheDocument();
+      const nodeId = editors.at(-1)!.draft.graph.nodes.find((node) => node.label === "Loans service")!.id;
+      act(() => editors.at(-1)!.select({ kind: "node", id: nodeId }));
+      expect(await screen.findByRole("textbox", { name: /explanation/i })).toBeInTheDocument();
+      // Answering again: the note yields, the answer box opens and takes focus — never the note's name input.
+      fireEvent.click(screen.getAllByRole("button", { name: "Answer" })[0]);
+      const field = await screen.findByRole("textbox", { name: "Your answers to the follow-ups" });
+      expect(screen.queryByRole("textbox", { name: /explanation/i })).not.toBeInTheDocument();
+      await vi.waitFor(() => expect(document.activeElement).toBe(field), { timeout: 4000 });
+   }, 20000);
+});
+
+describe("the finish dialog after the release", () => {
+   it("cannot submit from the still-open dialog once the change is released", async () => {
+      const rig = await seedInterview();
+      rig.store.ageAttempt(rig.id, 150_000);
+      await renderAttempt(rig);
+      await screen.findByText("The task may change part-way. You get no extra time.");
+      rig.store.ageAttempt(rig.id, 60_000);
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.click(within(dialog).getByRole("button", { name: /Submit/ }));
+      expect((await screen.findAllByText(/Not finished yet\. The task has changed/, undefined, { timeout: 8000 })).length).toBeGreaterThan(0);
+      // Read it, then press Finish again: this dialog's submit is dead now — the change on the page comes first.
+      expect(within(dialog).getByRole("button", { name: /Submit attempt/ })).toBeDisabled();
+      expect(rig.store.calls("submit_attempt")).toHaveLength(1);
    }, 20000);
 });

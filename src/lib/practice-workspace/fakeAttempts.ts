@@ -945,6 +945,14 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
             record.pauseOpen = null;
          }
       },
+      /** Test control: push noise entries into the transcript, so paging consumers must page past them. */
+      seedTranscript(id: string, count: number) {
+         const record = records.get(id)!;
+         for (let index = 0; index < count; index += 1) {
+            const seq = record.transcript.length + 1;
+            record.transcript.push({ id: `40000000-0000-4000-8000-${String(seq).padStart(12, "0")}`, speaker: "interviewer", text: `Synthetic noise ${seq}`, position: "frame", created_at: transcriptStamp() });
+         }
+      },
       /** Put a completed evaluation result into a hand-arranged terminal attempt state. */
       seedEvaluationResult(id: string) {
          const record = records.get(id)!;

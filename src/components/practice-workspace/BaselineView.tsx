@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import dynamic from "next/dynamic";
 import { createDiagramEngine, type DiagramEngine } from "@/lib/practice-graph/diagramSave";
@@ -28,7 +28,12 @@ const LazyBaselineCanvas = dynamic(() => import("./BaselineCanvas").then((module
 export function BaselineView({ change, onBack }: { change: ChangedConstraintState; onBack: () => void }) {
    const { client } = usePracticeSession();
    const [engine, setEngine] = useState<DiagramEngine | null>(null);
+   // Asked once per opening of the view: the load is the learner-facing read, and a failure waits for the Try again
+   // press rather than refiring on every render — the state object is a fresh identity each time.
+   const asked = useRef(false);
    useEffect(() => {
+      if (asked.current) return;
+      asked.current = true;
       change.loadBaseline();
    }, [change]);
    const baseline = change.baseline;

@@ -10,6 +10,9 @@ export interface ChangedConstraintState {
    constraint: ChangedConstraintOut | null;
    /** The follow-up's whole question once released, from the transcript event the release wrote. */
    question: string | null;
+   /** The question's transcript read failed: the row and bar say so plainly and offer the retry, never an empty task. */
+   questionFailed: boolean;
+   retryQuestion: () => void;
    /** True until the learner presses Got it or Answer: the arrival bar is up and the row carries its New marker. */
    unseen: boolean;
    /** A release call is in flight: the row says so plainly rather than firing a second one. */
@@ -34,6 +37,8 @@ export interface ChangedConstraintState {
 export function useChangedConstraint(initial: AttemptDetailOut, read: TimerRead | null, active: boolean, onSettled: () => void): ChangedConstraintState {
    const { client, signal } = usePracticeSession();
    const [question, setQuestion] = useState<string | null>(null);
+   const [questionFailed, setQuestionFailed] = useState(false);
+   const [questionNonce, setQuestionNonce] = useState(0);
    const [unseen, setUnseen] = useState(true);
    const [releasing, setReleasing] = useState(false);
    const [baseline, setBaseline] = useState<ChangedConstraintBaselineOut | null | "loading" | "failed">(null);
@@ -92,21 +97,44 @@ export function useChangedConstraint(initial: AttemptDetailOut, read: TimerRead 
    }, [active, constraint?.state, constraint?.due_in_ms, paused, read?.receivedAtMs, schedule, constraint]);
 
    // Once released, the whole question is the follow-up event's text, read back from the transcript it was written into.
+   // The read pages like every other transcript consumer (a long interview puts the event past the first page), a failed
+   // read is said plainly with a retry rather than left null forever, and an event that never appears is a failure too —
+   // the row and the bar never show an empty task.
    useEffect(() => {
       if (!active || constraint?.state !== "released" || question !== null) return;
       let cancelled = false;
-      void client.getTranscript(initial.id, { limit: 200 }, { signal }).then((result) => {
-         if (cancelled || signal.aborted || result.status !== "ok") return;
-         const event = result.data.events.find((entry) => entry.kind === "followup_posed" && (constraint.event_id === null || entry.event_id === constraint.event_id));
-         setQuestion(event?.text ?? "");
-      });
+      void (async () => {
+         let afterSeq = 0;
+         for (;;) {
+            const result = await client.getTranscript(initial.id, { afterSeq, limit: 200 }, { signal });
+            if (cancelled || signal.aborted) return;
+            if (result.status !== "ok") {
+               setQuestionFailed(true);
+               return;
+            }
+            const page = result.data.events;
+            const event = page.find((entry) => entry.kind === "followup_posed" && (constraint.event_id === null || entry.event_id === constraint.event_id));
+            if (event) {
+               if (event.text.trim()) setQuestion(event.text);
+               else setQuestionFailed(true);
+               return;
+            }
+            const last = page.at(-1);
+            if (page.length < 200 || !last || last.seq <= afterSeq) {
+               setQuestionFailed(true);
+               return;
+            }
+            afterSeq = last.seq;
+         }
+      })();
       return () => {
          cancelled = true;
       };
-   }, [active, constraint?.state, constraint?.event_id, question, client, initial.id, signal]);
+   }, [active, constraint?.state, constraint?.event_id, question, questionNonce, client, initial.id, signal]);
 
    const loadBaseline = useCallback(() => {
-      if (baseline !== null) return;
+      // Only a settled load or one in flight is final: a failed read loads again, or the Try again it shows would be dead.
+      if (baseline !== null && baseline !== "failed") return;
       setBaseline("loading");
       void client.getChangedConstraintBaseline(initial.id, { signal }).then((result) => {
          if (signal.aborted) return;
@@ -117,6 +145,12 @@ export function useChangedConstraint(initial: AttemptDetailOut, read: TimerRead 
    return {
       constraint,
       question,
+      questionFailed,
+      retryQuestion: () => {
+         setQuestion(null);
+         setQuestionFailed(false);
+         setQuestionNonce((nonce) => nonce + 1);
+      },
       unseen: unseen && constraint?.state === "released",
       releasing,
       baseline,

@@ -11,6 +11,21 @@ import type { ChangedConstraintState } from "./useChangedConstraint";
  * whole question. Nothing moves the learner, deletes their focus or discards a draft: "Got it" simply puts the bar
  * away, and "Answer" is the learner's own choice to go to the follow-ups box in step 6.
  */
+/** The task text in the row and the bar: the whole question once read — never empty. Until then it says it is loading; a failed read says so and offers the retry. */
+export function ChangeTaskText({ change }: { change: ChangedConstraintState }) {
+   if (change.question !== null) return <p className="m-0 mt-1 text-body text-foreground">{change.question}</p>;
+   if (change.questionFailed)
+      return (
+         <p className="m-0 mt-1 text-body text-foreground">
+            The changed task could not be loaded.{" "}
+            <button type="button" className="min-h-11 font-semibold text-primary underline underline-offset-2" onClick={change.retryQuestion}>
+               Try again
+            </button>
+         </p>
+      );
+   return <p className="m-0 mt-1 text-body text-muted-foreground">Loading the changed task…</p>;
+}
+
 export function ChangedConstraintLine({ change, before, onToggleBefore, onAnswer }: { change: ChangedConstraintState; before: boolean; onToggleBefore: () => void; onAnswer: () => void }) {
    const constraint = change.constraint;
    if (!constraint) return null;
@@ -47,7 +62,7 @@ export function ChangedConstraintLine({ change, before, onToggleBefore, onAnswer
                </div>
             ) : null}
          </div>
-         <p className="m-0 mt-1 text-body text-foreground">{change.question ?? ""}</p>
+         <ChangeTaskText change={change} />
       </div>
    );
 }
@@ -60,7 +75,7 @@ export function ChangedConstraintBar({ change, onAnswer }: { change: ChangedCons
    useEffect(() => {
       if (change.unseen && liveRef.current) {
          liveRef.current.textContent = "";
-         const text = `The task changed. ${change.question ?? ""}`;
+         const text = change.question ? `The task changed. ${change.question}` : "The task changed.";
          const write = setTimeout(() => {
             if (liveRef.current) liveRef.current.textContent = text;
          }, 50);
@@ -73,7 +88,7 @@ export function ChangedConstraintBar({ change, onAnswer }: { change: ChangedCons
          {change.unseen ? (
             <div ref={ref} role="region" aria-label="The task changed" className="sticky bottom-0 z-40 mt-3 rounded-lg border border-border bg-background p-4 shadow-lg" data-testid="changed-constraint-bar">
                <p className="m-0 text-supporting font-semibold text-muted-foreground">The task changed</p>
-               <p className="m-0 mt-1 text-body text-foreground">{change.question ?? ""}</p>
+               <ChangeTaskText change={change} />
                <div className="mt-3 flex flex-wrap gap-2">
                   <Button type="button" variant="outline" className="min-h-11" onClick={change.gotIt}>
                      Got it
