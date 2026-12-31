@@ -8,9 +8,11 @@ import type { DiagramDraft } from "./model";
 
 export const HISTORY_LIMIT = 100;
 
+type HistoryEntry = { draft: DiagramDraft; textOperation: boolean };
+
 export class GraphHistory {
-   private past: DiagramDraft[] = [];
-   private future: DiagramDraft[] = [];
+   private past: HistoryEntry[] = [];
+   private future: HistoryEntry[] = [];
    private lastKey = "";
 
    get canUndo(): boolean {
@@ -24,26 +26,36 @@ export class GraphHistory {
    /** Records `before` as an undo step, unless `key` continues the previous step (same field, same nudge run). */
    record(before: DiagramDraft, key = ""): void {
       if (key !== "" && key === this.lastKey) return;
-      this.past.push(before);
+      this.past.push({ draft: before, textOperation: key.startsWith("text:") });
       if (this.past.length > HISTORY_LIMIT) this.past.shift();
       this.future = [];
       this.lastKey = key;
    }
 
-   undo(current: DiagramDraft): DiagramDraft | null {
-      const previous = this.past.pop();
-      if (!previous) return null;
-      this.future.push(current);
+   private move(current: DiagramDraft, from: HistoryEntry[], to: HistoryEntry[]): { draft: DiagramDraft; textOperation: boolean } | null {
+      const entry = from.pop();
+      if (!entry) return null;
+      to.push({ draft: current, textOperation: entry.textOperation });
       this.lastKey = "";
-      return previous;
+      return entry;
+   }
+
+   undo(current: DiagramDraft): DiagramDraft | null {
+      return this.move(current, this.past, this.future)?.draft ?? null;
    }
 
    redo(current: DiagramDraft): DiagramDraft | null {
-      const next = this.future.pop();
-      if (!next) return null;
-      this.past.push(current);
-      this.lastKey = "";
-      return next;
+      return this.move(current, this.future, this.past)?.draft ?? null;
+   }
+
+   /** The same movement with whether the step was a text operation; scoped presentation undo uses this without
+       changing the canonical graph history semantics. */
+   undoDetailed(current: DiagramDraft): { draft: DiagramDraft; textOperation: boolean } | null {
+      return this.move(current, this.past, this.future);
+   }
+
+   redoDetailed(current: DiagramDraft): { draft: DiagramDraft; textOperation: boolean } | null {
+      return this.move(current, this.future, this.past);
    }
 
    /** Ends a typing or nudge run, so the next edit of the same field is its own step. */

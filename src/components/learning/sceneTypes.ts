@@ -158,6 +158,9 @@ export interface ArchitectureInteractionView {
    schema: string;
    /** The contract's unique interaction identifier, when the payload carries a well-formed one. */
    interaction_id?: string;
+   /** The served owner identity, kept when present so draw-from-memory can create its exact pin. */
+   owner_type?: string;
+   owner_id?: string;
    kind: "architecture_flow" | "concept_flow";
    kind_version: number;
    title: string;
