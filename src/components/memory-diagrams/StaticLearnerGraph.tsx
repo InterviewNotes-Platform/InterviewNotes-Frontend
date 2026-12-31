@@ -58,8 +58,10 @@ export function StaticLearnerGraph({ draft, ariaLabel, selectedId = null, highli
                const y1 = from.y + from.h / 2;
                const x2 = to.x + to.w / 2;
                const y2 = to.y + to.h / 2;
+               const bend = draft.layout.edges[edge.id]?.[0];
+               const points = [`${x1},${y1}`, ...(bend ? [`${bend.x},${bend.y}`] : []), `${x2},${y2}`].join(" ");
                return (
-                  <line key={edge.id} x1={x1} y1={y1} x2={x2} y2={y2} stroke="currentColor" strokeOpacity="0.55" strokeWidth={2.5} vectorEffect="non-scaling-stroke" markerEnd={`url(#${markerId}-arrow)`} />
+                  <polyline key={edge.id} points={points} fill="none" stroke="currentColor" strokeOpacity="0.55" strokeWidth={2.5} vectorEffect="non-scaling-stroke" markerEnd={`url(#${markerId}-arrow)`} />
                );
             })}
             <defs>
