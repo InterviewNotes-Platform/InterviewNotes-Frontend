@@ -39,6 +39,19 @@ describe("pinned reference study", () => {
       expect(screen.getByText("API")).toBeInTheDocument();
    });
 
+   it("covers authored state text that would give a part name away", () => {
+      const payload = fakeMemoryReference();
+      const scenarios = payload.scenarios as { steps: Record<string, unknown>[] }[];
+      scenarios[0].steps[0].state_labels = { api: "API is busy" };
+      const narrowed = architectureView(payload);
+      if (!narrowed) throw new Error("fixture did not narrow");
+      render(<MemoryStudy view={narrowed} onHide={() => undefined} />);
+      expect(screen.getByText("API is busy")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /Cover names/ }));
+      expect(screen.queryByText("API is busy")).toBeNull();
+      expect(screen.getByText("name covered is busy")).toBeInTheDocument();
+   });
+
    it("offers the complete text alternative", () => {
       render(<MemoryStudy view={view()} onHide={() => undefined} />);
       expect(screen.getByText("Read the diagram as text")).toBeInTheDocument();

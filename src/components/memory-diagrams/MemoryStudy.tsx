@@ -47,6 +47,7 @@ export function MemoryStudy({ view, onHide }: { view: ArchitectureInteractionVie
    if (!view.scene) return null;
    const step = scenario?.steps[Math.min(stepIndex, scenario.steps.length - 1)] ?? null;
    const scene = coveredScene(view.scene, covered, revealed);
+   const stateLabels = covered && step?.state_labels ? Object.fromEntries(Object.entries(step.state_labels).map(([id, label]) => [id, concealedText(label, view.scene!, revealed)])) : (step?.state_labels ?? null);
    const reveal = (id: string) => {
       if (!covered) return;
       setRevealed((current) => new Set([...current, id]));
@@ -115,7 +116,7 @@ export function MemoryStudy({ view, onHide }: { view: ArchitectureInteractionVie
                activeNodeIds={step?.active_node_ids ?? null}
                activeEdgeIds={step?.active_edge_ids ?? null}
                nodeStates={step?.node_states ?? null}
-               authoredStateLabels={step?.state_labels ?? null}
+               authoredStateLabels={stateLabels}
                onSelectNode={covered ? reveal : undefined}
                ariaLabel={`${view.title}: ${sceneTextDescription(scene)}`}
                idPrefix="memory-study"
