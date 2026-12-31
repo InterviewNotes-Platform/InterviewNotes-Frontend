@@ -207,14 +207,16 @@ export function MemoryAttemptPage({ attemptId, apiUrl, fetch: injectedFetch, get
          setMessage("Save or resolve the unsaved changes first. Nothing was finished or given up.");
          return;
       }
-      const version = engine.getSnapshot().saved.version;
-      const result = kind === "finish" ? await client.completeAttempt(attemptId, { version }) : await client.abandonAttempt(attemptId, { version });
+      const saved = engine.getSnapshot().saved;
+      const result = kind === "finish" ? await client.completeAttempt(attemptId, { version: saved.version }) : await client.abandonAttempt(attemptId, { version: saved.version });
       setBusy(false);
       if (result.status === "ok") {
          terminalKnown.current = true;
          engine.halt();
          setConfirming(null);
-         setDetail({ kind: "ready", value: { ...detailValue, status: result.data.status, version: result.data.version, updated_at: result.data.updated_at, completed_at: result.data.completed_at, abandoned_at: result.data.abandoned_at, newer_content_available: result.data.newer_content_available, graph_hash: result.data.graph_hash, topology_hash: result.data.topology_hash } });
+         // The terminal fallback must still be the learner's server-saved graph, including edits autosaved
+         // after the first active-detail read. Completion metadata itself does not repeat that graph.
+         setDetail({ kind: "ready", value: { ...detailValue, graph: saved.graph, layout: saved.layout, tombstones: saved.tombstones, status: result.data.status, version: result.data.version, updated_at: result.data.updated_at, completed_at: result.data.completed_at, abandoned_at: result.data.abandoned_at, newer_content_available: result.data.newer_content_available, graph_hash: result.data.graph_hash, topology_hash: result.data.topology_hash } });
          return;
       }
       if (result.status === "failed" && result.code === "version_conflict") setMessage("This drawing changed somewhere else. Resolve the save conflict before ending it.");

@@ -168,6 +168,22 @@ describe("one memory drawing", () => {
       expect(api.calls(`/me/prep/preparation/memory-diagrams/${ID}/complete`).filter((call) => call.method === "POST")).toHaveLength(0);
    });
 
+   it("uses the autosaved terminal graph, not the first active read, when comparison loading fails", async () => {
+      const api = createMemoryDiagramFakeApi();
+      api.seedAttempt({ id: ID });
+      renderPage(api);
+      fireEvent.click(await screen.findByRole("button", { name: "Add learner part" }));
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 1700));
+      });
+      await vi.waitFor(() => expect(api.store.rows.find((row) => row.id === ID)?.graph.nodes.some((node) => node.label === "Learner part")).toBe(true));
+      api.store.comparisonFailures = 1;
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Finish" }));
+      expect(await screen.findByText("We could not load the diagram you studied. Your drawing is safe.")).toBeInTheDocument();
+      expect(screen.getByText("Learner part")).toBeInTheDocument();
+   });
+
    it("terminal comparison failure shows only the saved learner graph with the exact honest fallback", async () => {
       const api = createMemoryDiagramFakeApi();
       const row = api.seedAttempt({ id: ID, status: "completed", completed_at: "2026-12-30T11:00:00.000Z" });
