@@ -574,33 +574,43 @@ async function aiOverlayFlow(browser, fakes, viewport) {
    await page.getByRole("heading", { level: 1, name: "Frame" }).waitFor({ timeout: 60000 });
    await page.getByRole("button", { name: "Check board (AI)" }).click();
    await page.locator("#ai-critique-panel").waitFor({ timeout: 30000 });
-   const layering = await page.evaluate(() => {
-      const header = document.querySelector("[data-practice-workspace] header");
-      const panel = document.getElementById("ai-critique-panel");
+   const max = await page.evaluate(() => {
       const scroller = document.scrollingElement || document.documentElement;
-      const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-      const overlap = [];
-      const covered = [];
-      if (!header || !panel) return { max, overlap, covered, missing: true };
-      for (let step = 0; step <= 24; step += 1) {
-         scroller.scrollTop = Math.round((max * step) / 24);
+      return Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+   });
+   const overlap = [];
+   const covered = [];
+   const disjoint = [];
+   for (let step = 0; step <= 24; step += 1) {
+      const target = Math.round((max * step) / 24);
+      const hit = await page.evaluate(async (scrollTarget) => {
+         const header = document.querySelector("[data-practice-workspace] header");
+         const panel = document.getElementById("ai-critique-panel");
+         const scroller = document.scrollingElement || document.documentElement;
+         scroller.scrollTop = scrollTarget;
+         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+         if (!header || !panel) return { missing: true, scroll: scroller.scrollTop };
          const hb = header.getBoundingClientRect();
          const pb = panel.getBoundingClientRect();
          const left = Math.max(hb.left, pb.left);
          const right = Math.min(hb.right, pb.right);
          const top = Math.max(hb.top, pb.top);
          const bottom = Math.min(hb.bottom, pb.bottom);
-         if (right - left < 4 || bottom - top < 4) continue;
+         if (right - left < 4 || bottom - top < 4) return { missing: false, disjoint: true, scroll: scroller.scrollTop, panelTop: pb.top, panelBottom: pb.bottom, headerTop: hb.top, headerBottom: hb.bottom };
          const x = left + (right - left) / 2;
          const y = top + (bottom - top) / 2;
          const at = document.elementFromPoint(x, y);
-         const hit = { scroll: scroller.scrollTop, x: Math.round(x), y: Math.round(y), panel: panel.contains(at), header: header.contains(at), cover: (at?.textContent || at?.tagName || "nothing").trim().slice(0, 50) };
-         overlap.push(hit);
-         if (hit.panel) covered.push(hit);
+         return { missing: false, disjoint: false, scroll: scroller.scrollTop, x: Math.round(x), y: Math.round(y), panel: panel.contains(at), header: header.contains(at), cover: (at?.textContent || at?.tagName || "nothing").trim().slice(0, 50), panelTop: pb.top, panelBottom: pb.bottom, headerTop: hb.top, headerBottom: hb.bottom };
+      }, target);
+      if (hit.disjoint) {
+         disjoint.push(hit);
+         continue;
       }
-      return { max, overlap, covered, missing: false };
-   });
-   check(`${label}: the scroll sweep crosses the sticky stage bar`, layering.max > 0 && layering.overlap.length > 0, JSON.stringify({ max: layering.max, overlap: layering.overlap.length }));
+      overlap.push(hit);
+      if (hit.panel) covered.push(hit);
+   }
+   const layering = { max, overlap, covered, disjoint: disjoint.slice(0, 3), missing: overlap.some((hit) => hit.missing) };
+   check(`${label}: the scroll sweep crosses the sticky stage bar`, layering.max > 0 && layering.overlap.length > 0, JSON.stringify({ max: layering.max, overlap: layering.overlap.length, disjoint: layering.disjoint }));
    check(`${label}: the open AI panel never paints over the stage bar`, layering.covered.length === 0, JSON.stringify(layering.covered.slice(0, 3)));
    if (viewport.width === 1280) await shot(page, "P9-ai-overlay-stage-bar-light-1280");
    await context.close();
@@ -685,7 +695,7 @@ async function run() {
       ["workspace 320 dark", () => workspaceFlow(browser, fakes, { width: 320, height: 700 }, "dark", false)],
       ["interview 1280 light", () => interviewFlow(browser, fakes, { width: 1280, height: 900 })],
       ["interview 320 light", () => interviewFlow(browser, fakes, { width: 320, height: 700 })],
-      ["ai overlay 1280 light", () => aiOverlayFlow(browser, fakes, { width: 1280, height: 760 })],
+      ["ai overlay 1280 light", () => aiOverlayFlow(browser, fakes, { width: 1280, height: 640 })],
       ["changed constraint 1280 light", () => changedConstraintFlow(browser, fakes, { width: 1280, height: 900 })],
       ["changed constraint 320 light", () => changedConstraintFlow(browser, fakes, { width: 320, height: 700 })],
    ];
