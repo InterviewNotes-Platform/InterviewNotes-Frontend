@@ -192,8 +192,14 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
    // is the one setState-in-render React does not forgive. marginFolded is deliberately not a dependency — the fold answers
    // entering, and nothing here second-guesses what the learner does inside the full screen afterwards.
    useEffect(() => {
-      if (fsOpen) onFoldMargin(true);
-   }, [fsOpen, onFoldMargin]);
+      if (!fsOpen) return;
+      onFoldMargin(true);
+      // On a phone the sheet rotates and the geometry changes entirely: the viewport measured for the narrow canvas
+      // leaves the drawing tiny in the looking glass, and looking is what the glass is for. The canvas mounted with the
+      // page, so the bridge is long registered — the one losing race (opening before the canvas chunk even arrives)
+      // merely leaves the zoom as it was, with Fit one press away.
+      if (fsPhone) zoomRef.current?.fit();
+   }, [fsOpen, fsPhone, onFoldMargin]);
 
    // The slip follows the canvas selection exactly the way the margin's entries do: picking a part opens its note,
    // closing the note clears the pick. Only in full screen — outside it the margin itself answers the selection.

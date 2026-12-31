@@ -16,11 +16,20 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 // The canvas view (React Flow) is stubbed, but the toolbar extras and the zoom bridge are rendered and captured
 // exactly as the production editor hands them over — the full-screen bar's half of the wiring is the real one.
 const editors: GraphEditor[] = [];
+const zoomCalls: string[] = [];
 vi.mock("@/components/practice-graph/DiagramEditor", async () => {
-   const { createElement } = await import("react");
+   const { createElement, useEffect } = await import("react");
    return {
-      DiagramEditorView: (props: { editor: GraphEditor; canvasOverlay?: ReactNode; toolbarEnd?: ReactNode }) => {
+      DiagramEditorView: (props: { editor: GraphEditor; canvasOverlay?: ReactNode; toolbarEnd?: ReactNode; zoomRef?: { current: { smaller: () => void; fit: () => void; bigger: () => void } | null } }) => {
          editors.push(props.editor);
+         const zoomRef = props.zoomRef;
+         // The bridge is a captured mock: the bar's presses and the phone's fit-on-entry are testable without React Flow.
+            useEffect(() => {
+            if (zoomRef) zoomRef.current = { smaller: () => zoomCalls.push("smaller"), fit: () => zoomCalls.push("fit"), bigger: () => zoomCalls.push("bigger") };
+            return () => {
+               if (zoomRef) zoomRef.current = null;
+            };
+         });
          return createElement("div", null, props.canvasOverlay, props.toolbarEnd, createElement("div", { "data-diagram-stub": "design" }));
       },
       default: () => null,
@@ -71,6 +80,7 @@ const dialog = () => screen.getByRole("dialog", { name: "Your drawing, full scre
 
 beforeEach(() => {
    window.sessionStorage.clear();
+   zoomCalls.length = 0;
    stubMatchMedia(false);
 });
 afterEach(() => {
@@ -183,6 +193,14 @@ describe("the drawing's full screen", () => {
 });
 
 describe("full screen on a phone", () => {
+   it("fits the drawing when the looking glass opens: the narrow canvas's zoom would leave it tiny", async () => {
+      stubMatchMedia(true);
+      await open();
+      expect(zoomCalls).toEqual([]);
+      fireEvent.click(fullScreenButton());
+      expect(zoomCalls).toContain("fit");
+   });
+
    it("is for looking and reading: the note reads, and choosing to write returns the page upright", async () => {
       stubMatchMedia(true);
       await open();
