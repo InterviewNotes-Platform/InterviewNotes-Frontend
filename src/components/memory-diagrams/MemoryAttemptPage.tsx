@@ -159,7 +159,9 @@ export function MemoryAttemptPage({ attemptId, apiUrl, fetch: injectedFetch, get
          const created = createMemoryDiagramEngine(client, attemptId, detailValue, (next) => current && setRefusal(next), () => {
             terminalKnown.current = true;
             void client.getAttempt(attemptId).then((result) => {
-               if (current && result.status === "ok" && result.data.status !== "active") setDetail({ kind: "ready", value: result.data });
+               // A terminal answer cannot save later edits. When this sitting still holds rejected work, keep that
+               // visible in the halted editor instead of replacing it with the comparison and discarding it silently.
+               if (current && result.status === "ok" && result.data.status !== "active" && !created.hasPendingWork) setDetail({ kind: "ready", value: result.data });
             });
          });
          engineRef.current = created;

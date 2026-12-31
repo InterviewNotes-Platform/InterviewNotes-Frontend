@@ -242,6 +242,23 @@ describe("one memory drawing", () => {
       await vi.waitFor(() => expect(push).toHaveBeenCalledWith(`/progress/drawings/${active.id}`));
    });
 
+   it("keeps rejected unsaved edits visible when another sitting ends the drawing", async () => {
+      const api = createMemoryDiagramFakeApi();
+      const row = api.seedAttempt({ id: ID });
+      renderPage(api);
+      fireEvent.click(await screen.findByRole("button", { name: "Add learner part" }));
+      row.status = "completed";
+      row.completed_at = "2026-12-30T11:00:00.000Z";
+      row.version += 1;
+      await act(async () => {
+         await new Promise((resolve) => setTimeout(resolve, 1700));
+      });
+      await vi.waitFor(() => expect(screen.getByText("Not saved")).toBeInTheDocument());
+      expect(screen.getByTestId("memory-board")).toBeInTheDocument();
+      expect(screen.getByText("Learner part")).toBeInTheDocument();
+      expect(screen.queryByTestId("memory-comparison")).toBeNull();
+   });
+
    it("warns before reload or tab close while drawing edits are unsaved", async () => {
       const api = createMemoryDiagramFakeApi();
       api.seedAttempt({ id: ID });
