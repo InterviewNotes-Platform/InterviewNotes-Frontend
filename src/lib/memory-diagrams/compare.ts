@@ -1,7 +1,7 @@
 import type { Scene, SceneNode } from "@/components/learning/sceneTypes";
 import { framesOf } from "@/lib/practice-graph/layout";
 import type { DNode, DiagramDraft } from "@/lib/practice-graph/model";
-import { NODE_TYPE, EDGE_KIND_LABEL, nodeName } from "@/lib/practice-graph/vocabulary";
+import { NODE_TYPE, EDGE_KIND_LABEL, boundaryName, nodeName } from "@/lib/practice-graph/vocabulary";
 
 /** The comparison key (screen contract §6): trim, collapse whitespace runs and fold case. */
 export function comparisonName(value: string): string {
@@ -82,6 +82,11 @@ export function learnerGraphText(draft: DiagramDraft): string[] {
       const tag = edge.tag.trim();
       const note = edge.explanation.trim();
       lines.push(`${from} has a ${kind} connection to ${to}${tag ? ` named ${tag}` : ""}.${note ? ` Note: ${note}` : ""}`);
+   }
+   for (const boundary of draft.graph.boundaries) {
+      const members = rows.filter(({ node }) => node.boundary === boundary.id).map(({ node }) => names.get(node.id)).filter((name): name is string => Boolean(name));
+      if (members.length === 0) continue;
+      lines.push(`${members.join(", ")} ${members.length === 1 ? "is" : "are"} inside ${boundaryName(boundary.label, boundary.type)}.`);
    }
    return lines;
 }

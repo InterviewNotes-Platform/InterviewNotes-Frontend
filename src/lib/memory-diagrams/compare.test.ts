@@ -58,6 +58,17 @@ describe("memory comparison names", () => {
       expect(text).not.toContain("graph_hash");
    });
 
+   it("includes visible boundary membership in the learner text", () => {
+      const draft = positionedDraft(["API", "Store", "Reader"]);
+      const [api, store] = draft.graph.nodes;
+      const boundary = { id: newId("b", 2100), type: "trust" as const, label: "Inside the service" };
+      draft.graph.boundaries.push(boundary);
+      api.boundary = boundary.id;
+      store.boundary = boundary.id;
+      const text = learnerGraphText(draft).join(" ");
+      expect(text).toContain("API, Store are inside Inside the service.");
+   });
+
    it("describes an empty finished drawing honestly", () => {
       expect(learnerGraphText({ graph: { schema: "in.arch-graph/1", nodes: [], edges: [], boundaries: [] }, layout: { nodes: {}, edges: {} } })).toEqual(["The drawing has no parts."]);
    });
