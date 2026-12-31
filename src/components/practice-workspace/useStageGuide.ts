@@ -26,6 +26,7 @@ export function useStageGuide(initial: AttemptDetailOut, onEnded: () => void) {
    // Interview format keeps the authored aids closed (the server refuses them there): assumptions stay allowed —
    // they are learner work — while hints and the clarification answers are never offered.
    const interview = initial.practice_format === "interview";
+   const aiMode = initial.mode === "ai";
    const { client, signal } = usePracticeSession();
    const [revealed, setRevealed] = useState<ReadonlyMap<string, RevealedAnswer>>(() => new Map(initial.revealed_clarifications.map((item) => [item.clarification_id, { title: item.title, answer: item.answer }])));
    const [hints, setHints] = useState<readonly HistoryEventOut[]>(() => initial.history.filter((event) => event.kind === "hint_authored"));
@@ -124,5 +125,5 @@ export function useStageGuide(initial: AttemptDetailOut, onEnded: () => void) {
       });
    }, []);
 
-   return { interview, revealed, hints, assumptions, busy, notice, reveal, hint, declare, assumptionDrafts, setAssumptionDraft, assumptionSkipped, skipAssumptionQuestions };
+   return { interview, aiMode, revealed, hints, assumptions, busy, notice, reveal, hint, declare, assumptionDrafts, setAssumptionDraft, assumptionSkipped, skipAssumptionQuestions };
 }

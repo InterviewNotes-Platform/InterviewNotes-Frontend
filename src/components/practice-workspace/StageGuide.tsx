@@ -226,7 +226,11 @@ export function StageGuide({ position, challenge, guide, readOnly, ownQuestionsS
                <h2 id="assumptions-title" className={HEADING}>
                   Your questions and assumptions
                </h2>
-               <p className="m-0 mt-2 text-muted-foreground">Write your clarifying questions in the stage notes as your own work, and record what you will assume here.</p>
+               <p className="m-0 mt-2 text-muted-foreground">
+                  {guide.aiMode
+                     ? "Ask your clarifying questions of the interviewer in a turn, and record what you will assume here."
+                     : "Write your clarifying questions in the stage notes as your own work, and record what you will assume here."}
+               </p>
                {assumptionRecorder}
             </section>
          ) : null}

@@ -61,6 +61,7 @@ describe("practice foundations", () => {
             "components/practice-workspace/reviewState.ts",
             "components/practice-workspace/useEvaluationBudget.ts",
             "components/practice-workspace/useFinish.ts",
+            "components/practice-workspace/useInterviewTimer.ts",
             "components/practice-workspace/useStartPractice.ts",
             "components/practice-workspace/HistoryRoute.tsx",
          "components/practice-workspace/InterviewClock.tsx",

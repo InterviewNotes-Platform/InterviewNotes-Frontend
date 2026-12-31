@@ -137,6 +137,8 @@ export const ERROR_STATUS = {
 
 /** Additive M2 refusal codes. They are deliberately outside the byte-frozen M1 `ERROR_STATUS` object. */
 export const M2_ERROR_STATUS = {
+   // The interview format's refusal: post-deadline AI turns and checks answer it (screen 7, clock-pause amendment).
+   attempt_time_expired: 409,
    ai_disabled: 403,
    ai_consent_required: 403,
    ai_unavailable: 503,

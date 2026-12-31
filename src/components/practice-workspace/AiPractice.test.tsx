@@ -66,6 +66,17 @@ async function seedAi(ai: Partial<AiOptions> = {}) {
    return { ...rig, id: created.data.id };
 }
 
+async function seedAiInterview(timeLimitMinutes = 45) {
+   const rig = apiRig();
+   const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => rig.token, fetch: rig.api.fetch });
+   const created = await client.createAttempt(
+      { content_id: CONTENT, mode: "ai", target_seniority: "senior", practice_format: "interview", time_limit_minutes: timeLimitMinutes },
+      "ai-interview-seed-key-aaaa"
+   );
+   if (created.status !== "ok") throw new Error(`seed failed: ${created.status}`);
+   return { ...rig, id: created.data.id };
+}
+
 async function renderAttempt(rig: Awaited<ReturnType<typeof seedAi>>, options: { openAi?: boolean } = {}) {
    const view = render(
       <PracticeGate apiUrl={API} owner="ada" getAccessToken={async () => rig.token} fetch={rig.api.fetch}>
@@ -1132,6 +1143,58 @@ describe("submitting and the evaluation lifecycle", () => {
       expect(record.attempt.status).toBe("submitted");
       expect(record.attempt.evaluation_waived).toBe(true);
    });
+});
+
+describe("the AI interviewer in an interview-format attempt", () => {
+   it("never offers a nudge: the button is absent and the intro does not mention one", async () => {
+      const rig = await seedAiInterview();
+      await renderAttempt(rig);
+      await screen.findByRole("textbox", { name: "Your answer or question" });
+      expect(screen.queryByRole("button", { name: "Nudge me" })).not.toBeInTheDocument();
+      expect(screen.getByText(/Ask a question aloud in writing, or check this stage/)).toBeInTheDocument();
+      expect(screen.queryByText(/request a nudge/i)).not.toBeInTheDocument();
+      // Turns and checks still work: the interview closes the nudge, not the interviewer.
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Who consumes the result?" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText(/Synthetic interviewer/)).toBeInTheDocument();
+   });
+
+   it("follows the server's pause: the clock freezes while paused and counts down again once it resumes", async () => {
+      const rig = await seedAiInterview();
+      await renderAttempt(rig);
+      await screen.findByRole("textbox", { name: "Your answer or question" });
+      const clock = screen.getByRole("timer");
+      expect(clock).toHaveTextContent(/4[45] min left/);
+      // The platform's AI opens a pause while it works; the answer to the settled turn's re-read carries it.
+      rig.store.setInterviewPause(rig.id, true);
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "First question" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      await screen.findByText(/Synthetic interviewer/);
+      await vi.waitFor(() => expect(clock).toHaveTextContent("Clock paused"), { timeout: 4000 });
+      // The pause ends; the next settled action's re-read carries the resumed clock, and it has lost no time.
+      rig.store.setInterviewPause(rig.id, false);
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Second question" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      await screen.findByText(/what evidence/, undefined, { timeout: 4000 });
+      await vi.waitFor(() => expect(clock).toHaveTextContent(/4[0-9] min left/), { timeout: 4000 });
+   });
+
+   it("closes the interviewer when time is up with a plain line, while writing stays open", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const rig = await seedAiInterview(5);
+      await renderAttempt(rig);
+      await screen.findByRole("textbox", { name: "Your answer or question" });
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "A question in time" } });
+      expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+      // The deadline passes; the workspace's own tick brings the remainder to zero.
+      vi.setSystemTime(Date.now() + 6 * 60_000);
+      await vi.waitFor(() => expect(screen.getByRole("timer")).toHaveTextContent("Time is up"), { timeout: 8000 });
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeDisabled(), { timeout: 8000 });
+      expect(screen.getByRole("button", { name: "Check this stage" })).toBeDisabled();
+      expect(screen.getByRole("textbox", { name: "Your answer or question" })).toBeDisabled();
+      expect(screen.getByText(/the interviewer has stopped/)).toBeInTheDocument();
+      vi.useRealTimers();
+   }, 20000);
 });
 
 describe("the final-evaluation wire additions (contract baseline §§6/7)", () => {

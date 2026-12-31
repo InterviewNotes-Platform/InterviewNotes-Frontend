@@ -518,7 +518,7 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
 // server-derived clock with the authored aids closed — end to end in a browser, once per width.
 async function interviewFlow(browser, fakes, viewport) {
    const label = `interview ${viewport.width}`;
-   const { server, context, page, problems } = await newPage(browser, fakes, viewport, "light", { consent: { requiredVersion: fakes.PRACTICE_TERMS_VERSION, accepted: true } });
+   const { server, context, page, problems } = await newPage(browser, fakes, viewport, "light");
    await page.goto(`${APP}/problems/p4-sd-complete`);
    const card = page.locator("[data-practice-card]");
    await card.waitFor({ timeout: 60000 });

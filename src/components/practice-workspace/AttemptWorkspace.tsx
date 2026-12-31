@@ -21,6 +21,7 @@ import { StageNav } from "./StageNav";
 import { useAttemptWorkspace, type DiagramState } from "./useAttemptWorkspace";
 import { useFinish } from "./useFinish";
 import { useStageGuide } from "./useStageGuide";
+import { useInterviewTimer } from "./useInterviewTimer";
 
 interface Props {
    detail: AttemptDetailOut;
@@ -80,15 +81,9 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
    // The fold state lives in the margin board; the skip link unfolds the margin synchronously through this nonce so the
    // stage's written field exists to focus (flushSync: the focus lookup in the same click task must see the open panel).
    const [unfoldNonce, setUnfoldNonce] = useState(0);
-   // The time-up note follows the server deadline as it passes while the page is open: time lives in the effect,
-   // never in render. Thirty seconds is finer than the minute granularity the clock displays.
-   const [nowMs, setNowMs] = useState(0);
-   useEffect(() => {
-      const tick = () => setNowMs(Date.now());
-      tick();
-      const interval = setInterval(tick, 30_000);
-      return () => clearInterval(interval);
-   }, []);
+   // Hooks before the loading return: the server's pause means the timer truth lives in re-reads,
+   // so this subscription must not appear and disappear with the load.
+   const interviewTimer = useInterviewTimer(detail, status === "active");
    const openNotesForSkip = useCallback(() => {
       flushSync(() => setUnfoldNonce((nonce) => nonce + 1));
    }, []);
@@ -137,8 +132,8 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
    const frame = snapshots.get("frame");
    const ownQuestions = (frame?.saved.fields.clarifying_questions ?? "").trim() !== "";
    const interview = detail.practice_format === "interview";
-   const timer = detail.timer ?? null;
-   const timeUp = interview && timer !== null && (timer.expired || Date.parse(timer.expires_at) <= nowMs);
+   const timerRead = interviewTimer.read;
+   const timeUp = interview && interviewTimer.timeUp;
    const back = readerHref(detail.content_id);
 
    return (
@@ -163,7 +158,7 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                      {interview ? (
                         <>
                            <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-supporting text-muted-foreground">Interview</span>
-                           {timer ? <InterviewClock timer={timer} /> : null}
+                           {timerRead ? <InterviewClock read={timerRead} /> : null}
                         </>
                      ) : null}
                   </div>
@@ -234,7 +229,7 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                                     <p className="m-0 text-supporting font-semibold text-muted-foreground">AI critique · pull only</p>
                                  </div>
                                  <div className="min-h-0 flex-1 overflow-y-auto">
-                                    <AiPracticePanel attemptId={detail.id} position={active} readOnly={readOnly} />
+                                    <AiPracticePanel attemptId={detail.id} position={active} readOnly={readOnly} interview={interview} timeUp={timeUp} onSettled={interview ? interviewTimer.reread : undefined} />
                                  </div>
                               </div>
                            </div>
