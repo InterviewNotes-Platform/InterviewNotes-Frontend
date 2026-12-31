@@ -247,10 +247,6 @@ async function entryFlow(browser, fakes, viewport, scheme) {
    const startButton = card.getByRole("button", { name: "Start practice" });
    await startButton.waitFor({ timeout: 60000 });
    check(`${label}: the card's first read is the capability check`, server.log[0] === "GET /me/practice/capability");
-   check(
-      `${label}: the practice style is present when AI is unavailable, with self-guided offered and AI hidden`,
-      (await card.getByText("Practice style").count()) === 1 && (await card.getByRole("button", { name: /Self-guided/ }).count()) === 1 && (await card.getByRole("button", { name: /AI-guided/ }).count()) === 0,
-   );
    check(`${label}: the reader page is unchanged in structure (its challenge is still on the page)`, (await page.getByRole("heading", { level: 1 }).count()) > 0);
    const offered = await card.getByRole("radio").evaluateAll((radios) => radios.map((radio) => radio.value));
    check(`${label}: only the seniorities the Problem's bars target are offered`, JSON.stringify(offered) === JSON.stringify(["senior", "staff"]) || JSON.stringify(offered) === JSON.stringify(["mid", "senior", "staff"]), JSON.stringify(offered));

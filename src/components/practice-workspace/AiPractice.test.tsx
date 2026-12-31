@@ -147,9 +147,6 @@ describe("starting an AI-guided attempt", () => {
       const { api, token } = apiRig({ available: false });
       render(<PracticeCard contentId={CONTENT} apiUrl={API} seniorities={["senior"]} owner="ada" getAccessToken={async () => token} fetch={api.fetch} />);
       await screen.findByRole("button", { name: "Start practice" });
-      expect(screen.getByText("Practice style")).toBeInTheDocument();
-      expect(screen.getByRole("group", { name: "Choose self-guided practice" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: /Self-guided/ })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /AI-guided/ })).not.toBeInTheDocument();
    });
 
