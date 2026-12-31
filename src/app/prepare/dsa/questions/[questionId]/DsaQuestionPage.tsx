@@ -290,7 +290,7 @@ function StartedQuestion({
 
          <div className="mt-6 grid gap-8 md:grid-cols-2">
             <div className={mobileTab === "help" ? "hidden md:block" : ""}>
-               <YourWork read={read} repository={repository} ownerId={ownerId} onChanged={onChanged} />
+               <YourWork key={ownerId ?? "signed-out"} read={read} repository={repository} ownerId={ownerId} onChanged={onChanged} />
             </div>
             <div className={mobileTab === "work" ? "hidden md:block" : ""}>
                {helpHidden ? (

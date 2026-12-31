@@ -248,6 +248,30 @@ describe("question page — integrator review round", () => {
       await waitFor(() => expect(screen.getByLabelText(/your code/i)).toHaveValue("owner a work"));
    });
 
+   it("an account switch on the mounted page never carries the draft across", async () => {
+      const fixture = await startQuestion();
+      window.localStorage.setItem("in-dsa-draft:owner-b:IN-DSA-901", "owner b earlier work");
+      const { rerender } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="owner-a" />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "owner a work in progress" } });
+      await waitFor(() => expect(window.localStorage.getItem("in-dsa-draft:owner-a:IN-DSA-901")).toBe("owner a work in progress"));
+      rerender(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="owner-b" />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toHaveValue("owner b earlier work"));
+      expect(window.localStorage.getItem("in-dsa-draft:owner-b:IN-DSA-901")).toBe("owner b earlier work");
+      expect(window.localStorage.getItem("in-dsa-draft:owner-a:IN-DSA-901")).toBe("owner a work in progress");
+   });
+
+   it("an account switch to a draftless account starts empty and untouched", async () => {
+      const fixture = await startQuestion();
+      const { rerender } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="owner-a" />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "owner a private text" } });
+      await waitFor(() => expect(window.localStorage.getItem("in-dsa-draft:owner-a:IN-DSA-901")).toBe("owner a private text"));
+      rerender(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="owner-c" />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toHaveValue(""));
+      expect(window.localStorage.getItem("in-dsa-draft:owner-c:IN-DSA-901")).toBeNull();
+   });
+
    it("an emptied box removes the draft", async () => {
       const fixture = await startQuestion();
       render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" />);
