@@ -47,6 +47,17 @@ describe("memory comparison names", () => {
       expect(matches.referenceToLearner.has("r1")).toBe(true);
    });
 
+   it("reads visible learner parts, connections and notes in rendered order without hidden artifacts", () => {
+      const draft = positionedDraft(["API", "Store"]);
+      const [api, store] = draft.graph.nodes;
+      api.explanation = "Receives the request.";
+      draft.graph.edges.push({ id: newId("e", 2000), from: api.id, to: store.id, kind: "request", tag: "writes", explanation: "Stores the request." });
+      const text = learnerGraphText(draft).join(" ");
+      expect(text).toContain("API is a service. Note: Receives the request.");
+      expect(text).toContain("API has a request connection to Store named writes. Note: Stores the request.");
+      expect(text).not.toContain("graph_hash");
+   });
+
    it("describes an empty finished drawing honestly", () => {
       expect(learnerGraphText({ graph: { schema: "in.arch-graph/1", nodes: [], edges: [], boundaries: [] }, layout: { nodes: {}, edges: {} } })).toEqual(["The drawing has no parts."]);
    });
