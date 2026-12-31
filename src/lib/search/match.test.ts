@@ -36,6 +36,13 @@ describe("searchRows", () => {
       expect(titles("cache zebra", rows)).toEqual([]);
       expect(titles("   ", rows)).toEqual([]);
    });
+
+   it("never matches on the internal practice tags, which are not topics a reader can search", () => {
+      const tagged = [row("Feed ranking", { tags: ["practice-ready", "practice-ai-ready", "serving"] })];
+      expect(titles("practice", tagged)).toEqual([]);
+      expect(titles("practice ready", tagged)).toEqual([]);
+      expect(titles("serving", tagged)).toEqual(["Feed ranking"]);
+   });
 });
 
 describe("highlight", () => {
