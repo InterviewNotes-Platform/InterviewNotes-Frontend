@@ -4017,9 +4017,9 @@
       ]
     },
     {
-      "id": "problem.memory-diagram-e2e",
+      "id": "problem.zz-memory-diagram-e2e",
       "type": "problem",
-      "slug": "memory-diagram-e2e",
+      "slug": "zz-memory-diagram-e2e",
       "title": "Memory Diagram Fixture Problem",
       "summary": "Synthetic Problem for draw-from-memory browser evidence only.",
       "tags": [
@@ -4082,7 +4082,7 @@
         "kind_version": 1,
         "owner": {
           "owner_type": "problem",
-          "owner_id": "problem.memory-diagram-e2e"
+          "owner_id": "problem.zz-memory-diagram-e2e"
         },
         "access": {
           "static_diagram": "free",

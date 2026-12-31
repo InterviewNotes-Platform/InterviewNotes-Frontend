@@ -6,8 +6,8 @@ import { createMemoryDiagramFakeApi } from "../../../src/lib/memory-diagrams/fak
  * and `/me/prep/preparation/memory-diagrams*` is the frontend's own in-memory contract double; no real service is reached.
  */
 
-const CONTENT_ID = "problem.memory-diagram-e2e";
-const ROUTE = "/problems/memory-diagram-e2e";
+const CONTENT_ID = "problem.zz-memory-diagram-e2e";
+const ROUTE = "/problems/zz-memory-diagram-e2e";
 const cors = {
    "access-control-allow-origin": "*",
    "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
