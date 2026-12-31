@@ -362,3 +362,22 @@ describe("the before view's page chrome", () => {
       expect(screen.getByRole("link", { name: "Skip to writing" })).toBeInTheDocument();
    }, 20000);
 });
+
+describe("the drawing's full screen and the before view", () => {
+   it("Alt+F does not open the hidden board over the before view", async () => {
+      const rig = await seedInterview();
+      rig.store.ageAttempt(rig.id, 210_000);
+      await renderAttempt(rig);
+      await screen.findByTestId("changed-constraint-bar");
+      fireEvent.click(screen.getAllByRole("button", { name: "Got it" })[0]);
+      // Before the view is up, Alt+F is the board's own business — the control proving the wiring works here.
+      fireEvent.keyDown(document, { key: "f", code: "KeyF", altKey: true });
+      expect(screen.getByRole("dialog", { name: "Your drawing, full screen" })).toBeInTheDocument();
+      fireEvent.keyDown(document, { key: "Escape" });
+      fireEvent.click(screen.getAllByRole("button", { name: "See before" })[0]);
+      await screen.findByText("From before the change. You can look, not edit.");
+      fireEvent.keyDown(document, { key: "f", code: "KeyF", altKey: true });
+      // An invisible dialog over the before view would inert it, Back to now included: it must never open.
+      expect(screen.queryByRole("dialog", { name: "Your drawing, full screen" })).not.toBeInTheDocument();
+   }, 20000);
+});

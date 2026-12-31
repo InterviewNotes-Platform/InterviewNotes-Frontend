@@ -21,6 +21,16 @@ export function usePhoneWidth(): boolean {
    );
 }
 
+// The before view hides the whole workspace rather than unmounting it: the hook lives on, so the keyboard path must
+// answer for the board the learner can actually see. A hidden board that still opened would put an invisible dialog
+// over the before view and inert it — Back to now included.
+const boardHidden = (el: HTMLElement | null) => {
+   for (let node: HTMLElement | null = el; node; node = node.parentElement) {
+      if (node.hidden || node.classList.contains("hidden")) return true;
+   }
+   return false;
+};
+
 const typingIn = (target: EventTarget | null) =>
    target instanceof Element && (target.matches("input, textarea, select, [contenteditable=''], [contenteditable='true']") || !!target.closest("[contenteditable='true']"));
 
@@ -46,6 +56,7 @@ export function useFullscreenBoard() {
    }, []);
 
    const show = useCallback(() => {
+      if (boardHidden(containerRef.current)) return;
       setOpen(true);
       // Only a computer asks for the real fullscreen: on a phone the design turns the sheet instead, and the request
       // would fail or, worse, succeed and trap the rotation inside the browser's own chrome.
