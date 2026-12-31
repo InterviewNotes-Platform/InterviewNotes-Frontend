@@ -341,9 +341,9 @@ describe("question page — draft preservation during a save", () => {
          release = resolve;
       });
       const original = fixture.createSubmission.bind(fixture);
-      fixture.createSubmission = (async (...args: never[]) => {
+      fixture.createSubmission = (async (rowId: string, input: never) => {
          await gate;
-         return (original as never)(...args);
+         return original(rowId, input);
       }) as never;
       render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" />);
       await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
