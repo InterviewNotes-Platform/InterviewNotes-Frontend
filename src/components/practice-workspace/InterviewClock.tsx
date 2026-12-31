@@ -38,7 +38,7 @@ export function InterviewClock({ read }: { read: TimerRead }) {
 /** What an interview attempt says once the deadline passes: the work is kept and submit stays open, exactly the server rule. */
 export function TimeUpNote() {
    return (
-      <p role="note" className="mt-3 mb-0 rounded-lg border border-border bg-surface p-4 text-body">
+      <p role="status" className="mt-3 mb-0 rounded-lg border border-border bg-surface p-4 text-body">
          Time is up. Nothing is lost — you can keep working and submit when you are ready. Finishing over time is recorded with the attempt, not hidden.
       </p>
    );
