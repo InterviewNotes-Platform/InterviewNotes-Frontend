@@ -20,6 +20,10 @@ vi.mock("@/components/practice-graph/DiagramEditor", async () => {
       default: () => null,
    };
 });
+vi.mock("@/components/practice-graph/CanvasView", async () => {
+   const { createElement } = await import("react");
+   return { CanvasView: () => createElement("div", { "data-baseline-canvas-stub": "true" }) };
+});
 vi.mock("@/components/practice-workspace/MarginBoardLoader", async () => {
    const { MarginBoard } = await import("@/components/practice-workspace/MarginBoard");
    return { MarginBoardLoader: MarginBoard };

@@ -2,12 +2,22 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import dynamic from "next/dynamic";
 import { createDiagramEngine, type DiagramEngine } from "@/lib/practice-graph/diagramSave";
-import { DiagramEditorLoader } from "@/components/practice-graph/DiagramEditorLoader";
+import { useGraphEditorMaybe } from "@/components/practice-graph/useGraphEditor";
 import type { Position } from "@/lib/practice-workspace/types";
 import { STAGE_COPY, stageFields } from "@/lib/practice-workspace/stages";
 import type { ChangedConstraintState } from "./useChangedConstraint";
 import { usePracticeSession } from "./practiceSession";
+
+const LazyBaselineCanvas = dynamic(() => import("./BaselineCanvas").then((module) => module.BaselineCanvas), {
+   ssr: false,
+   loading: () => (
+      <p role="status" className="py-12 text-center text-body text-muted-foreground">
+         Loading the design canvas…
+      </p>
+   ),
+});
 
 /**
  * The frozen pre-release baseline, read-only end to end: "From before the change. You can look, not edit." The drawing
@@ -22,6 +32,7 @@ export function BaselineView({ change, onBack }: { change: ChangedConstraintStat
       change.loadBaseline();
    }, [change]);
    const baseline = change.baseline;
+   const editor = useGraphEditorMaybe(engine, true);
    useEffect(() => {
       if (!baseline || baseline === "loading" || baseline === "failed") return;
       // The engine is built off the render path, exactly as the review page's read-only diagram builds its own.
@@ -74,7 +85,7 @@ export function BaselineView({ change, onBack }: { change: ChangedConstraintStat
             </div>
          ) : (
             <>
-               <div className="min-h-[24rem] rounded-lg border border-border">{engine ? <DiagramEditorLoader engine={engine} refusal={null} readOnly variant="split" /> : null}</div>
+               <div className="min-h-[24rem] rounded-lg border border-border">{editor ? <LazyBaselineCanvas editor={editor} /> : null}</div>
                <div className="grid gap-4">
                   {(Object.keys(baseline.stage_fields) as Position[]).map((position) => {
                      const fields = baseline.stage_fields[position] ?? {};
