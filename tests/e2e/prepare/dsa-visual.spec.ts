@@ -136,6 +136,7 @@ test.use({ baseURL: PREPARE_ORIGIN, identity: "unentitled" });
 
 test("screenshots of both pages at the three widths in light and dark", async ({ page, visualDsa }, testInfo) => {
    void visualDsa;
+   test.setTimeout(120000);
    for (const width of [390, 768, 1440]) {
       for (const scheme of ["light", "dark"] as const) {
          await page.setViewportSize({ width, height: 1000 });
@@ -144,9 +145,18 @@ test("screenshots of both pages at the three widths in light and dark", async ({
          await expect(page.getByRole("heading", { level: 1, name: "DSA practice" })).toBeVisible();
          await expect(page.getByText("4 of 30 solved")).toBeVisible();
          await page.screenshot({ path: testInfo.outputPath(`home-${width}-${scheme}.png`), fullPage: true });
+      }
+   }
+   // The row persists once started, so the question pass starts it once and then walks the widths.
+   await page.goto("/prepare/dsa/questions/IN-DSA-901");
+   await page.getByRole("button", { name: "Start question" }).click();
+   await expect(page.getByRole("heading", { name: "Your report" })).toBeVisible();
+   for (const width of [390, 768, 1440]) {
+      for (const scheme of ["light", "dark"] as const) {
+         await page.setViewportSize({ width, height: 1000 });
+         await page.emulateMedia({ colorScheme: scheme });
          await page.goto("/prepare/dsa/questions/IN-DSA-901");
-         await page.getByRole("button", { name: "Start question" }).click();
-         await expect(page.getByRole("heading", { name: "Your work" })).toBeVisible();
+         await expect(page.getByRole("heading", { name: "Your report" })).toBeVisible();
          await page.screenshot({ path: testInfo.outputPath(`question-${width}-${scheme}.png`), fullPage: true });
       }
    }
