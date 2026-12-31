@@ -87,6 +87,21 @@ describe("memory diagram entry", () => {
       expect(await screen.findByText("You can keep 100 drawings. Delete one before starting another.")).toBeInTheDocument();
    });
 
+   it("disappears when the server says the memory-diagram feature is off", async () => {
+      const api = createMemoryDiagramFakeApi();
+      const disabled: typeof fetch = async (input, init) => {
+         if (String(input).includes("/memory-diagrams?") && (!init || !init.method || init.method === "GET")) {
+            return new Response(JSON.stringify({ code: "preparation_feature_disabled" }), { status: 403, headers: { "content-type": "application/json" } });
+         }
+         return api.fetch(input, init);
+      };
+      rig(disabled);
+      await screen.findByText("Draw this from memory");
+      await vi.waitFor(() => expect(screen.queryByText("Draw this from memory")).toBeNull());
+      expect(screen.queryByRole("button", { name: "Start" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Continue" })).toBeNull();
+   });
+
    it("never guesses Start or a limit cause when the bounded list cannot be read", async () => {
       const api = createMemoryDiagramFakeApi();
       let failures = 1;

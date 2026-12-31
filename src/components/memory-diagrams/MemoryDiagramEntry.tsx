@@ -19,7 +19,7 @@ interface Props {
    getAccessToken?: () => Promise<string | null>;
 }
 
-type ListState = { kind: "idle" } | { kind: "loading" } | { kind: "failed" } | { kind: "ready"; value: MemoryDiagramAttemptList };
+type ListState = { kind: "idle" } | { kind: "loading" } | { kind: "failed" } | { kind: "disabled" } | { kind: "ready"; value: MemoryDiagramAttemptList };
 
 /** The quiet entry under an eligible served diagram. It reads the complete bounded list before deciding
     Start, Continue or a limit explanation; a failed read never guesses. */
@@ -41,6 +41,7 @@ export function MemoryDiagramEntry({ contentId, interactionId, title, apiUrl, fe
       client?.listAttempts({ limit: 100, offset: 0 }).then((result) => {
          if (!live) return;
          if (result.status === "ok") setList({ kind: "ready", value: result.data });
+         else if (result.status === "disabled") setList({ kind: "disabled" });
          else setList({ kind: "failed" });
       });
       return () => {
@@ -50,6 +51,9 @@ export function MemoryDiagramEntry({ contentId, interactionId, title, apiUrl, fe
 
    if (!memoryDiagramEnabled()) return null;
    if (!client) return null;
+   // The server flag is a second condition. Once the bounded read says it is off, the entry disappears
+   // rather than promising an unavailable server feature.
+   if (list.kind === "disabled") return null;
 
 
 
