@@ -209,10 +209,15 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
 
    // Choosing to write on a phone returns the page upright (contract §5.1): leave full screen; the selection stays,
    // so the margin — unfolded here — opens the same part's note for writing.
-   const writeUpright = useCallback(() => {
-      fsClose();
-      onFoldMargin(false);
-   }, [fsClose, onFoldMargin]);
+   const writeUpright = useCallback(
+      (id: string) => {
+         fsClose();
+         // The same channel a toolbar add uses: the margin unfolds, yields the Outline to the notes and opens this
+         // part's entry — landing on the Outline instead would leave the note the learner asked for nowhere.
+         onNamingAdd(id);
+      },
+      [fsClose, onNamingAdd],
+   );
 
    const openSlip = useCallback(
       (id: string) => {
@@ -269,7 +274,7 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
                )}
             </div>
             {slipNode && editor ? (
-               <SlipNote editor={editor} node={slipNode} locked={readOnly} phone={fsPhone} onClose={() => editor.select(null)} onWrite={writeUpright} />
+               <SlipNote editor={editor} node={slipNode} locked={readOnly} phone={fsPhone} onClose={() => editor.select(null)} onWrite={() => writeUpright(slipNode.id)} />
             ) : null}
             <MarginPanel
                editor={editor}
