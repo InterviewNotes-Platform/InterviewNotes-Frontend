@@ -57,6 +57,47 @@ export type Signin = "checking" | "signed-in" | "signed-out" | "check-failed";
  * app — a construction that throws in an unconfigured build and a network-failed refresh both read as
  * "check-failed", an ended session as cleanly signed out.
  */
+/**
+ * The signed-in owner's id, for keying device-local state (drafts) to the account that wrote it:
+ * null until the session resolves and whenever it has not. Same getSession chain as useSignin.
+ */
+export function useOwnerId(): string | null {
+   const [owner, setOwner] = useState<string | null>(null);
+   useEffect(() => {
+      let live = true;
+      let unsubscribe: (() => void) | undefined;
+      Promise.resolve()
+         .then(() => createClient().auth.getSession())
+         .then(({ data }) => {
+            if (live) setOwner(data.session?.user?.id ?? null);
+         })
+         .catch(() => {});
+      // An account switch in any tab replaces the owner: device-local drafts keyed to the old
+      // account must stop being read or written the moment the session changes.
+      Promise.resolve()
+         .then(() =>
+            createClient().auth.onAuthStateChange((_event, session) => {
+               if (live) setOwner(session?.user?.id ?? null);
+            })
+         )
+         .then((result) => {
+            if (!result) return;
+            const subscription = result.data.subscription;
+            if (!live) {
+               subscription.unsubscribe();
+               return;
+            }
+            unsubscribe = () => subscription.unsubscribe();
+         })
+         .catch(() => {});
+      return () => {
+         live = false;
+         unsubscribe?.();
+      };
+   }, []);
+   return owner;
+}
+
 export function useSignin(): Signin {
    return useSigninIdentity().signin;
 }
