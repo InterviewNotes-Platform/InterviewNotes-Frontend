@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-const PHONE = "(max-width: 767px)";
+// A phone in either orientation (contract §5.1): portrait width, or the shallow height a phone shows turned sideways.
+// Width alone flips false the moment the learner physically rotates into the very landscape the sheet imitates — and
+// with it the read-only looking glass. The height bound stays clear of tablets and laptops even in small windows.
+const PHONE = "(max-width: 767px), (orientation: landscape) and (max-height: 500px)";
 
 // jsdom carries no matchMedia: an unimplemented platform means no phone width, not a crash.
 const phoneQuery = () => (typeof window.matchMedia === "function" ? window.matchMedia(PHONE) : null);
