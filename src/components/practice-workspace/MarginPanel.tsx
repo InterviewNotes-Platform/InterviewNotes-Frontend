@@ -43,6 +43,9 @@ interface Props {
    previous: Position | null;
    next: Position | null;
    onGo: (position: Position) => void;
+   /** In full screen the margin is the strip: a part's icon opens its note in the slip beside the drawing, never the page's margin. */
+   fullscreen?: boolean;
+   onOpenSlip?: (nodeId: string) => void;
 }
 
 const nextStatus = (draft: StageDraft, value: string): StageStatus => (draft.status === "not_started" && value.trim() !== "" ? "in_progress" : draft.status);
@@ -109,7 +112,7 @@ function StageFieldEntry({
  * whose note is open — the edges listed here are the entry's own outgoing edges by construction, never captured
  * from a part that was picked or dragged afterwards. On a phone the list sits above the note text.
  */
-function NoteArrows({ editor, node, locked }: { editor: GraphEditor; node: DNode; locked: boolean }) {
+export function NoteArrows({ editor, node, locked }: { editor: GraphEditor; node: DNode; locked: boolean }) {
    const [picking, setPicking] = useState(false);
    const outgoing = editor.draft.graph.edges.filter((edge) => edge.from === node.id);
    const targets = new Set(outgoing.map((edge) => edge.to));
@@ -186,7 +189,7 @@ function NoteArrows({ editor, node, locked }: { editor: GraphEditor; node: DNode
  * entry picks the part. The Outline (the contract's keyboard and phone editing surface, §5.4) is the margin's second view.
  * Folding hands the room to the drawing and never loses text.
  */
-export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly, mlSubsections, guide, challenge, ownQuestionsSaved, confirmLargeDelete, folded, onFold, namingNonce, namingId, unfoldNonce, previous, next, onGo, openOutlineRef }: Props) {
+export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly, mlSubsections, guide, challenge, ownQuestionsSaved, confirmLargeDelete, folded, onFold, namingNonce, namingId, unfoldNonce, previous, next, onGo, openOutlineRef, fullscreen, onOpenSlip }: Props) {
    const [view, setView] = useState<"notes" | "outline">("notes");
    const effectiveView = editor ? view : "notes";
    const [openEntry, setOpenEntry] = useState<string | null>(() => `field:${withSavedFields(stageFields(position, mlSubsections), stageEngine.getSnapshot().saved.fields)[0]?.key}`);
@@ -278,7 +281,7 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
          stage.phase === "conflict" ||
          (stage.phase === "terminal" && (Object.keys(diffStage(stage.draft, stage.saved)?.set_fields ?? {}).length > 0 || !!stage.note));
       return (
-         <aside aria-label="Notes in the margin" className="flex w-full flex-row flex-wrap items-center gap-1 border-t border-border px-2 py-2 md:w-12 md:shrink-0 md:flex-col md:flex-nowrap md:border-t-0 md:border-l md:px-0">
+         <aside aria-label="Notes in the margin" className={fullscreen ? "flex w-12 shrink-0 flex-col flex-nowrap items-center gap-1 border-l border-border px-0 py-2" : "flex w-full flex-row flex-wrap items-center gap-1 border-t border-border px-2 py-2 md:w-12 md:shrink-0 md:flex-col md:flex-nowrap md:border-t-0 md:border-l md:px-0"}>
             <h2 className="m-0 w-full px-1 text-supporting font-semibold tracking-wide text-muted-foreground uppercase md:sr-only">Your notes</h2>
             <button type="button" aria-label="Open the margin" aria-expanded="false" onClick={() => onFold(false)} className="flex min-h-11 items-center justify-center gap-1 rounded-lg px-2 text-muted-foreground transition-micro hover:bg-surface hover:text-foreground md:min-w-11 md:px-0">
                <ChevronsLeft aria-hidden="true" className="size-4 max-md:rotate-90" />
@@ -297,6 +300,10 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
                   title={nodeName(node.label, node.type)}
                   className="flex min-h-11 min-w-11 items-center justify-center rounded-lg transition-micro hover:bg-surface"
                   onClick={() => {
+                     if (fullscreen) {
+                        onOpenSlip?.(node.id);
+                        return;
+                     }
                      onFold(false);
                      setView("notes");
                      editor?.select({ kind: "node", id: node.id });
@@ -314,7 +321,7 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
    const selectionExtra = selection && selection.kind !== "node" ? selection : null;
 
    return (
-      <aside aria-label="Notes in the margin" id="practice-notes-panel" className="flex min-h-0 w-full flex-col border-l border-border lg:w-[22rem] lg:shrink-0" data-margin-panel="">
+      <aside aria-label="Notes in the margin" id="practice-notes-panel" className={fullscreen ? "flex min-h-0 w-72 shrink-0 flex-col border-l border-border sm:w-80" : "flex min-h-0 w-full flex-col border-l border-border lg:w-[22rem] lg:shrink-0"} data-margin-panel="">
          <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
             <h2 className="m-0 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">In the margin</h2>
             <div className="flex items-center gap-1">

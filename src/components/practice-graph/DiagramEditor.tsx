@@ -46,6 +46,13 @@ const isTyping = (el: Element | null) => !!el && (el.matches("input, textarea, s
 
 type Focus = { kind: "node" | "edge"; id: string } | { kind: "field"; name: "label" | "explanation" } | { kind: "canvas" } | null;
 
+/** The full-screen bar's zoom controls, filled by the editor while it is mounted: the bar itself lives outside the canvas. */
+export interface ZoomBridge {
+   smaller: () => void;
+   fit: () => void;
+   bigger: () => void;
+}
+
 export interface DiagramEditorViewProps extends Omit<DiagramEditorProps, "engine" | "readOnly"> {
    /** The shared editor state, hoisted by the caller so the margin and the canvas never diverge. */
    editor: GraphEditor;
@@ -55,9 +62,13 @@ export interface DiagramEditorViewProps extends Omit<DiagramEditorProps, "engine
    onNamingAdd?: (id: string) => void;
    /** In margin arrangements the Outline lives in the margin, not this editor: "/" delegates there. */
    onOutlineRequest?: () => void;
+   /** Extra controls at the end of the tools row — the margin board's Full screen button. */
+   toolbarEnd?: ReactNode;
+   /** Filled with the canvas's zoom controls while the editor is mounted, so a bar outside it can reach them. */
+   zoomRef?: { current: ZoomBridge | null };
 }
 
-function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd, onOutlineRequest }: DiagramEditorViewProps) {
+function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd, onOutlineRequest, toolbarEnd, zoomRef }: DiagramEditorViewProps) {
    const ids = useId();
    const flow = useReactFlow();
    const narrow = useNarrow();
@@ -99,6 +110,20 @@ function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd
       (count: number) => window.confirm(`Deleting this component also deletes ${count - 1} connections. That is more than the ${LIMITS.max_tombstoned_elements} elements the server can keep for restoring, so once it is saved it cannot be undone. Delete it?`),
       [],
    );
+
+   // The full-screen bar lives outside the canvas but acts on its view: while the editor is mounted it lends the bar
+   // the zoom controls. Fit keeps the canvas's own padding; the wider cap is the full-screen design's (§5.1).
+   useEffect(() => {
+      if (!zoomRef) return;
+      zoomRef.current = {
+         smaller: () => void flow.zoomOut({ duration: 160 }),
+         bigger: () => void flow.zoomIn({ duration: 160 }),
+         fit: () => void flow.fitView({ padding: 0.2, maxZoom: 1.9, duration: 160 }),
+      };
+      return () => {
+         zoomRef.current = null;
+      };
+   }, [flow, zoomRef]);
 
    const addAtCenter = useCallback(
       (type: NodeType) => {
@@ -293,6 +318,7 @@ function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd
                </div>
             ) : null}
             <div className="pg-toolbar-end">
+               {toolbarEnd}
                <button type="button" className="pg-icon-button" onClick={editor.undo} disabled={!editor.canUndo} aria-label="Undo" aria-keyshortcuts="Control+Z Meta+Z">
                   <Undo2 aria-hidden="true" className="size-4" />
                </button>

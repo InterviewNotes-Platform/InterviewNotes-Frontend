@@ -2,16 +2,21 @@
 
 import dynamic from "next/dynamic";
 import { Component, useCallback, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { useGraphEditorMaybe } from "@/components/practice-graph/useGraphEditor";
-import type { DiagramEditorViewProps } from "@/components/practice-graph/DiagramEditor";
-import { LIMITS } from "@/lib/practice-graph/vocabulary";
+import { Maximize, Minimize, X, PenLine } from "lucide-react";
+import { useGraphEditorMaybe, type GraphEditor } from "@/components/practice-graph/useGraphEditor";
+import type { DiagramEditorViewProps, ZoomBridge } from "@/components/practice-graph/DiagramEditor";
+import { NodeFields } from "@/components/practice-graph/ElementFields";
+import { LIMITS, NODE_TYPE, nodeName } from "@/lib/practice-graph/vocabulary";
+import { Silhouette } from "@/components/practice-graph/silhouette";
+import type { DNode } from "@/lib/practice-graph/model";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { DiagramEngine, Refusal } from "@/lib/practice-graph/diagramSave";
 import type { MlSubsection } from "@/lib/practice-workspace/stages";
 import type { StageEngine } from "@/lib/practice-workspace/stageSave";
 import type { Position, ChallengeOut } from "@/lib/practice-workspace/types";
-import { MarginPanel } from "./MarginPanel";
+import { MarginPanel, NoteArrows } from "./MarginPanel";
+import { useFullscreenBoard } from "./useFullscreenBoard";
 // The canvas is the one piece of the board that needs `@xyflow/react`: it stays in its own lazy chunk, so nothing from
 // React Flow is in the margin chrome's chunk — the graph model and the editor state load with the workspace, the drawing
 // library only when the canvas actually mounts. One lazy payload per download attempt: a failed download rejects the
@@ -91,7 +96,81 @@ interface Props {
    onGo: (position: Position) => void;
 }
 
-function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, stageEngine, mlSubsections, guide, challenge, ownQuestionsSaved, marginFolded, onFoldMargin, naming, onNamingAdd, unfoldNonce, previous, next, onGo }: Omit<Props, "diagram" | "unfoldNonce"> & { unfoldNonce: number; marginFolded: boolean; onFoldMargin: (folded: boolean) => void; naming: { nonce: number; id: string | null }; onNamingAdd: (id: string) => void; editor: import("@/components/practice-graph/useGraphEditor").GraphEditor | null; diagram: MarginDiagram }) {
+/**
+ * The full-screen bar of the approved design: the Problem's title, the size group — smaller, fit, bigger — and Close.
+ * The zoom acts on the live canvas through the bridge the editor fills, so the bar never needs React Flow itself.
+ */
+function FullscreenBar({ title, zoom, closeRef, onClose }: { title: string; zoom: { current: ZoomBridge | null }; closeRef: { current: HTMLButtonElement | null }; onClose: () => void }) {
+   return (
+      <div className="flex min-h-12 shrink-0 items-center gap-2 border-b border-border px-3" data-fullscreen-bar="">
+         <h2 className="m-0 mr-auto min-w-0 truncate font-[family-name:Iowan_Old_Style,Palatino_Linotype,Palatino,Book_Antiqua,Georgia,serif] text-body font-semibold">{title}</h2>
+         <span role="group" aria-label="Size" className="flex rounded-lg border border-border">
+            <button type="button" aria-label="Smaller" onClick={() => zoom.current?.smaller()} className="flex min-h-11 min-w-11 items-center justify-center rounded-l-lg text-muted-foreground transition-micro hover:bg-surface hover:text-foreground">
+               <svg className="size-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true" focusable="false">
+                  <path d="M3 8h10" />
+               </svg>
+            </button>
+            <button type="button" aria-label="Fit to the screen" onClick={() => zoom.current?.fit()} className="flex min-h-11 items-center border-x border-border px-3 text-body font-medium text-muted-foreground transition-micro hover:bg-surface hover:text-foreground">
+               Fit
+            </button>
+            <button type="button" aria-label="Bigger" onClick={() => zoom.current?.bigger()} className="flex min-h-11 min-w-11 items-center justify-center rounded-r-lg text-muted-foreground transition-micro hover:bg-surface hover:text-foreground">
+               <svg className="size-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true" focusable="false">
+                  <path d="M3 8h10M8 3v10" />
+               </svg>
+            </button>
+         </span>
+         <button ref={closeRef} type="button" onClick={onClose} className="flex min-h-11 items-center gap-1.5 rounded-lg border border-border px-3 text-body font-medium text-muted-foreground transition-micro hover:bg-surface hover:text-foreground">
+            <Minimize aria-hidden="true" className="size-4" />
+            Close
+         </button>
+      </div>
+   );
+}
+
+/**
+ * The full-screen note (the design's slip): the picked part's note beside the drawing, one press away from the strip,
+ * with the drawing making room for it as an inline panel rather than covering anything. On a computer it is the note
+ * itself — same fields, same draft as the margin. On a phone full screen is for looking and reading: the note reads
+ * and choosing to write returns the page upright, with the part's note open in the margin (contract §5.1).
+ */
+function SlipNote({ editor, node, locked, phone, onClose, onWrite }: { editor: GraphEditor; node: DNode; locked: boolean; phone: boolean; onClose: () => void; onWrite: () => void }) {
+   const confirmLargeDelete = useCallback(
+      (count: number) => window.confirm(`Deleting this component also deletes ${count - 1} connections. That is more than the ${LIMITS.max_tombstoned_elements} elements the server can keep for restoring, so once it is saved it cannot be undone. Delete it?`),
+      [],
+   );
+   const name = nodeName(node.label, node.type);
+   return (
+      <section aria-label={`Note: ${name}`} data-fullscreen-slip="" className="flex w-72 shrink-0 flex-col overflow-y-auto border-l border-border bg-surface sm:w-80">
+         <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+            <svg className="size-5 shrink-0 text-muted-foreground" viewBox={`-2 -2 ${NODE_TYPE[node.type].w + 4} ${NODE_TYPE[node.type].h + 4}`} aria-hidden="true" focusable="false">
+               <Silhouette type={node.type} w={NODE_TYPE[node.type].w} h={NODE_TYPE[node.type].h} />
+            </svg>
+            <h3 className="m-0 min-w-0 flex-1 truncate text-body font-semibold text-foreground">{name}</h3>
+            <button type="button" aria-label="Close this note" onClick={onClose} className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted-foreground transition-micro hover:bg-background hover:text-foreground">
+               <X aria-hidden="true" className="size-4" />
+            </button>
+         </div>
+         {phone ? (
+            <div className="grid gap-3 px-3 py-3">
+               <p className={cn("m-0 text-body leading-relaxed", !node.explanation.trim() && "italic text-muted-foreground")}>{node.explanation.trim() || "No note yet."}</p>
+               {!locked ? (
+                  <Button type="button" variant="outline" className="min-h-11 gap-2" onClick={onWrite}>
+                     <PenLine aria-hidden="true" className="size-4" />
+                     Write
+                  </Button>
+               ) : null}
+            </div>
+         ) : (
+            <div className="px-3 py-3">
+               <NoteArrows editor={editor} node={node} locked={locked} />
+               <NodeFields key={node.id} editor={editor} id={node.id} onEscape={() => document.querySelector<HTMLElement>(".pg-canvas")?.focus()} confirmLargeDelete={confirmLargeDelete} />
+            </div>
+         )}
+      </section>
+   );
+}
+
+function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, stageEngine, mlSubsections, guide, challenge, ownQuestionsSaved, marginFolded, onFoldMargin, naming, onNamingAdd, unfoldNonce, previous, next, onGo }: Omit<Props, "diagram" | "unfoldNonce"> & { unfoldNonce: number; marginFolded: boolean; onFoldMargin: (folded: boolean) => void; naming: { nonce: number; id: string | null }; onNamingAdd: (id: string) => void; editor: GraphEditor | null; diagram: MarginDiagram }) {
    const confirmLargeDelete = useCallback(
       (count: number) => window.confirm(`Deleting this component also deletes ${count - 1} connections. That is more than the ${LIMITS.max_tombstoned_elements} elements the server can keep for restoring, so once it is saved it cannot be undone. Delete it?`),
       [],
@@ -102,24 +181,111 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
    // module's own, so the ordinary path creates nothing. The initializer form is not optional: the state value is itself a
    // function component, and the direct form would have React call it as the initializer instead of storing it.
    const [LazyCanvas, setLazyCanvas] = useState<ComponentType<DiagramEditorViewProps & { refusal: Refusal | null }>>(() => LazyMarginCanvas);
+
+   const { open: fsOpen, phone: fsPhone, show: fsShow, close: fsClose, containerRef: fsContainerRef, openButtonRef: fsOpenButtonRef, closeButtonRef: fsCloseButtonRef } = useFullscreenBoard();
+   const zoomRef = useRef<ZoomBridge | null>(null);
+   // Entering full screen folds the margin to its strip, whatever the width: the full screen is the drawing's, and the
+   // notes stay one press away in the strip and the slip. Leaving does not second-guess the learner's own unfolding.
+   const [entered, setEntered] = useState(false);
+   if (fsOpen && !entered) {
+      setEntered(true);
+      if (!marginFolded) onFoldMargin(true);
+   }
+   if (!fsOpen && entered) setEntered(false);
+
+   // The slip follows the canvas selection exactly the way the margin's entries do: picking a part opens its note,
+   // closing the note clears the pick. Only in full screen — outside it the margin itself answers the selection.
+   const selection = editor?.selection ?? null;
+   const slipNode = fsOpen && selection?.kind === "node" ? (editor?.draft.graph.nodes.find((node) => node.id === selection.id) ?? null) : null;
+
+   // Choosing to write on a phone returns the page upright (contract §5.1): leave full screen; the selection stays,
+   // so the margin — unfolded here — opens the same part's note for writing.
+   const writeUpright = useCallback(() => {
+      fsClose();
+      onFoldMargin(false);
+   }, [fsClose, onFoldMargin]);
+
+   const openSlip = useCallback(
+      (id: string) => {
+         editor?.select({ kind: "node", id });
+      },
+      [editor],
+   );
+
+   const fullScreenButton = fsOpen ? undefined : (
+      <button
+         ref={fsOpenButtonRef}
+         type="button"
+         className="pg-icon-button"
+         aria-label="Full screen"
+         title="Full screen (Alt+F)"
+         aria-keyshortcuts="Alt+F"
+         onClick={fsShow}
+      >
+         <Maximize aria-hidden="true" className="size-4" />
+      </button>
+   );
+
    return (
-      <div className={cn("flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-background", marginFolded ? "md:flex-row" : "lg:flex-row")} data-margin-board="">
-         <div className="min-w-0 flex-1">
-            {diagram.kind === "ready" && editor ? (
-               <CanvasDownloadBoundary onRetry={() => setLazyCanvas(() => createLazyMarginCanvas())}>
-                  <LazyCanvas editor={editor} refusal={diagram.refusal} variant="design" canvasOverlay={canvasOverlay} hideSide onNamingAdd={onNamingAdd} onOutlineRequest={() => openOutlineRef.current?.()} />
-               </CanvasDownloadBoundary>
-            ) : diagram.kind === "failed" ? (
-               <CanvasFailure retry={diagram.retry} />
-            ) : (
-               <div className="grid h-full place-items-center p-6">
-                  <p role="status" className="py-12 text-center text-body text-muted-foreground">
-                     Loading your diagram…
-                  </p>
-               </div>
-            )}
+      <div
+         ref={fsContainerRef}
+         role={fsOpen ? "dialog" : undefined}
+         aria-modal={fsOpen || undefined}
+         aria-label={fsOpen ? "Your drawing, full screen" : undefined}
+         className={cn(
+            "flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-background",
+            fsOpen && "fixed inset-0 z-50 rounded-none border-0",
+            // On a phone full screen turns to landscape: the whole sheet rotates, so the drawing gets the long axis
+            // while the phone stays upright in the hand. In landscape it simply fills the screen.
+            fsOpen && fsPhone && "pgh-fs-phone",
+         )}
+         data-margin-board=""
+         data-fullscreen={fsOpen || undefined}
+      >
+         {fsOpen ? <FullscreenBar title={challenge?.title ?? "Practice attempt"} zoom={zoomRef} closeRef={fsCloseButtonRef} onClose={fsClose} /> : null}
+         <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col", marginFolded || fsOpen ? "md:flex-row" : "lg:flex-row", fsOpen && "flex-row")}>
+            <div className="min-w-0 flex-1">
+               {diagram.kind === "ready" && editor ? (
+                  <CanvasDownloadBoundary onRetry={() => setLazyCanvas(() => createLazyMarginCanvas())}>
+                     <LazyCanvas editor={editor} refusal={diagram.refusal} variant="design" canvasOverlay={canvasOverlay} hideSide onNamingAdd={onNamingAdd} onOutlineRequest={() => openOutlineRef.current?.()} toolbarEnd={fullScreenButton} zoomRef={zoomRef} />
+                  </CanvasDownloadBoundary>
+               ) : diagram.kind === "failed" ? (
+                  <CanvasFailure retry={diagram.retry} />
+               ) : (
+                  <div className="grid h-full place-items-center p-6">
+                     <p role="status" className="py-12 text-center text-body text-muted-foreground">
+                        Loading your diagram…
+                     </p>
+                  </div>
+               )}
+            </div>
+            {slipNode && editor ? (
+               <SlipNote editor={editor} node={slipNode} locked={readOnly} phone={fsPhone} onClose={() => editor.select(null)} onWrite={writeUpright} />
+            ) : null}
+            <MarginPanel
+               editor={editor}
+               readOnly={readOnly}
+               confirmLargeDelete={confirmLargeDelete}
+               attemptId={attemptId}
+               position={position}
+               stageEngine={stageEngine}
+               mlSubsections={mlSubsections}
+               guide={guide}
+               challenge={challenge}
+               ownQuestionsSaved={ownQuestionsSaved}
+               folded={marginFolded}
+               onFold={onFoldMargin}
+               namingNonce={naming.nonce}
+               namingId={naming.id}
+               unfoldNonce={unfoldNonce}
+               openOutlineRef={openOutlineRef}
+               previous={previous}
+               next={next}
+               onGo={onGo}
+               fullscreen={fsOpen}
+               onOpenSlip={openSlip}
+            />
          </div>
-         <MarginPanel editor={editor} readOnly={readOnly} confirmLargeDelete={confirmLargeDelete} attemptId={attemptId} position={position} stageEngine={stageEngine} mlSubsections={mlSubsections} guide={guide} challenge={challenge} ownQuestionsSaved={ownQuestionsSaved} folded={marginFolded} onFold={onFoldMargin} namingNonce={naming.nonce} namingId={naming.id} unfoldNonce={unfoldNonce} openOutlineRef={openOutlineRef} previous={previous} next={next} onGo={onGo} />
       </div>
    );
 }
