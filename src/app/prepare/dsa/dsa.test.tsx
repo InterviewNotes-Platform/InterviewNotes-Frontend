@@ -135,6 +135,16 @@ describe("question page — help gates", () => {
       await waitFor(() => expect(screen.getByText(/synthetic solution/)).toBeInTheDocument());
    });
 
+   it("learning mode keeps the deeper guidance behind the open while the pattern stays free", async () => {
+      const fixture = await startQuestion();
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} />);
+      await waitFor(() => expect(screen.getByText(/The pattern is/)).toBeInTheDocument());
+      expect(screen.queryByText(/synthetic invariant/i)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Open the guidance" }));
+      fireEvent.click(screen.getByRole("button", { name: "Open the guidance" }));
+      await waitFor(() => expect(screen.getByText(/A synthetic invariant/)).toBeInTheDocument());
+   });
+
    it("interview mode hides the pattern behind the guidance confirm", async () => {
       const fixture = await startQuestion();
       window.localStorage.setItem("in-dsa-mode", "interview");

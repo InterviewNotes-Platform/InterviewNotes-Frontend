@@ -694,7 +694,7 @@ function HelpPanel({
             </div>
          ) : null}
 
-         {mode === "interview" && !guidanceOpen ? (
+         {!guidanceOpen ? (
             <div className="mt-3">
                <button
                   type="button"
@@ -784,8 +784,7 @@ function HelpPanel({
             {hintCount > 0 && hintDepth === 0 ? <p className="mt-2 text-sm text-muted-foreground">Hints open one at a time, in order. Opening one is recorded as help used in this attempt.</p> : null}
          </div>
 
-         {!revealed && (hintDepth >= hintCount && hintCount > 0) && row.status === "solved" ? null : null}
-         {!revealed && (hintDepth >= hintCount || row.status === "solved") && content.hint_count >= 0 ? (
+         {!revealed && (hintDepth >= hintCount || row.status === "solved") ? (
             <div className="mt-4 border-t border-border pt-4">
                {confirming === "reveal" ? (
                   <>
