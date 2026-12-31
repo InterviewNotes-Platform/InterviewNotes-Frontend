@@ -222,5 +222,27 @@ describe("the interview journal screen", () => {
       expect(await screen.findByLabelText("What do you call it")).toHaveValue("Half-typed plan");
       expect(screen.getByLabelText("What you want from it")).toHaveValue("Half-typed goal");
    });
+
+   it("changing the round in details keeps the user's choice while the save is in flight", async () => {
+      renderScreen();
+      fireEvent.click(await screen.findByRole("button", { name: /System design, sample company/ }));
+      fireEvent.click(await screen.findByRole("button", { name: "Change" }));
+      const round = screen.getByLabelText("Round");
+      fireEvent.change(round, { target: { value: "behavioral" } });
+      /* Before any save can land, the choice is already the user's — never snapped back. */
+      expect(round).toHaveValue("behavioral");
+      await waitFor(() => expect(screen.getByText("Saved")).toBeInTheDocument(), { timeout: 4000 });
+      expect(round).toHaveValue("behavioral");
+   });
+
+   it("the reading view shows words typed since the last save", async () => {
+      renderScreen();
+      fireEvent.click(await screen.findByRole("button", { name: /A conversation that is coming up/ }));
+      const opening = await screen.findByLabelText("How I start", {}, { timeout: 4000 });
+      fireEvent.change(opening, { target: { value: "Just typed, not yet saved." } });
+      fireEvent.click(screen.getByRole("button", { name: "Read it through" }));
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByText("Just typed, not yet saved.")).toBeInTheDocument();
+   });
 });
 

@@ -72,7 +72,7 @@ function PlanForm({
    const [confirmingDelete, setConfirmingDelete] = useState(false);
    const [deleting, setDeleting] = useState(false);
    const [copied, setCopied] = useState(false);
-   const [reading, setReading] = useState(false);
+   const [reading, setReading] = useState<ConversationPlan | null>(null);
    const [openExtra, setOpenExtra] = useState<Set<string>>(new Set());
    const { saveState, edit, retry, restored, draftSettled, draftNotice, current } = autosave;
 
@@ -125,9 +125,20 @@ function PlanForm({
       }
    };
 
+   /* Copy and the reading view must show exactly what is on screen, including the words typed since the
+      last save landed — so both read the fields' live values, not only the server row. */
+   const liveValues = (): Record<string, unknown> => {
+      const live: Record<string, unknown> = {};
+      for (const part of PLAN_PARTS) {
+         const input = document.getElementById(`pp-${part.key}`);
+         if (input instanceof HTMLTextAreaElement) live[part.key] = input.value;
+      }
+      return live;
+   };
+
    const copyText = async () => {
       try {
-         await navigator.clipboard.writeText(planAsText(current));
+         await navigator.clipboard.writeText(planAsText({ ...current, ...liveValues() }));
          setCopied(true);
          setTimeout(() => setCopied(false), 2000);
       } catch {
@@ -147,7 +158,7 @@ function PlanForm({
             </p>
             <div className="flex items-center gap-1">
                <SaveLine state={saveState} onRetry={retry} />
-               <button type="button" onClick={() => setReading(true)} className="inline-flex min-h-11 cursor-pointer items-center rounded-full px-3 text-[14px] font-medium text-muted-foreground transition-micro hover:bg-muted hover:text-foreground">
+               <button type="button" onClick={() => setReading({ ...current, ...liveValues() })} className="inline-flex min-h-11 cursor-pointer items-center rounded-full px-3 text-[14px] font-medium text-muted-foreground transition-micro hover:bg-muted hover:text-foreground">
                   Read it through
                </button>
                <button type="button" onClick={copyText} className="inline-flex min-h-11 cursor-pointer items-center rounded-full px-3 text-[14px] font-medium text-muted-foreground transition-micro hover:bg-muted hover:text-foreground">
@@ -189,7 +200,7 @@ function PlanForm({
                </div>
                <div className="min-w-0">
                   <span className="mb-1 block text-[13px] font-semibold text-muted-foreground">Kind</span>
-                  <select className="inp" value={current.kind} onChange={(e) => edit("kind", e.target.value as PlanKind)} aria-label="Kind">
+                  <select className="inp" defaultValue={current.kind} onChange={(e) => edit("kind", e.target.value as PlanKind)} aria-label="Kind">
                      {PLAN_KINDS.map((kind) => (
                         <option key={kind} value={kind}>
                            {KIND_WORDS[kind]}
@@ -207,7 +218,7 @@ function PlanForm({
                </div>
                <div className="min-w-0">
                   <span className="mb-1 block text-[13px] font-semibold text-muted-foreground">Where it stands — your own note</span>
-                  <select className="inp" value={current.status} onChange={(e) => edit("status", e.target.value as PlanStatus)} aria-label="Status, your own note">
+                  <select className="inp" defaultValue={current.status} onChange={(e) => edit("status", e.target.value as PlanStatus)} aria-label="Status, your own note">
                      {PLAN_STATUSES.map((status) => (
                         <option key={status} value={status}>
                            {STATUS_WORDS[status]}
@@ -218,7 +229,7 @@ function PlanForm({
                <div className="min-w-0">
                   <span className="mb-1 block text-[13px] font-semibold text-muted-foreground">Mark as confidential</span>
                   <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[14px] text-foreground">
-                     <input type="checkbox" checked={current.sensitivity === "confidential"} onChange={(e) => edit("sensitivity", e.target.checked ? "confidential" : "normal")} />
+                     <input type="checkbox" defaultChecked={current.sensitivity === "confidential"} onChange={(e) => edit("sensitivity", e.target.checked ? "confidential" : "normal")} />
                      Confidential
                   </label>
                   <p className="m-0 mt-1 text-[13px] leading-relaxed text-muted-foreground">{SENSITIVITY_NOTE}</p>
@@ -285,17 +296,18 @@ function PlanForm({
             </div>
          )}
          {reading ? (
-            <div role="dialog" aria-modal="true" aria-label={`Read it through: ${current.title}`} className="fixed inset-0 z-50 overflow-y-auto bg-background p-6 sm:p-10">
+            <div role="dialog" aria-modal="true" aria-label={`Read it through: ${reading.title}`} className="fixed inset-0 z-50 overflow-y-auto bg-background p-6 sm:p-10">
                <div className="mx-auto max-w-2xl">
                   <div className="flex items-center justify-between gap-3">
-                     <h2 className="m-0 text-[24px] font-semibold text-balance">{current.title}</h2>
-                     <button type="button" onClick={() => setReading(false)} autoFocus className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-border px-5 text-[15px] font-medium text-foreground transition-micro hover:bg-muted">
+                     <h2 className="m-0 text-[24px] font-semibold text-balance">{reading.title}</h2>
+                     <button type="button" onClick={() => setReading(null)} autoFocus className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-border px-5 text-[15px] font-medium text-foreground transition-micro hover:bg-muted">
                         Back to writing
                      </button>
                   </div>
                   <div className="mt-6 flex flex-col gap-6">
                      {PLAN_PARTS.map((part) => {
-                        const body = value(part.key).trim();
+                        const bodyValue = reading[part.key as keyof ConversationPlan];
+                        const body = typeof bodyValue === "string" ? bodyValue.trim() : "";
                         if (!body) return null;
                         return (
                            <section key={part.key}>

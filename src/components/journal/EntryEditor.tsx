@@ -75,7 +75,12 @@ function EntryForm({
 
    const copyText = async () => {
       try {
-         await navigator.clipboard.writeText(entryAsText(current));
+         const live: Record<string, unknown> = {};
+         for (const part of ENTRY_PARTS) {
+            const input = document.getElementById(`ep-${part.key}`);
+            if (input instanceof HTMLTextAreaElement) live[part.key] = input.value;
+         }
+         await navigator.clipboard.writeText(entryAsText({ ...current, ...live }));
          setCopied(true);
          setTimeout(() => setCopied(false), 2000);
       } catch {
@@ -149,7 +154,7 @@ function EntryForm({
                   />
                </Field>
                <Field label="Round">
-                  <select className="inp" value={current.stage} onChange={(e) => change("stage", e.target.value as JournalStage)} aria-label="Round">
+                  <select className="inp" defaultValue={current.stage} onChange={(e) => change("stage", e.target.value as JournalStage)} aria-label="Round">
                      {JOURNAL_STAGES.map((stage) => (
                         <option key={stage} value={stage}>
                            {STAGE_WORDS[stage]}
@@ -167,7 +172,7 @@ function EntryForm({
                   <input className="inp" type="date" defaultValue={current.interview_on ?? ""} onChange={(e) => change("interview_on", e.target.value || null)} aria-label="Interview date" />
                </Field>
                <Field label="How it happened">
-                  <select className="inp" value={current.format} onChange={(e) => change("format", e.target.value as JournalFormat)} aria-label="Format">
+                  <select className="inp" defaultValue={current.format} onChange={(e) => change("format", e.target.value as JournalFormat)} aria-label="Format">
                      {JOURNAL_FORMATS.map((format) => (
                         <option key={format} value={format}>
                            {FORMAT_WORDS[format]}
@@ -176,7 +181,7 @@ function EntryForm({
                   </select>
                </Field>
                <Field label="How it turned out — your own note">
-                  <select className="inp" value={current.outcome} onChange={(e) => change("outcome", e.target.value as JournalOutcome)} aria-label="Outcome, your own note">
+                  <select className="inp" defaultValue={current.outcome} onChange={(e) => change("outcome", e.target.value as JournalOutcome)} aria-label="Outcome, your own note">
                      {JOURNAL_OUTCOMES.map((outcome) => (
                         <option key={outcome} value={outcome}>
                            {OUTCOME_WORDS[outcome]}
@@ -188,7 +193,7 @@ function EntryForm({
                   <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[14px] text-foreground">
                      <input
                         type="checkbox"
-                        checked={current.sensitivity === "confidential"}
+                        defaultChecked={current.sensitivity === "confidential"}
                         onChange={(e) => change("sensitivity", e.target.checked ? "confidential" : "normal")}
                      />
                      Confidential
