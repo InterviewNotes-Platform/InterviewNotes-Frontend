@@ -217,7 +217,8 @@ describe("the active AI interviewer", () => {
       await renderAttempt(rig, { openAi: false });
       const open = screen.getByRole("button", { name: "Check board (AI)" });
       const overlay = open.parentElement as HTMLElement;
-      expect(overlay).toHaveClass("w-fit", "max-h-[calc(100%_-_1.5rem)]");
+      expect(overlay).toHaveClass("z-20", "w-fit", "max-h-[calc(100%_-_1.5rem)]");
+      expect(overlay).not.toHaveClass("z-40");
       expect(overlay).not.toHaveClass("overflow-hidden");
       expect(open).toHaveClass("shrink-0");
       fireEvent.click(open);
