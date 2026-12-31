@@ -235,9 +235,10 @@ const test = base.extend<{ dsa: { attach: (page: Page) => Promise<void> } }>({
 test.use({ baseURL: PREPARE_ORIGIN });
 
 test.describe("dsa practice pages", () => {
+   // `dsa` attaches the synthetic wire answers; the destructuring is what instantiates it.
    test.use({ identity: "unentitled" });
 
-   test("the home shows the lenses with counts and the next question, and never a percentage", async ({ page }) => {
+   test("the home shows the lenses with counts and the next question, and never a percentage", async ({ page, dsa }) => {
       await page.goto("/prepare/dsa");
       await expect(page.getByRole("heading", { level: 1, name: "DSA practice" })).toBeVisible();
       await expect(page.getByRole("button", { name: /Beginner 30/ })).toBeVisible();
@@ -246,7 +247,7 @@ test.describe("dsa practice pages", () => {
       await expect(page.getByText("next in your path").first()).toBeVisible();
    });
 
-   test("companies fold behind one row and open to their sets with the editorial honesty label", async ({ page }) => {
+   test("companies fold behind one row and open to their sets with the editorial honesty label", async ({ page, dsa }) => {
       await page.goto("/prepare/dsa");
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await page.getByRole("button", { name: /Companies/ }).click();
@@ -254,7 +255,7 @@ test.describe("dsa practice pages", () => {
       await expect(page.getByText(/It does not tell you what Acme asks/)).toBeVisible();
    });
 
-   test("the question page starts, serves hints in ladder order once opened, and gates the reveal behind one question", async ({ page }) => {
+   test("the question page starts, serves hints in ladder order once opened, and gates the reveal behind one question", async ({ page, dsa }) => {
       await page.goto("/prepare/dsa/questions/IN-DSA-901");
       await page.getByRole("button", { name: "Start question" }).click();
       await expect(page.getByRole("heading", { name: "Your work" })).toBeVisible();
@@ -271,7 +272,7 @@ test.describe("dsa practice pages", () => {
       await expect(page.getByText("synthetic solution")).toBeVisible();
    });
 
-   test("the solved report asks once and then shows the revision due date in words", async ({ page }) => {
+   test("the solved report asks once and then shows the revision due date in words", async ({ page, dsa }) => {
       await page.goto("/prepare/dsa/questions/IN-DSA-901");
       await page.getByRole("button", { name: "Start question" }).click();
       await expect(page.getByRole("button", { name: "Solved" })).toBeVisible();
@@ -281,7 +282,7 @@ test.describe("dsa practice pages", () => {
       await expect(page.getByText(/Revision due/)).toBeVisible();
    });
 
-   test("the pages render cleanly at phone, tablet and desktop widths", async ({ page }) => {
+   test("the pages render cleanly at phone, tablet and desktop widths", async ({ page, dsa }) => {
       for (const width of [390, 768, 1440]) {
          await page.setViewportSize({ width, height: 900 });
          await page.goto("/prepare/dsa");
