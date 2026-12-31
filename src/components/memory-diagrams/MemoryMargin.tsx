@@ -26,7 +26,8 @@ interface Props {
 function NoteArrows({ editor, node, locked }: { editor: GraphEditor; node: DNode; locked: boolean }) {
    const [picking, setPicking] = useState(false);
    const outgoing = editor.draft.graph.edges.filter((edge) => edge.from === node.id);
-   const targets = new Set(outgoing.map((edge) => edge.to));
+   // This picker creates request arrows. Other kinds between the same parts are distinct canonical edges and must not hide the target.
+   const targets = new Set(outgoing.filter((edge) => edge.kind === "request").map((edge) => edge.to));
    const candidates = editor.draft.graph.nodes.filter((other) => other.id !== node.id && !targets.has(other.id));
    const remove = (id: string, name: string, detail: string) => editor.apply((d) => deleteEdge(d, id), { announce: `Removed the ${detail} to ${name}. Undo brings it back.` });
    const add = (target: DNode) => {

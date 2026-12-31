@@ -67,4 +67,22 @@ describe("memory margin note ownership", () => {
       expect(engine.getSnapshot().draft.graph.edges.some((edge) => edge.from === first && edge.to === second)).toBe(false);
       expect(engine.getSnapshot().draft.graph.edges.some((edge) => edge.from === second && edge.to === third)).toBe(true);
    });
+
+   it("still offers a request arrow when a different arrow kind already connects the parts", async () => {
+      const { editor, engine } = await rig();
+      let first = "";
+      let second = "";
+      act(() => {
+         const a = editor.apply((draft) => addNode(draft, "service", { label: "First part" }));
+         if (a.ok) first = a.id;
+         const b = editor.apply((draft) => addNode(draft, "service", { label: "Second part" }));
+         if (b.ok) second = b.id;
+         editor.apply((draft) => addEdge(draft, first, second, "write"));
+      });
+      fireEvent.click(screen.getByRole("button", { name: /First part/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Add an arrow" }));
+      fireEvent.click(screen.getByRole("button", { name: "Second part" }));
+      expect(engine.getSnapshot().draft.graph.edges.some((edge) => edge.from === first && edge.to === second && edge.kind === "write")).toBe(true);
+      expect(engine.getSnapshot().draft.graph.edges.some((edge) => edge.from === first && edge.to === second && edge.kind === "request")).toBe(true);
+   });
 });
