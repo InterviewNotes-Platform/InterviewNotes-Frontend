@@ -60,7 +60,7 @@ export function fakeMemoryReference(overrides: Record<string, unknown> = {}): Re
 
 const EMPTY_GRAPH: ArchGraph = { schema: "in.arch-graph/1", nodes: [], edges: [], boundaries: [] };
 
-type Row = MemoryDiagramAttemptDetail & { reference_state?: "available" | "unavailable"; reference_interaction?: unknown | null };
+type Row = MemoryDiagramAttemptDetail & { reference_state?: "available" | "unavailable"; reference_interaction?: unknown | null; pinned_reference?: unknown | null };
 
 type Store = {
    rows: Row[];
@@ -96,14 +96,24 @@ function hashOf(graph: ArchGraph): string {
    return hash.toString(16).padStart(8, "0").repeat(8).slice(0, 64);
 }
 
-function publicRow(row: Row): Omit<Row, "reference_state" | "reference_interaction" | "graph" | "layout" | "tombstones"> {
-   const { reference_state: _state, reference_interaction: _interaction, graph: _graph, layout: _layout, tombstones: _tombstones, ...out } = row;
+function withoutInternal(row: Row): Partial<Row> {
+   const out: Partial<Row> = { ...row };
+   delete out.reference_state;
+   delete out.reference_interaction;
+   delete out.pinned_reference;
    return out;
 }
 
+function publicRow(row: Row): Omit<Row, "reference_state" | "reference_interaction" | "pinned_reference" | "graph" | "layout" | "tombstones"> {
+   const out = withoutInternal(row);
+   delete out.graph;
+   delete out.layout;
+   delete out.tombstones;
+   return out as Omit<Row, "reference_state" | "reference_interaction" | "pinned_reference" | "graph" | "layout" | "tombstones">;
+}
+
 function detail(row: Row): MemoryDiagramAttemptDetail {
-   const { reference_state: _state, reference_interaction: _interaction, ...out } = row;
-   return structuredClone(out);
+   return structuredClone(withoutInternal(row)) as MemoryDiagramAttemptDetail;
 }
 
 function asSave(row: Row): MemoryDiagramGraphSave {
@@ -114,6 +124,8 @@ export interface MemoryDiagramFakeApi {
    fetch: typeof fetch;
    store: Store;
    seedAttempt(overrides?: Partial<Row>): Row;
+   /** Move the synthetic current publication pointer. Existing attempts keep their creation-pinned copy. */
+   replaceCurrentReference(reference: unknown | null): void;
    calls(path?: string): { method: string; path: string; body: unknown; headers: Record<string, string> }[];
 }
 
@@ -122,7 +134,7 @@ export function createMemoryDiagramFakeApi(options: { reference?: unknown | null
    const store: Store = { rows: [], idempotency: new Map(), referenceAvailable: options.referenceAvailable ?? true, comparisonFailures: 0, saveOffline: false, saveInvalid: false, sequence: 0 };
    const contentId = options.contentId ?? "problem.synthetic-memory-diagram";
    const interactionId = options.interactionId ?? "shape.main";
-   const referencePayload = options.reference === undefined ? fakeMemoryReference({ owner_id: contentId }) : options.reference;
+   let currentReferencePayload: unknown | null = options.reference === undefined ? fakeMemoryReference({ owner_id: contentId }) : options.reference;
    const log: { method: string; path: string; body: unknown; headers: Record<string, string> }[] = [];
 
    function seedAttempt(overrides: Partial<Row> = {}): Row {
@@ -146,6 +158,7 @@ export function createMemoryDiagramFakeApi(options: { reference?: unknown | null
          tombstones: [],
          ...overrides,
       } as Row;
+      if (!("pinned_reference" in row)) row.pinned_reference = structuredClone(row.reference_interaction !== undefined ? row.reference_interaction : currentReferencePayload);
       row.graph_hash = hashOf(row.graph);
       row.topology_hash = hashOf(row.graph);
       store.rows.push(row);
@@ -241,7 +254,7 @@ export function createMemoryDiagramFakeApi(options: { reference?: unknown | null
             attempt_id: row.id,
             newer_content_available: row.newer_content_available,
             reference_state: available ? "available" : "unavailable",
-            reference_interaction: available ? structuredClone(row.reference_interaction ?? referencePayload) : null,
+            reference_interaction: available ? structuredClone(row.pinned_reference) : null,
          };
          return json(200, out);
       }
@@ -258,7 +271,7 @@ export function createMemoryDiagramFakeApi(options: { reference?: unknown | null
             layout: structuredClone(row.layout),
             newer_content_available: row.newer_content_available,
             reference_state: available ? "available" : "unavailable",
-            reference_interaction: available ? structuredClone(row.reference_interaction ?? referencePayload) : null,
+            reference_interaction: available ? structuredClone(row.pinned_reference) : null,
          } as MemoryDiagramComparison;
          return json(200, out);
       }
@@ -269,6 +282,9 @@ export function createMemoryDiagramFakeApi(options: { reference?: unknown | null
       fetch: handle,
       store,
       seedAttempt,
+      replaceCurrentReference(reference: unknown | null) {
+         currentReferencePayload = reference;
+      },
       calls(path?: string) {
          return log.filter((entry) => !path || entry.path.startsWith(path));
       },

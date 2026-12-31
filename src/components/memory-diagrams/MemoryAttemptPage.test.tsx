@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createMemoryDiagramFakeApi } from "@/lib/memory-diagrams/fake";
+import { createMemoryDiagramFakeApi, fakeMemoryReference } from "@/lib/memory-diagrams/fake";
 import { markMemoryStudyOnce } from "@/lib/memory-diagrams/studyMarkers";
 import type { MemoryDiagramComparison } from "@/lib/memory-diagrams/types";
 import type { DiagramEngine, Refusal } from "@/lib/practice-graph/diagramSave";
@@ -85,6 +85,16 @@ describe("one memory drawing", () => {
       expect(await screen.findByText("There is a newer version of this page. Here you see the one you studied.")).toBeInTheDocument();
       expect((await screen.findAllByText("Synthetic request path")).length).toBeGreaterThan(0);
       expect(screen.queryByText(/diagram changed|wording changed|your drawing is old/i)).toBeNull();
+   });
+
+   it("keeps the creation-pinned study copy when the synthetic current publication rolls back or moves", async () => {
+      const api = createMemoryDiagramFakeApi();
+      api.seedAttempt({ id: ID });
+      api.replaceCurrentReference(fakeMemoryReference({ title: "Rolled-back current copy" }));
+      markMemoryStudyOnce(ID);
+      renderPage(api);
+      expect((await screen.findAllByText("Synthetic request path")).length).toBeGreaterThan(0);
+      expect(screen.queryByText("Rolled-back current copy")).toBeNull();
    });
 
    it("reopens a saved active graph directly without reading the reference or seeding samples", async () => {

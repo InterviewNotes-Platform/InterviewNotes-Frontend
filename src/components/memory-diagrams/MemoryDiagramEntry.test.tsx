@@ -79,6 +79,14 @@ describe("memory diagram entry", () => {
       expect(await screen.findByText("You can keep up to 20 not finished. Finish or give up on one before starting another.")).toBeInTheDocument();
    });
 
+   it("explains the real total limit from the complete bounded page", async () => {
+      const api = createMemoryDiagramFakeApi();
+      for (let index = 0; index < 100; index += 1) api.seedAttempt({ content_id: `problem.other-${index}`, status: "completed" });
+      render(<MemoryDiagramEntry contentId={CONTENT} interactionId={INTERACTION} title="Synthetic request path" apiUrl={API} getAccessToken={async () => "ada"} fetch={api.fetch} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Start" }));
+      expect(await screen.findByText("You can keep 100 drawings. Delete one before starting another.")).toBeInTheDocument();
+   });
+
    it("never guesses Start or a limit cause when the bounded list cannot be read", async () => {
       const api = createMemoryDiagramFakeApi();
       let failures = 1;
