@@ -167,6 +167,11 @@
       inset: auto;
       left: 50%;
       top: 50%;
+      /* Static units first, dynamic after: a browser without dvh/dvw support drops those declarations and
+         keeps the fallback. Without it the rotated sheet loses its definite size, the canvas's percentage
+         chain collapses to zero height and React Flow warns — the rotated mode has no inset pair to fall back on. */
+      width: 100vh;
+      height: 100vw;
       width: 100dvh;
       height: 100dvw;
       max-width: none;
