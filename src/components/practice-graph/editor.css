@@ -180,3 +180,15 @@
    border: 0;
    border-radius: 0;
 }
+
+/* At phone widths the page-era rules size the canvas against the viewport (62dvh, min 360px) — inside the rotated
+   sheet that is a height the sheet does not have, and fit then centres the drawing on canvas clipped past the bar.
+   In full screen the chain resolves against the sheet instead, at every width. */
+[data-fullscreen] .pg-body {
+   height: 100%;
+   grid-template-rows: minmax(0, 1fr);
+}
+[data-fullscreen] .pg-canvas {
+   height: 100%;
+   min-height: 0;
+}
