@@ -526,7 +526,10 @@ async function interviewFlow(browser, fakes, viewport) {
    await card.getByRole("button", { name: /Interview/ }).click();
    check(`${label}: the interview length choice appears only with the format`, (await card.getByRole("group", { name: "Choose the interview length in minutes" }).count()) === 1);
    await card.getByRole("button", { name: "45 min" }).click();
-   await card.getByRole("button", { name: "Start practice" }).click();
+   // The start control is inert until the open-attempt read answers — a click before then is correctly swallowed.
+   const interviewStart = card.getByRole("button", { name: "Start practice" });
+   await page.waitForFunction(() => !document.querySelector("[data-practice-card] button[aria-disabled='true']"), null, { timeout: 30000 });
+   await interviewStart.click();
    await card.getByRole("button", { name: "Accept and start" }).click();
    await page.waitForURL(/\/practice\/attempts\/[0-9a-f-]{36}$/, { timeout: 30000 });
    const posts = server.log.filter((entry) => entry === "POST /me/practice/attempts");
