@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryDiagramFakeApi } from "@/lib/memory-diagrams/fake";
 
@@ -9,14 +9,21 @@ vi.mock("next/link", async () => {
    const { createElement } = await import("react");
    return { default: ({ prefetch, ...props }: ComponentProps<"a"> & { prefetch?: boolean }) => createElement("a", { "data-prefetch": String(prefetch), ...props }) };
 });
+const auth = vi.hoisted(() => ({ user: "ada", listeners: new Set<(event: string, session: { user: { id: string } } | null) => void>() }));
 vi.mock("@/lib/supabase/client", () => ({
    createClient: () => ({
       auth: {
-         getSession: async () => ({ data: { session: { access_token: "ada", user: { id: "ada" } } }, error: null }),
-         onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
+         getSession: async () => ({ data: { session: { access_token: auth.user, user: { id: auth.user } } }, error: null }),
+         onAuthStateChange: (listener: (event: string, session: { user: { id: string } } | null) => void) => {
+            auth.listeners.add(listener);
+            return { data: { subscription: { unsubscribe: () => auth.listeners.delete(listener) } } };
+         },
       },
    }),
 }));
+function authEvent(event: string, user: string | null) {
+   for (const listener of auth.listeners) listener(event, user ? { user: { id: user } } : null);
+}
 
 import { MemoryDrawingsList } from "./MemoryDrawingsList";
 
@@ -33,6 +40,7 @@ function titledFetch(api: ReturnType<typeof createMemoryDiagramFakeApi>): typeof
 
 beforeEach(() => {
    refresh.mockReset();
+   auth.user = "ada";
 });
 
 describe("Your drawings", () => {
@@ -71,5 +79,19 @@ describe("Your drawings", () => {
       render(<MemoryDrawingsList apiUrl={API} getAccessToken={async () => "ada"} fetch={api.fetch} />);
       expect(await screen.findByRole("heading", { name: "No drawings yet" })).toBeInTheDocument();
       expect(screen.getByText(/Open a diagram in a Problem or a Lesson/)).toBeInTheDocument();
+   });
+
+   it("never reuses one account's rows while another account is read", async () => {
+      const api = createMemoryDiagramFakeApi();
+      api.seedAttempt({ id: "00000000-0000-4000-8000-000000000001", status: "active" });
+      render(<MemoryDrawingsList apiUrl={API} getAccessToken={async () => "ada"} fetch={titledFetch(api)} />);
+      expect(await screen.findByText("Synthetic memory problem")).toBeInTheDocument();
+      act(() => authEvent("SIGNED_IN", "ada"));
+      expect(await screen.findByText("Synthetic memory problem")).toBeInTheDocument();
+      api.store.rows = [];
+      auth.user = "bob";
+      act(() => authEvent("SIGNED_IN", "bob"));
+      expect(screen.queryByText("Synthetic memory problem")).toBeNull();
+      expect(await screen.findByRole("heading", { name: "No drawings yet" })).toBeInTheDocument();
    });
 });

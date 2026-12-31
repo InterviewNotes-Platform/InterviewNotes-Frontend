@@ -14,14 +14,21 @@ vi.mock("next/link", async () => {
    const { createElement } = await import("react");
    return { default: ({ prefetch, ...props }: ComponentProps<"a"> & { prefetch?: boolean }) => createElement("a", { "data-prefetch": String(prefetch), ...props }) };
 });
+const auth = vi.hoisted(() => ({ user: "ada", listeners: new Set<(event: string, session: { user: { id: string } } | null) => void>() }));
 vi.mock("@/lib/supabase/client", () => ({
    createClient: () => ({
       auth: {
-         getSession: async () => ({ data: { session: { access_token: "ada", user: { id: "ada" } } }, error: null }),
-         onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => undefined } } }),
+         getSession: async () => ({ data: { session: { access_token: auth.user, user: { id: auth.user } } }, error: null }),
+         onAuthStateChange: (listener: (event: string, session: { user: { id: string } } | null) => void) => {
+            auth.listeners.add(listener);
+            return { data: { subscription: { unsubscribe: () => auth.listeners.delete(listener) } } };
+         },
       },
    }),
 }));
+function authEvent(event: string, user: string | null) {
+   for (const listener of auth.listeners) listener(event, user ? { user: { id: user } } : null);
+}
 vi.mock("./MemoryBoard", () => ({
    MemoryBoard: ({ diagram }: { diagram: { kind: "ready"; engine: DiagramEngine; refusal: Refusal | null } }) => {
       const draft = diagram.engine.getSnapshot().draft;
@@ -56,6 +63,7 @@ function renderPage(api: ReturnType<typeof createMemoryDiagramFakeApi>, id = ID,
 
 beforeEach(() => {
    push.mockReset();
+   auth.user = "ada";
    vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => setTimeout(() => cb(0), 0));
    vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
@@ -285,5 +293,20 @@ describe("one memory drawing", () => {
          await new Promise((resolve) => setTimeout(resolve, 1700));
       });
       await vi.waitFor(() => expect(api.store.rows.find((row) => row.id === ID)?.graph.nodes.some((node) => node.label === "Learner part")).toBe(true));
+   });
+
+   it("never keeps one account's drawing visible after another account signs in", async () => {
+      const api = createMemoryDiagramFakeApi();
+      const row = api.seedAttempt({ id: ID });
+      row.graph.nodes.push({ id: newId("n"), type: "service", subtype: null, label: "First account part", explanation: "", boundary: null });
+      renderPage(api);
+      expect(await screen.findByText("First account part")).toBeInTheDocument();
+      act(() => authEvent("SIGNED_IN", "ada"));
+      expect(await screen.findByText("First account part")).toBeInTheDocument();
+      api.store.rows = [];
+      auth.user = "bob";
+      act(() => authEvent("SIGNED_IN", "bob"));
+      expect(screen.queryByText("First account part")).toBeNull();
+      expect(await screen.findByText("This drawing is not available.")).toBeInTheDocument();
    });
 });

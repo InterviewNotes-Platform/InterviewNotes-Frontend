@@ -12,6 +12,7 @@ import { createMemoryDiagramClient, memoryDiagramClient, newIdempotencyKey, type
 import { createMemoryDiagramEngine } from "@/lib/memory-diagrams/graphResource";
 import { memoryDiagramTitle } from "@/lib/memory-diagrams/titles";
 import { hasMemoryStudyOnce, markMemoryStudyOnce, takeMemoryStudyOnce } from "@/lib/memory-diagrams/studyMarkers";
+import { useSessionOwner } from "@/hooks/use-session-owner";
 import type { MemoryDiagramAttemptDetail, MemoryDiagramComparison, MemoryDiagramReference } from "@/lib/memory-diagrams/types";
 import type { DiagramEngine, Refusal } from "@/lib/practice-graph/diagramSave";
 import { diffDiagram } from "@/lib/practice-graph/diagramSave";
@@ -59,7 +60,14 @@ function saveWords(snapshot: { phase: string; dirty: boolean } | null): string |
 
 /** One private memory-diagram attempt. Active attempts never show the pinned reference after the first study sitting;
     terminal attempts read only their own saved terminal graph plus the comparison route. */
-export function MemoryAttemptPage({ attemptId, apiUrl, fetch: injectedFetch, getAccessToken }: Props) {
+export function MemoryAttemptPage(props: Props) {
+   const owner = useSessionOwner();
+   // Private drawing state belongs to exactly one session identity. A sign-out or account switch starts
+   // from nothing for the next identity instead of reusing the prior account's in-flight rows or draft.
+   return <MemoryAttemptPageSession key={owner ?? "signed-out"} {...props} />;
+}
+
+function MemoryAttemptPageSession({ attemptId, apiUrl, fetch: injectedFetch, getAccessToken }: Props) {
    const router = useRouter();
    const signin = useSignin();
    const client: MemoryDiagramClient | null = useMemo(() => {
