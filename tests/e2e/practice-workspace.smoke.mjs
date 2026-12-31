@@ -569,14 +569,26 @@ async function run() {
    await Promise.all([waitFor(`${API}/health`), waitFor(`${APP}/login`)]);
 
    const browser = await chromium.launch();
+   // Each scenario is independent: a harness death in one is recorded with its name and the rest still run, so a
+   // failure in one flow can never mask the evidence of every later one.
+   const scenarios = [
+      ["entry 1280 light", () => entryFlow(browser, fakes, { width: 1280, height: 900 }, "light")],
+      ["entry 320 light", () => entryFlow(browser, fakes, { width: 320, height: 700 }, "light")],
+      ...WIDTHS.map((width) => [`workspace ${width} light`, () => workspaceFlow(browser, fakes, { width, height: width === 320 ? 700 : 900 }, "light", true)]),
+      ["workspace 1280 dark", () => workspaceFlow(browser, fakes, { width: 1280, height: 900 }, "dark", true)],
+      ["workspace 320 dark", () => workspaceFlow(browser, fakes, { width: 320, height: 700 }, "dark", false)],
+      ["interview 1280 light", () => interviewFlow(browser, fakes, { width: 1280, height: 900 })],
+      ["interview 320 light", () => interviewFlow(browser, fakes, { width: 320, height: 700 })],
+   ];
    try {
-      await entryFlow(browser, fakes, { width: 1280, height: 900 }, "light");
-      await entryFlow(browser, fakes, { width: 320, height: 700 }, "light");
-      for (const width of WIDTHS) await workspaceFlow(browser, fakes, { width, height: width === 320 ? 700 : 900 }, "light", true);
-      await workspaceFlow(browser, fakes, { width: 1280, height: 900 }, "dark", true);
-      await workspaceFlow(browser, fakes, { width: 320, height: 700 }, "dark", false);
-      await interviewFlow(browser, fakes, { width: 1280, height: 900 });
-      await interviewFlow(browser, fakes, { width: 320, height: 700 });
+      for (const [name, scenario] of scenarios) {
+         try {
+            await scenario();
+         } catch (error) {
+            console.log(`FAIL ${name} — harness: ${error.message}`);
+            failures.push(`${name} harness`);
+         }
+      }
    } finally {
       await browser.close();
    }
