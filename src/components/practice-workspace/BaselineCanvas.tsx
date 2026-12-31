@@ -11,7 +11,7 @@ import type { GraphEditor } from "@/components/practice-graph/useGraphEditor";
 export function BaselineCanvas({ editor }: { editor: GraphEditor }) {
    return (
       <ReactFlowProvider>
-         <div className="pg-editor pg-design h-full min-h-[24rem]" data-baseline-canvas="">
+         <div className="pg-editor h-[26rem] min-h-[360px]" data-baseline-canvas="">
             <CanvasView editor={editor} viewOnly />
          </div>
       </ReactFlowProvider>
