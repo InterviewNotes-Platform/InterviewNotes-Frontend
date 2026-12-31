@@ -22,7 +22,7 @@ function timer(overrides: Partial<InterviewTimerOut> = {}): InterviewTimerOut {
 }
 
 /** A server answer received exactly now: the countdown measures local elapsed time from this instant. */
-const read = (t: InterviewTimerOut): TimerRead => ({ timer: t, receivedAtMs: Date.now() });
+const read = (t: InterviewTimerOut): TimerRead => ({ timer: t, changedConstraint: null, receivedAtMs: Date.now() });
 
 beforeEach(() => {
    vi.useFakeTimers();
@@ -61,7 +61,7 @@ describe("the interview clock", () => {
       act(() => {
          vi.advanceTimersByTime(5 * 60_000);
       });
-      const fresh: TimerRead = { timer: timer({ remaining_ms: 35 * 60_000 }), receivedAtMs: Date.now() };
+      const fresh: TimerRead = { timer: timer({ remaining_ms: 35 * 60_000 }), changedConstraint: null, receivedAtMs: Date.now() };
       rerender(<InterviewClock read={fresh} />);
       expect(screen.getByRole("timer")).toHaveTextContent("35 min left");
    });

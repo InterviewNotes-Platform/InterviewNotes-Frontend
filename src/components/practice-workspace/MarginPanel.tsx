@@ -40,6 +40,8 @@ interface Props {
    openOutlineRef?: { current: (() => void) | null };
    /** The skip link's unfold signal — shared with the board, which owns the fold itself. */
    unfoldNonce?: number;
+   /** The changed task's Answer: the follow-ups answer box itself opens, even over an open part note. */
+   answerNonce?: number;
    previous: Position | null;
    next: Position | null;
    onGo: (position: Position) => void;
@@ -189,7 +191,7 @@ export function NoteArrows({ editor, node, locked }: { editor: GraphEditor; node
  * entry picks the part. The Outline (the contract's keyboard and phone editing surface, §5.4) is the margin's second view.
  * Folding hands the room to the drawing and never loses text.
  */
-export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly, mlSubsections, guide, challenge, ownQuestionsSaved, confirmLargeDelete, folded, onFold, namingNonce, namingId, unfoldNonce, previous, next, onGo, openOutlineRef, fullscreen, onOpenSlip }: Props) {
+export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly, mlSubsections, guide, challenge, ownQuestionsSaved, confirmLargeDelete, folded, onFold, namingNonce, namingId, unfoldNonce, answerNonce, previous, next, onGo, openOutlineRef, fullscreen, onOpenSlip }: Props) {
    const [view, setView] = useState<"notes" | "outline">("notes");
    const effectiveView = editor ? view : "notes";
    const [openEntry, setOpenEntry] = useState<string | null>(() => `field:${withSavedFields(stageFields(position, mlSubsections), stageEngine.getSnapshot().saved.fields)[0]?.key}`);
@@ -231,6 +233,15 @@ export function MarginPanel({ editor, attemptId, position, stageEngine, readOnly
       if (view !== "notes") setView("notes");
       const writingOpen = openEntry !== null && (openEntry.startsWith("field:") || openEntry.startsWith("node:"));
       if (!writingOpen && fields[0]) setOpenEntry(`field:${fields[0].key}`);
+   }
+
+   // Answering the changed task is the one path that displaces an open part note: the learner asked for the answer
+   // box itself, so the stage's first written field opens unconditionally — where the skip link settles for any writing.
+   const [seenAnswer, setSeenAnswer] = useState(answerNonce ?? 0);
+   if ((answerNonce ?? 0) !== seenAnswer) {
+      setSeenAnswer(answerNonce ?? 0);
+      if (view !== "notes") setView("notes");
+      if (fields[0]) setOpenEntry(`field:${fields[0].key}`);
    }
 
    if ((namingNonce ?? 0) !== seenNaming) {

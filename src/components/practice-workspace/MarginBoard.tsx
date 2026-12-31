@@ -91,6 +91,8 @@ interface Props {
    ownQuestionsSaved: boolean;
    /** Incremented by the skip link: the margin unfolds so the written field exists to focus. */
    unfoldNonce: number;
+   /** Incremented by the changed constraint's Answer: like the skip link, but the follow-ups field opens unconditionally. */
+   answerNonce?: number;
    previous: Position | null;
    next: Position | null;
    onGo: (position: Position) => void;
@@ -170,7 +172,7 @@ function SlipNote({ editor, node, locked, phone, onClose, onWrite }: { editor: G
    );
 }
 
-function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, stageEngine, mlSubsections, guide, challenge, ownQuestionsSaved, marginFolded, onFoldMargin, naming, onNamingAdd, unfoldNonce, previous, next, onGo }: Omit<Props, "diagram" | "unfoldNonce"> & { unfoldNonce: number; marginFolded: boolean; onFoldMargin: (folded: boolean) => void; naming: { nonce: number; id: string | null }; onNamingAdd: (id: string) => void; editor: GraphEditor | null; diagram: MarginDiagram }) {
+function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, stageEngine, mlSubsections, guide, challenge, ownQuestionsSaved, marginFolded, onFoldMargin, naming, onNamingAdd, unfoldNonce, answerNonce, previous, next, onGo }: Omit<Props, "diagram" | "unfoldNonce"> & { unfoldNonce: number; marginFolded: boolean; onFoldMargin: (folded: boolean) => void; naming: { nonce: number; id: string | null }; onNamingAdd: (id: string) => void; editor: GraphEditor | null; diagram: MarginDiagram }) {
    const confirmLargeDelete = useCallback(
       (count: number) => window.confirm(`Deleting this component also deletes ${count - 1} connections. That is more than the ${LIMITS.max_tombstoned_elements} elements the server can keep for restoring, so once it is saved it cannot be undone. Delete it?`),
       [],
@@ -278,6 +280,7 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
                namingNonce={naming.nonce}
                namingId={naming.id}
                unfoldNonce={unfoldNonce}
+               answerNonce={answerNonce}
                openOutlineRef={openOutlineRef}
                previous={previous}
                next={next}
@@ -295,7 +298,7 @@ function Frame({ editor, diagram, readOnly, canvasOverlay, attemptId, position, 
  * beside it — under it at full width on a phone. The editor state is hoisted here, so the canvas, the margin's notes and the
  * Outline share one draft, one selection and one undo history, and React Flow stays inside the attempt route's own chunk.
  */
-export function MarginBoard({ diagram, readOnly, canvasOverlay, unfoldNonce, ...margin }: Props) {
+export function MarginBoard({ diagram, readOnly, canvasOverlay, unfoldNonce, answerNonce, ...margin }: Props) {
    // The tree is stable across the diagram read: the hook runs behind an inert engine until the real one exists, so the margin
    // never remounts — text typed while the diagram loads keeps its focus, the open entry and the Notes/Outline view.
    const editor = useGraphEditorMaybe(diagram.kind === "ready" ? diagram.engine : null, readOnly);
@@ -309,6 +312,12 @@ export function MarginBoard({ diagram, readOnly, canvasOverlay, unfoldNonce, ...
       setSeenNonce(unfoldNonce);
       if (marginFolded) setMarginFolded(false);
    }
+   // Answering the changed task unfolds exactly as the skip link does: the answer box must exist to take focus.
+   const [seenAnswer, setSeenAnswer] = useState(answerNonce ?? 0);
+   if (seenAnswer !== (answerNonce ?? 0)) {
+      setSeenAnswer(answerNonce ?? 0);
+      if (marginFolded) setMarginFolded(false);
+   }
    // A toolbar or keyboard add asks for naming in the margin — an explicit signal from the editor, never inference from
    // selection: an add through the Outline's own form keeps the learner where they are (contract §5.4). The board's half of
    // the answer is unfolding; the margin's half (the notes view and the open entry) is its own state.
@@ -319,6 +328,6 @@ export function MarginBoard({ diagram, readOnly, canvasOverlay, unfoldNonce, ...
       if (marginFolded) setMarginFolded(false);
    }
    return (
-      <Frame editor={editor} diagram={diagram} readOnly={readOnly} canvasOverlay={canvasOverlay} unfoldNonce={unfoldNonce} naming={naming} onNamingAdd={(id) => setNaming((n) => ({ nonce: n.nonce + 1, id }))} marginFolded={marginFolded} onFoldMargin={setMarginFolded} {...margin} />
+      <Frame editor={editor} diagram={diagram} readOnly={readOnly} canvasOverlay={canvasOverlay} unfoldNonce={unfoldNonce} answerNonce={answerNonce} naming={naming} onNamingAdd={(id) => setNaming((n) => ({ nonce: n.nonce + 1, id }))} marginFolded={marginFolded} onFoldMargin={setMarginFolded} {...margin} />
    );
 }

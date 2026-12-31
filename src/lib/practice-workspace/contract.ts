@@ -43,7 +43,7 @@ export type M1RouteId =
    | "post_consent"
    | "withdraw_consent";
 
-export type M2RouteId = "stage_check" | "get_transcript" | "get_evaluation" | "get_evaluation_budget" | "get_evaluation_result" | "list_evaluations" | "get_evaluation_generation" | "retry_evaluation" | "close_evaluation" | "get_attempt_comparison";
+export type M2RouteId = "stage_check" | "get_transcript" | "get_evaluation" | "get_evaluation_budget" | "get_evaluation_result" | "list_evaluations" | "get_evaluation_generation" | "retry_evaluation" | "close_evaluation" | "get_attempt_comparison" | "release_changed_constraint" | "get_changed_constraint_baseline";
 export type RouteId = M1RouteId | M2RouteId;
 
 export interface RouteDef {
@@ -105,6 +105,10 @@ export const M2_ROUTES: readonly RouteDef[] = [
    route("retry_evaluation", "POST", `${A}/evaluation/retry`, null, "EvaluationOut", 202, true),
    route("close_evaluation", "POST", `${A}/evaluation/close`, null, "AttemptOut"),
    route("get_attempt_comparison", "GET", `${A}/comparisons/{other_attempt_id}`, null, "AttemptComparisonOut"),
+   // The changed constraint (screen 7): the release is naturally idempotent — it releases the one pending change or
+   // answers the already-released state — so it carries no idempotency key. The baseline is a read.
+   route("release_changed_constraint", "POST", `${A}/changed-constraint/release`, null, "AttemptOut"),
+   route("get_changed_constraint_baseline", "GET", `${A}/changed-constraint/baseline`, null, "ChangedConstraintBaselineOut"),
 ];
 
 /** M1's exact route map, kept frozen for `contract.test.ts`; clients use `ALL_ROUTES`. */
@@ -139,6 +143,11 @@ export const ERROR_STATUS = {
 export const M2_ERROR_STATUS = {
    // The interview format's refusal: post-deadline AI turns and checks answer it (screen 7, clock-pause amendment).
    attempt_time_expired: 409,
+   // The changed constraint's refusals (screen 7): no change this time, not due yet (retry_after_ms member), and a
+   // submit while a due change is still unreleased.
+   changed_constraint_not_available: 409,
+   changed_constraint_not_due: 409,
+   changed_constraint_release_required: 409,
    ai_disabled: 403,
    ai_consent_required: 403,
    ai_unavailable: 503,

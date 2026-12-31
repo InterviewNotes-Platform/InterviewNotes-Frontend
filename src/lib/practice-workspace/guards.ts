@@ -220,6 +220,13 @@ export function isDiagram(body: unknown): body is DiagramOut {
    );
 }
 
+/** `GET .../changed-constraint/baseline` (screen 7): the frozen pre-release drawing and stage words. */
+export function isChangedConstraintBaseline(body: unknown): body is import("./types").ChangedConstraintBaselineOut {
+   if (!isRec(body)) return false;
+   if (!isGraphShape(body.graph) || !isStr(body.graph_hash) || !isStr(body.topology_hash) || !isRec(body.stage_fields)) return false;
+   return Object.values(body.stage_fields).every((fields) => isRec(fields) && Object.values(fields).every((field) => typeof field === "string"));
+}
+
 // --- T15: submit, reference comparison and self-review ---------------------------------------------------------------
 
 const MARKS = ["met", "partly", "not_yet"] as const;

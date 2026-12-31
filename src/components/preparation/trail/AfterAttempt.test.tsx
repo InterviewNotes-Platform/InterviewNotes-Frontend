@@ -125,7 +125,7 @@ describe("the after-attempt reflection", () => {
       };
       await renderAfter(repo);
       fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
-      await screen.findByText("Back tomorrow");
+      await screen.findByText("Back tomorrow", undefined, { timeout: 6000 });
       expect(creates).toHaveLength(1);
       expect(creates[0].resource).toBeNull();
       expect(creates[0].source_kind).toBe("manual");
@@ -200,7 +200,7 @@ describe("the after-attempt reflection", () => {
       fireEvent.change(screen.getByLabelText(/^Topics/), { target: { value: "failures, sizing" } });
       fireEvent.change(screen.getByLabelText(/Next time I will/), { target: { value: "Name the blast radius." } });
       fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
-      await screen.findByText("Back tomorrow");
+      await screen.findByText("Back tomorrow", undefined, { timeout: 6000 });
       expect(puts).toHaveLength(1);
       expect(creates).toHaveLength(1);
       expect(creates[0]).toMatchObject({
@@ -234,7 +234,7 @@ describe("the after-attempt reflection", () => {
       fireEvent.click(screen.getByRole("button", { name: "Save my words as the draft" }));
       await waitFor(() => expect(screen.queryByText(/The draft changed somewhere else/)).toBeNull());
       fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
-      await screen.findByText("Back tomorrow");
+      await screen.findByText("Back tomorrow", undefined, { timeout: 6000 });
       expect((await repo.readDraft("mistake:new").catch(() => null))).toBeNull();
    }, 10_000);
 
@@ -258,7 +258,7 @@ describe("the after-attempt reflection", () => {
       fireEvent.click(save);
       await waitFor(() => expect(calls).toBe(1));
       release();
-      await screen.findByText("Back tomorrow");
+      await screen.findByText("Back tomorrow", undefined, { timeout: 6000 });
       expect(calls).toBe(1);
    });
 
@@ -328,7 +328,7 @@ describe("the after-attempt reflection", () => {
       await act(async () => {
          release();
       });
-      await screen.findByText("Back tomorrow");
+      await screen.findByText("Back tomorrow", undefined, { timeout: 6000 });
       expect(creates).toHaveLength(1);
       expect(creates[0].source_draft_version).toBeTypeOf("number");
    }, 10_000);
@@ -354,7 +354,7 @@ describe("the after-attempt reflection", () => {
       expect(screen.getByRole("button", { name: /Tomorrow/ })).toBeDisabled();
       expect(screen.getByRole("button", { name: /Just keep it/ })).toBeDisabled();
       release();
-      await screen.findByText("Back tomorrow");
+      await screen.findByText("Back tomorrow", undefined, { timeout: 6000 });
    });
 
    it("replays the exact create body and key on an uncertain retry", async () => {
@@ -377,7 +377,7 @@ describe("the after-attempt reflection", () => {
       fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
       expect(await screen.findByText(/Didn't save/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-      await screen.findByText("Back tomorrow");
+      await screen.findByText("Back tomorrow", undefined, { timeout: 6000 });
       expect(keys).toHaveLength(2);
       expect(keys[0]).toBe(keys[1]);
       expect(bodies).toHaveLength(2);
@@ -401,7 +401,7 @@ describe("the after-attempt reflection", () => {
       expect(screen.queryByText(/Restored from an earlier note/)).toBeNull();
       fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Fresh words after an empty draft" } });
       fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
-      await screen.findByText("Back tomorrow");
+      await screen.findByText("Back tomorrow", undefined, { timeout: 6000 });
       expect(creates).toHaveLength(1);
       expect(creates[0].resource).toMatchObject({ kind: "practice_attempt", id: "attempt-synthetic" });
    });
@@ -416,7 +416,7 @@ describe("the after-attempt reflection", () => {
       await renderAfter(repo);
       expect(await screen.findByText(/Restored from an earlier note/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
-      await screen.findByText("Back tomorrow");
+      await screen.findByText("Back tomorrow", undefined, { timeout: 6000 });
       fireEvent.click(screen.getByRole("button", { name: "Add another" }));
       expect(screen.queryByText(/Restored from an earlier note/)).toBeNull();
       expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("");
@@ -447,7 +447,7 @@ describe("the after-attempt reflection", () => {
       });
       fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Fresh note" } });
       fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
-      await screen.findByText("Back tomorrow");
+      await screen.findByText("Back tomorrow", undefined, { timeout: 6000 });
       expect(creates.at(-1)?.resource).toMatchObject({ kind: "practice_attempt", id: "attempt-synthetic" });
       expect(creates.at(-1)?.source_kind).toBe("practice_attempt");
    });

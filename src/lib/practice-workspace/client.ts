@@ -14,7 +14,7 @@ import {
    type RouteDef,
    type RouteId,
 } from "./contract";
-import { isAssumption, isAttempt, isAttemptComparison, isAttemptDetail, isAttemptListPage, isCheck, isClarificationReveal, isConsentOut, isConsentStatus, isDiagram, isEvaluation, isEvaluationBudget, isEvaluationHistory, isEvaluationResult, isHint, isNudge, isReference, isSelfReview, isStageWork, isSubmit, isTranscript, isTurn } from "./guards";
+import { isAssumption, isAttempt, isAttemptComparison, isChangedConstraintBaseline, isAttemptDetail, isAttemptListPage, isCheck, isClarificationReveal, isConsentOut, isConsentStatus, isDiagram, isEvaluation, isEvaluationBudget, isEvaluationHistory, isEvaluationResult, isHint, isNudge, isReference, isSelfReview, isStageWork, isSubmit, isTranscript, isTurn } from "./guards";
 import type {AssumptionIn,
    AssumptionOut,
    AttemptComparisonOut,
@@ -77,6 +77,8 @@ export type PracticeFailure = {
    documentId?: string;
    requiredVersion?: string;
    retryAfterSeconds?: number;
+   /** `changed_constraint_not_due`: the server's own wait before the release is due, in milliseconds. */
+   retryAfterMs?: number;
    /** `ai_quota_exhausted`: which bound applies, and the reset time when the server knows it. */
    window?: "week" | "day" | "month" | "attempt";
    resetsAt?: string;
@@ -314,6 +316,11 @@ export function createPracticeClient(config: PracticeClientConfig) {
       listEvaluations: (id: string, options: RequestOptions = {}) => call<EvaluationHistoryOut>({ route: "list_evaluations", params: attempt(id), read: guarded(isEvaluationHistory), ...options }),
       getEvaluationGeneration: (id: string, feedbackId: string, options: RequestOptions = {}) =>
          call<EvaluationResultOut>({ route: "get_evaluation_generation", params: attempt(id, { feedback_id: feedbackId }), read: guarded(isEvaluationResult), ...options }),
+      /** The changed constraint's one release call: naturally idempotent, so no key — a repeat answers the same state. */
+      releaseChangedConstraint: (id: string, options: RequestOptions = {}) => call<AttemptOut>({ route: "release_changed_constraint", params: attempt(id), read: guarded(isAttempt), ...options }),
+      /** The frozen pre-release drawing and words, once the change is released (409 before). */
+      getChangedConstraintBaseline: (id: string, options: RequestOptions = {}) =>
+         call<import("./types").ChangedConstraintBaselineOut>({ route: "get_changed_constraint_baseline", params: attempt(id), read: guarded(isChangedConstraintBaseline), ...options }),
       getAttemptComparison: (id: string, otherId: string, options: RequestOptions = {}) =>
          call<AttemptComparisonOut>({ route: "get_attempt_comparison", params: attempt(id, { other_attempt_id: otherId }), read: guarded(isAttemptComparison), ...options }),
       retryEvaluation: (id: string, key: string, options: RequestOptions = {}) => call<EvaluationOut>({ route: "retry_evaluation", params: attempt(id), key, read: guarded(isEvaluation), ...options }),
@@ -368,6 +375,7 @@ async function readEnvelope(response: Response): Promise<{ code: string; failure
    if (typeof value.document_id === "string") failure.documentId = value.document_id;
    if (typeof value.required_version === "string") failure.requiredVersion = value.required_version;
    if (typeof value.retry_after_seconds === "number") failure.retryAfterSeconds = value.retry_after_seconds;
+   if (typeof value.retry_after_ms === "number") failure.retryAfterMs = value.retry_after_ms;
    if (value.window === "week" || value.window === "day" || value.window === "month" || value.window === "attempt") failure.window = value.window;
    if (typeof value.resets_at === "string") failure.resetsAt = value.resets_at;
    if (Array.isArray(value.fields)) {
