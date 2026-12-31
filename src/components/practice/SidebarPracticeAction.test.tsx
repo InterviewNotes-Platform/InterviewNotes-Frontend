@@ -74,6 +74,9 @@ describe("SidebarPracticeAction", () => {
       expect(api.requests.filter((request) => request.route === "capability")).toHaveLength(0);
       fireEvent.click(await screen.findByRole("button", { name: "Practice Incident handoff" }));
       expect(await screen.findByRole("dialog")).toBeInTheDocument();
+      expect(screen.getByText("Practice style")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Self-guided/ })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /AI-guided/ })).not.toBeInTheDocument();
       expect(api.requests.filter((request) => request.route === "capability")).toHaveLength(1);
    });
 

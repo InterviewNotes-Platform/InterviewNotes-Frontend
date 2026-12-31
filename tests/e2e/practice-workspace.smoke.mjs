@@ -55,7 +55,7 @@ async function loadFakes() {
    const out = mkdtempSync(join(tmpdir(), "p9-t13-fakes-"));
    const file = join(out, "fakes.mjs");
    await build({
-      stdin: { contents: `export * from "./src/lib/practice-workspace/fakeApi"; export * from "./src/lib/practice-workspace/fakeAttempts"; export * from "./src/lib/practice-graph/fakeDiagram"; export { PRACTICE_TERMS_VERSION } from "./src/lib/practice-terms";`, resolveDir: ROOT, loader: "ts" },
+      stdin: { contents: `export * from "./src/lib/practice-workspace/fakeApi"; export * from "./src/lib/practice-workspace/fakeAttempts"; export * from "./src/lib/practice-graph/fakeDiagram"; export { PRACTICE_TERMS_VERSION, PRACTICE_AI_TERMS_VERSION } from "./src/lib/practice-terms";`, resolveDir: ROOT, loader: "ts" },
       bundle: true,
       format: "esm",
       platform: "node",
@@ -80,7 +80,8 @@ function makeServer(fakes, options = {}) {
    const api = fakes.createFakePracticeApi();
    const own = api.signIn("learner");
    const problems = { ...fakes.FAKE_PROBLEMS, [READER]: { ...fakes.FAKE_PROBLEMS[SD], contentId: READER, seniorities: ["senior", "staff"] } };
-   const store = fakes.installFakeAttempts(api, { problems, consent: options.consent ?? { requiredVersion: fakes.PRACTICE_TERMS_VERSION, accepted: false } });
+   const { consent, ...attemptOptions } = options;
+   const store = fakes.installFakeAttempts(api, { ...attemptOptions, problems, consent: consent ?? { requiredVersion: fakes.PRACTICE_TERMS_VERSION, accepted: false } });
    const log = [];
    const state = { offline: false };
    async function handle(route) {
@@ -246,6 +247,10 @@ async function entryFlow(browser, fakes, viewport, scheme) {
    const startButton = card.getByRole("button", { name: "Start practice" });
    await startButton.waitFor({ timeout: 60000 });
    check(`${label}: the card's first read is the capability check`, server.log[0] === "GET /me/practice/capability");
+   check(
+      `${label}: the practice style is present when AI is unavailable, with self-guided offered and AI hidden`,
+      (await card.getByText("Practice style").count()) === 1 && (await card.getByRole("button", { name: /Self-guided/ }).count()) === 1 && (await card.getByRole("button", { name: /AI-guided/ }).count()) === 0,
+   );
    check(`${label}: the reader page is unchanged in structure (its challenge is still on the page)`, (await page.getByRole("heading", { level: 1 }).count()) > 0);
    const offered = await card.getByRole("radio").evaluateAll((radios) => radios.map((radio) => radio.value));
    check(`${label}: only the seniorities the Problem's bars target are offered`, JSON.stringify(offered) === JSON.stringify(["senior", "staff"]) || JSON.stringify(offered) === JSON.stringify(["mid", "senior", "staff"]), JSON.stringify(offered));
@@ -556,6 +561,52 @@ async function interviewFlow(browser, fakes, viewport) {
    check(`${label}: no console error, warning or uncaught error`, problems.length === 0, problems.join(" | "));
 }
 
+
+// --- scenario: the open AI panel stays underneath the sticky stage bar while the page scrolls ---
+async function aiOverlayFlow(browser, fakes, viewport) {
+   const label = `ai overlay ${viewport.width}`;
+   const { server, context, page, problems } = await newPage(browser, fakes, viewport, "light", {
+      consent: { requiredVersion: fakes.PRACTICE_TERMS_VERSION, accepted: true },
+      ai: { available: true, consentRequiredVersion: fakes.PRACTICE_AI_TERMS_VERSION, consentAccepted: true },
+   });
+   const id = await server.seed(READER, "senior", `ai-overlay-${viewport.width}`, { mode: "ai" });
+   await page.goto(`${APP}/practice/attempts/${id}`);
+   await page.getByRole("heading", { level: 1, name: "Frame" }).waitFor({ timeout: 60000 });
+   await page.getByRole("button", { name: "Check board (AI)" }).click();
+   await page.locator("#ai-critique-panel").waitFor({ timeout: 30000 });
+   const layering = await page.evaluate(() => {
+      const header = document.querySelector("[data-practice-workspace] header");
+      const panel = document.getElementById("ai-critique-panel");
+      const scroller = document.scrollingElement || document.documentElement;
+      const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+      const overlap = [];
+      const covered = [];
+      if (!header || !panel) return { max, overlap, covered, missing: true };
+      for (let step = 0; step <= 24; step += 1) {
+         scroller.scrollTop = Math.round((max * step) / 24);
+         const hb = header.getBoundingClientRect();
+         const pb = panel.getBoundingClientRect();
+         const left = Math.max(hb.left, pb.left);
+         const right = Math.min(hb.right, pb.right);
+         const top = Math.max(hb.top, pb.top);
+         const bottom = Math.min(hb.bottom, pb.bottom);
+         if (right - left < 4 || bottom - top < 4) continue;
+         const x = left + (right - left) / 2;
+         const y = top + (bottom - top) / 2;
+         const at = document.elementFromPoint(x, y);
+         const hit = { scroll: scroller.scrollTop, x: Math.round(x), y: Math.round(y), panel: panel.contains(at), header: header.contains(at), cover: (at?.textContent || at?.tagName || "nothing").trim().slice(0, 50) };
+         overlap.push(hit);
+         if (hit.panel) covered.push(hit);
+      }
+      return { max, overlap, covered, missing: false };
+   });
+   check(`${label}: the scroll sweep crosses the sticky stage bar`, layering.max > 0 && layering.overlap.length > 0, JSON.stringify({ max: layering.max, overlap: layering.overlap.length }));
+   check(`${label}: the open AI panel never paints over the stage bar`, layering.covered.length === 0, JSON.stringify(layering.covered.slice(0, 3)));
+   if (viewport.width === 1280) await shot(page, "P9-ai-overlay-stage-bar-light-1280");
+   await context.close();
+   check(`${label}: no console error, warning or uncaught error`, problems.length === 0, problems.join(" | "));
+}
+
 // --- scenario: the changed constraint (screen 7) ---
 // A seeded interview is aged server-side past the release point before the page ever opens: the driver's first read
 // already owes the release, and the browser shows what the learner sees — the row, the bar, the before view, the
@@ -634,6 +685,7 @@ async function run() {
       ["workspace 320 dark", () => workspaceFlow(browser, fakes, { width: 320, height: 700 }, "dark", false)],
       ["interview 1280 light", () => interviewFlow(browser, fakes, { width: 1280, height: 900 })],
       ["interview 320 light", () => interviewFlow(browser, fakes, { width: 320, height: 700 })],
+      ["ai overlay 1280 light", () => aiOverlayFlow(browser, fakes, { width: 1280, height: 760 })],
       ["changed constraint 1280 light", () => changedConstraintFlow(browser, fakes, { width: 1280, height: 900 })],
       ["changed constraint 320 light", () => changedConstraintFlow(browser, fakes, { width: 320, height: 700 })],
    ];

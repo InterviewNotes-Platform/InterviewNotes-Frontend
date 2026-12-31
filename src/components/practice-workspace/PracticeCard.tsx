@@ -307,31 +307,29 @@ function CardSession({ contentId, apiUrl, seniorities, getAccessToken, fetch: fe
 
    const startControls = (
       <>
-         {aiAvailable ? (
-            <div className="mt-3 grid gap-2">
-               <p className="m-0 text-supporting font-semibold text-foreground">Practice style</p>
-               <div className="grid gap-2" role="group" aria-label="Choose self-guided or AI-guided practice">
-                  {(
-                     [
-                        ["self", "Self-guided", "Work by yourself with the stage guide."],
-                        ["ai", "AI-guided", "An interviewer asks follow-up questions and checks your work."],
-                     ] as const
-                  ).map(([value, label, help]) => (
-                     <button
-                        key={value}
-                        type="button"
-                        aria-pressed={mode === value}
-                        disabled={starting}
-                        onClick={() => setMode(value)}
-                        className="min-h-11 rounded-md border border-border px-3 py-2 text-left text-body transition-micro hover:bg-muted aria-pressed:border-primary aria-pressed:bg-muted"
-                     >
-                        <span className="block font-semibold">{label}</span>
-                        <span className="mt-1 block text-supporting text-muted-foreground">{help}</span>
-                     </button>
-                  ))}
-               </div>
+         <div className="mt-3 grid gap-2">
+            <p className="m-0 text-supporting font-semibold text-foreground">Practice style</p>
+            <div className="grid gap-2" role="group" aria-label={aiAvailable ? "Choose self-guided or AI-guided practice" : "Choose self-guided practice"}>
+               {(
+                  [
+                     ["self", "Self-guided", "Work by yourself with the stage guide."],
+                     ...(aiAvailable ? ([["ai", "AI-guided", "An interviewer asks follow-up questions and checks your work."]] as const) : []),
+                  ] as const
+               ).map(([value, label, help]) => (
+                  <button
+                     key={value}
+                     type="button"
+                     aria-pressed={mode === value}
+                     disabled={starting}
+                     onClick={() => setMode(value)}
+                     className="min-h-11 rounded-md border border-border px-3 py-2 text-left text-body transition-micro hover:bg-muted aria-pressed:border-primary aria-pressed:bg-muted"
+                  >
+                     <span className="block font-semibold">{label}</span>
+                     <span className="mt-1 block text-supporting text-muted-foreground">{help}</span>
+                  </button>
+               ))}
             </div>
-         ) : null}
+         </div>
          <div className="mt-3 grid gap-2">
             <p className="m-0 text-supporting font-semibold text-foreground">Format</p>
             <div className="grid gap-2" role="group" aria-label="Choose guided or interview format">

@@ -147,6 +147,8 @@ describe("starting an AI-guided attempt", () => {
       const { api, token } = apiRig({ available: false });
       render(<PracticeCard contentId={CONTENT} apiUrl={API} seniorities={["senior"]} owner="ada" getAccessToken={async () => token} fetch={api.fetch} />);
       await screen.findByRole("button", { name: "Start practice" });
+      expect(screen.getByText("Practice style")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Self-guided/ })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /AI-guided/ })).not.toBeInTheDocument();
    });
 
@@ -217,7 +219,8 @@ describe("the active AI interviewer", () => {
       await renderAttempt(rig, { openAi: false });
       const open = screen.getByRole("button", { name: "Check board (AI)" });
       const overlay = open.parentElement as HTMLElement;
-      expect(overlay).toHaveClass("w-fit", "max-h-[calc(100%_-_1.5rem)]");
+      expect(overlay).toHaveClass("z-20", "w-fit", "max-h-[calc(100%_-_1.5rem)]");
+      expect(overlay).not.toHaveClass("z-40");
       expect(overlay).not.toHaveClass("overflow-hidden");
       expect(open).toHaveClass("shrink-0");
       fireEvent.click(open);

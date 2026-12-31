@@ -120,31 +120,29 @@ export function StartPracticeDialog({ contentId, seniorities, aiAvailable = fals
                      <Dialog.Description className="m-0 text-body text-muted-foreground">
                         Work through it in your own time, stage by stage. Choose the level you are preparing for.
                      </Dialog.Description>
-                     {aiAvailable ? (
-                        <div className="grid gap-2">
-                           <p className="m-0 text-body font-semibold">Practice style</p>
-                           <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label="Choose self-guided or AI-guided practice">
-                              {(
-                                 [
-                                    ["self", "Self-guided", "Work by yourself with the stage guide."],
-                                    ["ai", "AI-guided", "An interviewer asks follow-up questions and checks your work."],
-                                 ] as const
-                              ).map(([value, label, help]) => (
-                                 <button
-                                    key={value}
-                                    type="button"
-                                    aria-pressed={mode === value}
-                                    disabled={busy}
-                                    onClick={() => setMode(value)}
-                                    className="min-h-11 rounded-md border border-border px-3 py-2 text-left text-body transition-micro hover:bg-muted aria-pressed:border-primary aria-pressed:bg-muted"
-                                 >
-                                    <span className="block font-semibold">{label}</span>
-                                    <span className="mt-1 block text-supporting text-muted-foreground">{help}</span>
-                                 </button>
-                              ))}
-                           </div>
+                     <div className="grid gap-2">
+                        <p className="m-0 text-body font-semibold">Practice style</p>
+                        <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label={aiAvailable ? "Choose self-guided or AI-guided practice" : "Choose self-guided practice"}>
+                           {(
+                              [
+                                 ["self", "Self-guided", "Work by yourself with the stage guide."],
+                                 ...(aiAvailable ? ([["ai", "AI-guided", "An interviewer asks follow-up questions and checks your work."]] as const) : []),
+                              ] as const
+                           ).map(([value, label, help]) => (
+                              <button
+                                 key={value}
+                                 type="button"
+                                 aria-pressed={mode === value}
+                                 disabled={busy}
+                                 onClick={() => setMode(value)}
+                                 className="min-h-11 rounded-md border border-border px-3 py-2 text-left text-body transition-micro hover:bg-muted aria-pressed:border-primary aria-pressed:bg-muted"
+                              >
+                                 <span className="block font-semibold">{label}</span>
+                                 <span className="mt-1 block text-supporting text-muted-foreground">{help}</span>
+                              </button>
+                           ))}
                         </div>
-                     ) : null}
+                     </div>
                      <fieldset disabled={busy} className="m-0 grid gap-2 border-0 p-0">
                         <legend className="mb-1 p-0 text-body font-semibold">Practice against the bar for</legend>
                         {seniorities.map((seniority) => (
