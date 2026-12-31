@@ -325,3 +325,40 @@ describe("the finish dialog after the release", () => {
       expect(rig.store.calls("submit_attempt")).toHaveLength(1);
    }, 20000);
 });
+
+describe("the endings the change does not guard", () => {
+   it("reveal and abandon stay enabled in the dialog after the release", async () => {
+      const rig = await seedInterview();
+      rig.store.ageAttempt(rig.id, 150_000);
+      await renderAttempt(rig);
+      await screen.findByText("The task may change part-way. You get no extra time.");
+      rig.store.ageAttempt(rig.id, 60_000);
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.click(within(dialog).getByRole("button", { name: /Submit/ }));
+      await within(dialog).findByText(/Not finished yet\. The task has changed/, undefined, { timeout: 8000 });
+      expect(within(dialog).getByRole("button", { name: /Submit attempt/ })).toBeDisabled();
+      // Submit alone carries the freeze: the other endings are never the change's business.
+      fireEvent.click(within(dialog).getByRole("button", { name: "Reveal the reference instead" }));
+      expect(within(dialog).getByRole("button", { name: "Reveal the reference" })).toBeEnabled();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Back" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "Abandon this attempt" }));
+      expect(within(dialog).getByRole("button", { name: "Abandon attempt" })).toBeEnabled();
+   }, 20000);
+});
+
+describe("the before view's page chrome", () => {
+   it("offers no skip-to-writing link while the frozen view is up", async () => {
+      const rig = await seedInterview();
+      rig.store.ageAttempt(rig.id, 210_000);
+      await renderAttempt(rig);
+      await screen.findByTestId("changed-constraint-bar");
+      expect(screen.getByRole("link", { name: "Skip to writing" })).toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole("button", { name: "Got it" })[0]);
+      fireEvent.click(screen.getAllByRole("button", { name: "See before" })[0]);
+      await screen.findByText("From before the change. You can look, not edit.");
+      expect(screen.queryByRole("link", { name: "Skip to writing" })).not.toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole("button", { name: "Back to now" })[0]);
+      expect(screen.getByRole("link", { name: "Skip to writing" })).toBeInTheDocument();
+   }, 20000);
+});

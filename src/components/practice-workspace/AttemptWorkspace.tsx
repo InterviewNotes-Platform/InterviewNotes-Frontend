@@ -169,7 +169,9 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
 
    return (
       <div data-practice-workspace="" className="mx-auto w-full max-w-[96rem] px-4 pb-10 md:px-6 lg:px-8 lg:pb-14">
-         <SkipToInput target="practice-notes-panel" label="Skip to writing" prepare={openNotesForSkip} />
+         {/* No writing exists in the before view: the link would rearrange the hidden margin without moving focus,
+             and Back to now would not be the workspace that was left. */}
+         {before && change.constraint?.state === "released" ? null : <SkipToInput target="practice-notes-panel" label="Skip to writing" prepare={openNotesForSkip} />}
          <main className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
             <header className="sticky top-0 z-30 -mx-4 grid grid-cols-[minmax(0,1fr)] gap-3 border-b border-border bg-background px-4 py-3 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
                <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
