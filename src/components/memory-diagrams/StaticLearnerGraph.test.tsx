@@ -37,5 +37,6 @@ describe("static learner graph", () => {
       const { container } = render(<StaticLearnerGraph draft={draft} ariaLabel="Saved drawing" />);
       const polyline = container.querySelector("polyline");
       expect(polyline?.getAttribute("points")).toBe("70,32 180,120 370,32");
+      expect(container.querySelector("svg")?.getAttribute("viewBox")).toBe("-16 -16 472 152");
    });
 });

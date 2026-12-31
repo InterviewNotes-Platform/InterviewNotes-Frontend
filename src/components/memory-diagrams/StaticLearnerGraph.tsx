@@ -31,10 +31,11 @@ export function StaticLearnerGraph({ draft, ariaLabel, selectedId = null, highli
       );
    }
    const all = [...frames.values(), ...boundaries.values()];
-   const minX = Math.min(...all.map((frame) => frame.x)) - 16;
-   const minY = Math.min(...all.map((frame) => frame.y)) - 16;
-   const maxX = Math.max(...all.map((frame) => frame.x + frame.w)) + 16;
-   const maxY = Math.max(...all.map((frame) => frame.y + frame.h)) + 16;
+   const bends = draft.graph.edges.flatMap((edge) => draft.layout.edges[edge.id] ?? []);
+   const minX = Math.min(...all.map((frame) => frame.x), ...bends.map((point) => point.x)) - 16;
+   const minY = Math.min(...all.map((frame) => frame.y), ...bends.map((point) => point.y)) - 16;
+   const maxX = Math.max(...all.map((frame) => frame.x + frame.w), ...bends.map((point) => point.x)) + 16;
+   const maxY = Math.max(...all.map((frame) => frame.y + frame.h), ...bends.map((point) => point.y)) + 16;
    const width = Math.max(1, maxX - minX);
    const height = Math.max(1, maxY - minY);
    const px = (x: number) => `${(((x - minX) / width) * 100).toFixed(4)}%`;
