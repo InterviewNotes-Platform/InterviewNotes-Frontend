@@ -15,6 +15,7 @@ import type { PreparationRepository } from "@/lib/preparation/repository";
 import type { DsaRepository } from "@/lib/preparation/dsa-repository";
 import { DsaReadError } from "@/lib/preparation/dsa-repository";
 import type { BehavioralClient } from "@/lib/behavioral-v2/client";
+import type { PracticeSession } from "@/components/practice-workspace/practiceSession";
 import { MockBeginRound } from "./MockBeginRound";
 
 function round(overrides: Partial<MixedMockRound> = {}): MixedMockRound {
@@ -40,8 +41,16 @@ function detail(reference: MockSession["question_reference"]): MockSession {
    return { question_reference: reference } as unknown as MockSession;
 }
 
-function repository(reference: MockSession["question_reference"]): PreparationRepository {
-   return { readMockSession: vi.fn(async () => detail(reference)) } as unknown as PreparationRepository;
+function repository(reference: MockSession["question_reference"], freshMock?: MixedMock): PreparationRepository {
+   return {
+      readMockSession: vi.fn(async () => detail(reference)),
+      readMixedMock: vi.fn(async () => freshMock ?? mock()),
+   } as unknown as PreparationRepository;
+}
+
+function practiceSessionDouble(capability: unknown): { session: PracticeSession; client: { capability: ReturnType<typeof vi.fn> } } {
+   const client = { capability: vi.fn(async () => capability) };
+   return { session: { client, signal: new AbortController().signal, owner: null } as unknown as PracticeSession, client };
 }
 
 function dsaRepo(answer: unknown): DsaRepository {
@@ -104,12 +113,6 @@ describe("beginning a mock round", () => {
       expect(client.createPracticeSession).toHaveBeenCalledWith(expect.objectContaining({ preparation_mock_session_id: "session-1" }));
    });
 
-   it("reads the 422 field refusal on the practice-attempt shape", async () => {
-      const client = behavioralClient({ status: "invalid", fields: [{ field: "preparation_mock_session_id", reason: "subscription_required" }] });
-      render(<MockBeginRound mock={mock()} round={round({ category: "behavioral" })} repository={repository({ kind: "behavioral_question", content_id: "c1", question_id: "q1" })} behavioral={client} onActivated={() => {}} />);
-      fireEvent.click(screen.getByRole("button", { name: "Begin the round" }));
-      await screen.findByText(/needs the paid plan/);
-   });
 
    it("never fires a second start while one is in the air", async () => {
       let resolve: (value: unknown) => void = () => {};
@@ -122,5 +125,54 @@ describe("beginning a mock round", () => {
       fireEvent.click(button);
       await waitFor(() => expect(dsa.startQuestion).toHaveBeenCalledTimes(1));
       resolve(CREATED);
+   });
+
+   it("reads the behavioral paid-plan refusal from the 402 entitlement shape", async () => {
+      const client = behavioralClient({ status: "entitlement", code: "subscription_required" });
+      render(<MockBeginRound mock={mock()} round={round({ category: "behavioral" })} repository={repository({ kind: "behavioral_question", content_id: "c1", question_id: "q1" })} behavioral={client} onActivated={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: "Begin the round" }));
+      await screen.findByText(/needs the paid plan/);
+   });
+
+   it("never claims nothing was started when the answer is lost: the mock is re-read and the outcome reads unconfirmed", async () => {
+      const client = behavioralClient({ status: "unavailable", cause: "transport" });
+      const repo = repository({ kind: "behavioral_question", content_id: "c1", question_id: "q1" });
+      render(<MockBeginRound mock={mock()} round={round({ category: "behavioral" })} repository={repo} behavioral={client} onActivated={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: "Begin the round" }));
+      await screen.findByText(/could not confirm whether the round began/);
+      expect(repo.readMixedMock).toHaveBeenCalled();
+      expect(screen.queryByText(/Nothing was started/)).toBeNull();
+   });
+
+   it("reads the round as begun when the re-read finds it active after a lost answer", async () => {
+      const client = behavioralClient({ status: "unavailable", cause: "timeout" });
+      const begun = mock();
+      begun.rounds = [{ ...round({ state: "active" }), position: 1 }];
+      const repo = repository({ kind: "behavioral_question", content_id: "c1", question_id: "q1" }, begun);
+      render(<MockBeginRound mock={mock()} round={round({ category: "behavioral" })} repository={repo} behavioral={client} onActivated={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: "Begin the round" }));
+      await screen.findByText(/reads in progress — it began/);
+   });
+
+   it("never claims nothing was started on a lost coding answer either", async () => {
+      const dsa = dsaRepo(new DsaReadError("the request did not reach the server"));
+      render(<MockBeginRound mock={mock()} round={round()} repository={repository({ kind: "dsa_bank_question", id: "IN-DSA-005" })} dsa={dsa} onActivated={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: "Begin the round" }));
+      await screen.findByText(/could not confirm whether the round began/);
+   });
+
+   it("offers the design begin for an ml_system_design round and reads its capability for the reference", async () => {
+      const { session, client } = practiceSessionDouble({ status: "ok", data: { practice_ready: true, seniorities: ["mid"] } });
+      render(
+         <MockBeginRound
+            mock={mock()}
+            round={round({ category: "ml_system_design" })}
+            repository={repository({ kind: "catalog_item", id: "problem.harness-ml" })}
+            practiceSession={session}
+            onActivated={() => {}}
+         />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Begin the round" }));
+      await waitFor(() => expect(client.capability).toHaveBeenCalledWith("problem.harness-ml", expect.anything()));
    });
 });

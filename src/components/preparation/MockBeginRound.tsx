@@ -37,6 +37,7 @@ export function MockBeginRound({
    repository,
    dsa,
    behavioral,
+   practiceSession,
    onActivated,
 }: {
    mock: MixedMock;
@@ -44,11 +45,31 @@ export function MockBeginRound({
    repository: PreparationRepository;
    dsa?: DsaRepository | null;
    behavioral?: BehavioralClient | null;
+   /** Test injection for the design begin practice binding; production binds the signed-in session itself. */
+   practiceSession?: import("@/components/practice-workspace/practiceSession").PracticeSession | null;
    onActivated: () => void;
 }) {
    const router = useRouter();
    const [step, setStep] = useState<Step>({ kind: "idle" });
    const busy = step.kind === "busy";
+
+   /* A lost answer is never read as a lost round: the activation may already have landed, so the mock is
+      re-read before anything is said. Active means the round began — the cockpit refreshes and the learner
+      is told so; anything else gets the unconfirmed wording, which never claims nothing was started. */
+   async function reportUnconfirmed() {
+      try {
+         const fresh = await repository.readMixedMock(mock.id);
+         const current = fresh.rounds.find((candidate) => candidate.position === round.position);
+         if (current?.state === "active") {
+            onActivated();
+            setStep({ kind: "failed", message: "The round reads in progress — it began. Open its practice surface when you are ready." });
+            return;
+         }
+      } catch {
+         // The re-read failing changes nothing about what is said: the outcome is unconfirmed either way.
+      }
+      setStep({ kind: "failed", message: "We could not confirm whether the round began. It may have — check how the round reads before you try again." });
+   }
 
    async function beginCoding(dsaRepo: DsaRepository, reference: Extract<MockQuestionReference, { kind: "dsa_bank_question" }>, decision?: "fresh" | "link", rowId?: string) {
       setStep({ kind: "busy" });
@@ -70,7 +91,7 @@ export function MockBeginRound({
          } else if ((failure as { unauthenticated?: boolean })?.unauthenticated) {
             setStep({ kind: "failed", message: "Your session has ended. Sign in again to begin the round." });
          } else {
-            setStep({ kind: "failed", message: "We could not begin the round. Nothing was started — try again." });
+            await reportUnconfirmed();
          }
       }
    }
@@ -87,13 +108,13 @@ export function MockBeginRound({
          setStep({ kind: "failed", message: "Your session has ended. Sign in again to begin the round." });
          return;
       }
-      // The 422 field-error refusal shape (`preparation_mock_session_id: subscription_required`); a 402 with the
-      // registered code answers the same refusal on the routes that use status-based entitlement refusals.
-      if (answer.status === "invalid" && answer.fields.some((field) => field.field === "preparation_mock_session_id" && (field.reason as string) === "subscription_required")) {
+      // The behavioral create's refusal is the status-based one: HTTP 402 `subscription_required`, mapped by the
+      // client onto the entitlement shape. The 422 field error belongs to the technical attempt route alone.
+      if (answer.status === "entitlement" && answer.code === "subscription_required") {
          setStep({ kind: "failed", message: PLAN_REFUSAL });
          return;
       }
-      setStep({ kind: "failed", message: "We could not begin the round. Nothing was started — try again." });
+      await reportUnconfirmed();
    }
 
    async function begin() {
@@ -137,8 +158,8 @@ export function MockBeginRound({
       await beginCoding(dsaRepo, { kind: "dsa_bank_question", id: step.questionId }, decision, rowId);
    }
 
-   if (round.category === "system_design" || round.category === "low_level_design") {
-      return <DesignBegin mock={mock} round={round} repository={repository} onActivated={onActivated} />;
+   if (round.category === "system_design" || round.category === "low_level_design" || round.category === "ml_system_design") {
+      return <DesignBegin mock={mock} round={round} repository={repository} practiceSession={practiceSession} onActivated={onActivated} />;
    }
 
    return (
@@ -196,8 +217,21 @@ function productionBehavioral(): BehavioralClient | null {
  * activation riding the same create. The dialog is the practice surface's own — level choice, the practice-data
  * acknowledgement when the server asks for one, and the paid-plan refusal all read exactly as they do outside mocks.
  */
-function DesignBegin({ mock, round, repository, onActivated }: { mock: MixedMock; round: MixedMockRound; repository: PreparationRepository; onActivated: () => void }) {
-   const session = useBoundPractice({ apiUrl: process.env.NEXT_PUBLIC_API_URL?.trim() ?? null, owner: null });
+function DesignBegin({
+   mock,
+   round,
+   repository,
+   practiceSession,
+   onActivated,
+}: {
+   mock: MixedMock;
+   round: MixedMockRound;
+   repository: PreparationRepository;
+   practiceSession?: import("@/components/practice-workspace/practiceSession").PracticeSession | null;
+   onActivated: () => void;
+}) {
+   const bound = useBoundPractice({ apiUrl: process.env.NEXT_PUBLIC_API_URL?.trim() ?? null, owner: null });
+   const session = practiceSession !== undefined ? practiceSession : bound;
    const [reference, setReference] = useState<{ contentId: string } | { kind: "no-reference" } | { kind: "failed" } | null>(null);
    const [capability, setCapability] = useState<{ seniorities: readonly import("@/lib/practice-workspace/types").Seniority[]; ready: boolean } | null>(null);
    const [reading, setReading] = useState(false);

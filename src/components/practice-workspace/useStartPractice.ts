@@ -40,6 +40,9 @@ export function useStartPractice({ contentId, client, signal }: { contentId: str
    const [step, setStep] = useState<StartStep>({ kind: "idle" });
    const inflight = useRef(false);
    const operation = useRef<{ seniority: Seniority; mode: "self" | "ai"; format: PracticeFormat; timeLimitMinutes: number | null; key: string } | null>(null);
+   // The round wrapper a mock activation rides on. Internal re-entries (a stale consent version answered on the
+   // create, a second document after the first is accepted) pass it along explicitly — overwriting it there
+   // would silently create a standalone attempt while the round stays pending.
    const mockSessionId = useRef<string | null>(null);
    const preference = useRef<{ seniority: Seniority | null; version: number } | null>(null);
    const choice = useRef<{ seniority: Seniority; mode: "self" | "ai"; format: PracticeFormat; timeLimitMinutes: number | null } | null>(null);
@@ -94,7 +97,7 @@ export function useStartPractice({ contentId, client, signal }: { contentId: str
       if (!keep) operation.current = null;
       if (result.status === "unauthenticated") return setStep({ kind: "failed", retry: "choose", message: "Your session has ended. Sign in again to start practice." });
       if (result.status === "disabled" || result.status === "notFound") return setStep({ kind: "failed", retry: "choose", message: "Practice is not available right now." });
-      if (result.code === "consent_version_stale" || result.code === "ai_consent_required") return void begin(seniority, mode, format, timeLimitMinutes);
+      if (result.code === "consent_version_stale" || result.code === "ai_consent_required") return void begin(seniority, mode, format, timeLimitMinutes, mockSessionId.current);
       if (result.code === "validation_error" && result.fields?.some((field) => field.field === "preparation_mock_session_id" && field.reason === "subscription_required")) {
          return setStep({ kind: "failed", retry: "choose", message: "Starting a round inside a multi-round mock needs the paid plan. Your practice work outside mocks is unchanged." });
       }
@@ -148,10 +151,10 @@ export function useStartPractice({ contentId, client, signal }: { contentId: str
       inflight.current = false;
       if (signal.aborted) return;
       if (result.status === "ok") {
-         if (step.document === "practice-data" && mode === "ai") return void begin(seniority, mode, format, timeLimitMinutes);
+         if (step.document === "practice-data" && mode === "ai") return void begin(seniority, mode, format, timeLimitMinutes, mockSessionId.current);
          return void create(seniority, mode, format, timeLimitMinutes);
       }
-      if (result.status === "failed" && (result.code === "consent_version_stale" || result.code === "ai_consent_required")) return void begin(seniority, mode, format, timeLimitMinutes);
+      if (result.status === "failed" && (result.code === "consent_version_stale" || result.code === "ai_consent_required")) return void begin(seniority, mode, format, timeLimitMinutes, mockSessionId.current);
       setStep({ kind: "acknowledge", document: step.document, version, note: result.status === "unauthenticated" ? "Your session has ended. Sign in again to continue." : "We could not record your choice. Nothing was started; try again." });
    }
 

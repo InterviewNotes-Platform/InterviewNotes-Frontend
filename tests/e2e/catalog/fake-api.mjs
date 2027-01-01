@@ -1474,9 +1474,8 @@ function preparationApi(req, res, path, body, query) {
    /* The round activation write seam (the mock-rounds contract amendment §4): the start calls activate the
       wrapper inside their own transaction. The harness mirrors the wire shape, not the server's reference
       validation: a pending wrapper goes active, the parent clock starts, and the refusal shapes are pinned —
-      402 `subscription_required` on the question start (harness question IN-DSA-402) and the 422 field error
-      `preparation_mock_session_id: subscription_required` on the behavioral create (harness wrapper id
-      "mixed-harness-refusal"). */
+      402 `subscription_required` on the question start (harness question IN-DSA-402) and on the behavioral
+      create (harness wrapper id "mixed-harness-refusal"); the 422 field error belongs to the attempt create. */
    const activate = (sessionId) => {
       const parent = prepMixedRows.find((candidate) => candidate.rounds.some((round) => round.mock_session_id === sessionId));
       const round = parent?.rounds.find((candidate) => candidate.mock_session_id === sessionId);
@@ -1530,7 +1529,8 @@ function itemStateApi(req, res, path, body, query) {
    const [head, contentId, tail] = path.slice("/me/prep/".length).split("/");
    if (head === "practice-sessions" && req.method === "POST") {
       const sessionId = body.preparation_mock_session_id;
-      if (sessionId === "mixed-harness-refusal") return respond(res, 422, { code: "validation_error", detail: "validation", fields: [{ field: "preparation_mock_session_id", reason: "subscription_required" }] });
+      // The behavioral refusal is the status-based one — the field-error shape belongs to the technical attempt route alone.
+      if (sessionId === "mixed-harness-refusal") return respond(res, 402, { code: "subscription_required" });
       if (sessionId) {
          const parent = prepMixedRows.find((candidate) => candidate.rounds.some((round) => round.mock_session_id === sessionId));
          const round = parent?.rounds.find((candidate) => candidate.mock_session_id === sessionId);

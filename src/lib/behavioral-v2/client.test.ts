@@ -62,6 +62,22 @@ describe("Behavioral V2 client over the fake", () => {
       expect(await otherDenial.listImports()).toEqual({ status: "unavailable", cause: "upstream" });
    });
 
+   it("surfaces an exact subscription_required 402 as entitlement and an uncoded one as upstream", async () => {
+      const refused = createBehavioralClient({
+         baseUrl: "https://api.test",
+         getAccessToken: async () => "t",
+         fetch: async () => new Response(JSON.stringify({ code: "subscription_required" }), { status: 402, headers: { "Content-Type": "application/json" } }),
+      });
+      expect(await refused.createPracticeSession({ preparation_mock_session_id: "session-1" })).toEqual({ status: "entitlement", code: "subscription_required" });
+
+      const uncoded = createBehavioralClient({
+         baseUrl: "https://api.test",
+         getAccessToken: async () => "t",
+         fetch: async () => new Response(JSON.stringify({ detail: "payment" }), { status: 402, headers: { "Content-Type": "application/json" } }),
+      });
+      expect(await uncoded.createPracticeSession({})).toEqual({ status: "unavailable", cause: "upstream" });
+   });
+
    it("maps exact coded AI errors on import while keeping uncoded responses as upstream failures", async () => {
       const runWith = (status: number, body: unknown, headers: Record<string, string> = { "Content-Type": "application/json" }) =>
          createBehavioralClient({
