@@ -21,6 +21,8 @@ describe("safeRedirectPath", () => {
         "/tracks/all",
         "/practice/history",
         "/practice/attempts/00000000-0000-4000-8000-000000000001",
+        "/practice/mocks/00000000-0000-4000-8000-000000000001",
+        "/practice/mocks/session-00000000-0000-4000-8000-000000000001",
         "/pricing",
       "/account/billing",
         "/prepare",
