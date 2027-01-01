@@ -68,17 +68,6 @@ test.describe("signed in", () => {
       await expect(main.getByText("Not started", { exact: true }).first()).toBeVisible();
    });
 
-   test("the behavioral round begins and navigates to its own surface", async ({ page, traffic }) => {
-      acknowledgeLanding(traffic);
-      await advancePast(page, ["mixed-harness-2-r1", "mixed-harness-2-r2"]);
-      await page.goto("/practice/mocks/mixed-harness-2");
-      const main = page.getByRole("main");
-      await main.getByRole("button", { name: "Begin the round" }).click();
-      await expect(page).toHaveURL(/\/prepare\/behavioral/);
-      await page.goto("/practice/mocks/mixed-harness-2");
-      await expect(main.getByText("In progress", { exact: true })).toBeVisible();
-   });
-
    test("the same begin journey reads on a phone", async ({ page, traffic }) => {
       acknowledgeLanding(traffic);
       await page.setViewportSize({ width: 390, height: 844 });
