@@ -754,15 +754,26 @@ function prepMixedOut(row) {
 }
 
 function prepSessionForRound(round) {
+   const status = round.state === "completed" ? "completed" : round.state === "abandoned" ? "abandoned" : round.state === "active" ? "active" : "configured";
    return {
       id: round.mock_session_id,
       category: round.category,
       mode: "text",
       duration_minutes: round.duration_minutes,
-      status: round.state === "completed" ? "completed" : round.state === "abandoned" ? "abandoned" : round.state === "active" ? "active" : "configured",
-      version: 2,
+      status,
+      mission_id: null,
+      mission_title: null,
+      resource: null,
+      resource_title: null,
+      ended_reason: status === "abandoned" ? "explicitly_abandoned" : null,
+      difficulty_input: { source: "default", value: null },
+      link: null,
       created_at: "2026-12-24T09:00:00Z",
       updated_at: "2026-12-25T12:00:00Z",
+      activated_at: status === "configured" ? null : "2026-12-25T09:30:00Z",
+      completed_at: status === "completed" ? "2026-12-25T12:00:00Z" : null,
+      abandoned_at: status === "abandoned" ? "2026-12-25T12:00:00Z" : null,
+      version: 2,
    };
 }
 
