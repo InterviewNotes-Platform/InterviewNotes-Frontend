@@ -190,14 +190,16 @@ export function MockInterviews({ repository: injected }: { repository?: Preparat
    const repository = injected ?? preparationRepository();
    const signin = useSignin();
    const [attempt, retry] = useRetry();
-   const [state, showMore] = usePaginatedRead(signin === "signed-in" ? repository : null, (repo, offset) => repo.listMockInterviews({ offset }), attempt);
+   const [state, showMore, removeItems] = usePaginatedRead(signin === "signed-in" ? repository : null, (repo, offset) => repo.listMockInterviews({ offset }), attempt);
    const [selectedId, setSelectedId] = useState<string | null>(null);
-   const [removedIds, setRemovedIds] = useState<Set<string>>(new Set());
 
-   const onDeleted = useCallback((id: string) => {
-      setRemovedIds((ids) => new Set(ids).add(id));
-      setSelectedId((current) => (current === id ? null : current));
-   }, []);
+   const onDeleted = useCallback(
+      (id: string) => {
+         removeItems((item) => item.id === id);
+         setSelectedId((current) => (current === id ? null : current));
+      },
+      [removeItems]
+   );
 
    if (!repository) return <PreparationUnavailable />;
    if (signin === "checking") {
@@ -217,7 +219,7 @@ export function MockInterviews({ repository: injected }: { repository?: Preparat
       );
    }
 
-   const items = state.kind === "ready" ? state.items.filter((item) => !removedIds.has(item.id)) : [];
+   const items = state.kind === "ready" ? state.items : [];
    const open = items.find((item) => item.kind === "mixed" && isOpenMixedMock(item.state)) ?? items.find((item) => item.state === "configured" || item.state === "active");
    const selected = items.find((item) => item.id === selectedId) ?? items[0] ?? null;
 
@@ -255,7 +257,7 @@ export function MockInterviews({ repository: injected }: { repository?: Preparat
                               </li>
                            ))}
                         </ul>
-                        <ListFooter shown={items.length} total={Math.max(state.total - removedIds.size, items.length)} more={state.more} onShowMore={showMore} />
+                        <ListFooter shown={items.length} total={state.total} more={state.more} onShowMore={showMore} />
                      </nav>
                      {selected ? <MockPane key={`${selected.kind}-${selected.id}`} item={selected} repository={repository} onDeleted={onDeleted} /> : null}
                   </div>
