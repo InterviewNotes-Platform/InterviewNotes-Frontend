@@ -823,12 +823,14 @@ let preparationWriteLedger = new Map();
 let prepMixedRows;
 let prepUnifiedAbsent = null;
 let prepMockSessionRows;
+let prepLookbackRows = [];
 
 function clone(value) {
    return JSON.parse(JSON.stringify(value));
 }
 
 function resetPreparationState() {
+   prepLookbackRows = [];
    const empty = preparationMode === "empty";
    prepProfileState = clone(empty ? PREP_PROFILE_EMPTY : PREP_PROFILE);
    prepGoalState = clone(empty ? PREP_GOALS_EMPTY : PREP_GOALS);
@@ -1281,6 +1283,61 @@ function preparationApi(req, res, path, body, query) {
          row.version += 1;
       }
       return respond(res, 200, prepMixedOut(row));
+   }
+   if (route === "/mock-lookback-lines" && req.method === "GET") {
+      let rows = [...prepLookbackRows];
+      const mixedId = query.get("mixed_mock_id");
+      if (mixedId) rows = rows.filter((row) => row.mixed_mock_id === mixedId);
+      const sessionId = query.get("mock_session_id");
+      if (sessionId) rows = rows.filter((row) => row.mock_session_id === sessionId);
+      const kind = query.get("kind");
+      if (kind) rows = rows.filter((row) => row.kind === kind);
+      rows.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+      return respond(res, 200, { items: rows, total: rows.length });
+   }
+   if (route === "/mock-lookback-lines" && req.method === "POST") {
+      // Writable only for a round that ran: completed, or stopped after starting.
+      const parent = prepMixedRows.find((candidate) => candidate.rounds.some((round) => round.mock_session_id === body.mock_session_id));
+      const round = parent?.rounds.find((candidate) => candidate.mock_session_id === body.mock_session_id);
+      const ran = round ? round.state === "completed" || round.state === "abandoned" : false;
+      if (!ran) return respond(res, 409, { code: "invalid_transition" });
+      if (!body.text || !String(body.text).trim() || String(body.text).length > 200) return respond(res, 422, { code: "validation_error" });
+      if (!["went_well", "to_fix", "try_next_time"].includes(body.kind)) return respond(res, 422, { code: "validation_error" });
+      if (prepLookbackRows.filter((row) => row.mock_session_id === body.mock_session_id).length >= 50) return respond(res, 409, { code: "bound_reached" });
+      const row = {
+         id: `lookback-harness-${prepLookbackRows.length + 1}`,
+         mock_session_id: body.mock_session_id,
+         mixed_mock_id: parent.id,
+         round_position: round.position,
+         kind: body.kind,
+         text: String(body.text).trim(),
+         ticked: false,
+         created_at: "2026-12-25T12:30:00Z",
+         updated_at: "2026-12-25T12:30:00Z",
+         version: 1,
+      };
+      prepLookbackRows.push(row);
+      return respond(res, 200, { ...row });
+   }
+   const lookbackMatch = route.match(/^\/mock-lookback-lines\/([^/]+)$/);
+   if (lookbackMatch && req.method === "PATCH") {
+      const row = prepLookbackRows.find((candidate) => candidate.id === decodeURIComponent(lookbackMatch[1]));
+      if (!row) return respond(res, 404, { code: "not_found" });
+      if (Number(body.version) !== row.version) return respond(res, 409, { code: "version_conflict", current_version: row.version });
+      // The tick is the only patchable field — the words themselves are immutable once written.
+      if (typeof body.ticked === "boolean") row.ticked = body.ticked;
+      row.version += 1;
+      row.updated_at = "2026-12-25T12:35:00Z";
+      return respond(res, 200, { ...row });
+   }
+   if (lookbackMatch && req.method === "DELETE") {
+      const row = prepLookbackRows.find((candidate) => candidate.id === decodeURIComponent(lookbackMatch[1]));
+      if (!row) return respond(res, 404, { code: "not_found" });
+      if (Number(query.get("version")) !== row.version) return respond(res, 409, { code: "version_conflict", current_version: row.version });
+      prepLookbackRows.splice(prepLookbackRows.indexOf(row), 1);
+      res.writeHead(204, CORS);
+      res.end();
+      return undefined;
    }
    const roundSkipMatch = route.match(/^\/mixed-mocks\/([^/]+)\/rounds\/([0-9]+)\/skip$/);
    if (roundSkipMatch && req.method === "POST") {

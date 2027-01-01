@@ -12,6 +12,7 @@ import { PreparationReadError } from "@/lib/preparation/real-client";
 import type { MixedMock, MockSession } from "@/lib/preparation/types";
 import { isOpenMixedMock, MIXED_MOCK_STATE_TEXT, MOCK_ROUND_STATE_TEXT, MOCK_ROUND_TYPE_TEXT, mockPlannedMinutes } from "@/lib/preparation/mock-display";
 import { MockRoundCockpit } from "./MockRoundCockpit";
+import { MockLookingBack } from "./MockLookingBack";
 import type { MockInterviewRoundGuidance } from "@/lib/preparation/types";
 import { PreparationUnavailable } from "./PreparationUnavailable";
 import { useSigninIdentity, SignInState } from "./reads";
@@ -74,7 +75,7 @@ function MixedDetail({ mock, repository, onEnded }: { mock: MixedMock; repositor
    const guidanceKey = `${mock.id}:${mock.version}`;
    const [guidanceResult, setGuidanceResult] = useState<{ key: string; guidance: MockInterviewRoundGuidance[] | null } | null>(null);
    useEffect(() => {
-      if (!openMock) return;
+      if (!openMock && !mock.rounds.some((round) => round.state === "completed" || round.state === "abandoned")) return;
       let cancelled = false;
       const key = guidanceKey;
       repository.readMockInterviewContent().then(
@@ -84,7 +85,7 @@ function MixedDetail({ mock, repository, onEnded }: { mock: MixedMock; repositor
       return () => {
          cancelled = true;
       };
-   }, [guidanceKey, openMock, repository]);
+   }, [guidanceKey, openMock, mock.rounds, repository]);
    const guidance = guidanceResult?.key === guidanceKey ? guidanceResult.guidance : null;
 
    const end = useCallback(async () => {
@@ -138,6 +139,7 @@ function MixedDetail({ mock, repository, onEnded }: { mock: MixedMock; repositor
          ) : null}
          <p className="mt-4 mb-0 text-supporting text-muted-foreground">Round states are activity only. Ending the mock never removes it — it stays in Earlier mocks, and its rounds that never ran read Never started.</p>
          {openMock ? <MockRoundCockpit mock={mock} repository={repository} guidance={guidance} onChanged={onEnded} /> : null}
+         {!openMock ? <MockLookingBack mock={mock} repository={repository} guidance={guidance} /> : null}
          {failed === "conflict" ? (
             <p role="alert" className="mt-4 mb-0 text-body text-destructive">
                This mock changed elsewhere just now. Read it again before acting.
