@@ -5,6 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useOwnerId, useSignin } from "@/components/preparation/reads";
 import { dsaRepository } from "@/lib/preparation/dsa";
 import type { DsaRepository } from "@/lib/preparation/dsa-repository";
+import { preparationRepository } from "@/lib/preparation/client";
+import type { PreparationRepository } from "@/lib/preparation/repository";
 import type { DsaMode, DsaQuestionRead } from "@/lib/preparation/dsa-types";
 
 /*
@@ -49,7 +51,17 @@ function removeStored(key: string) {
    }
 }
 
-export function DsaQuestionPage({ questionId, repository: injected, ownerId: injectedOwner }: { questionId: string; repository?: DsaRepository; ownerId?: string }) {
+export function DsaQuestionPage({
+   questionId,
+   repository: injected,
+   ownerId: injectedOwner,
+   preparation: injectedPreparation,
+}: {
+   questionId: string;
+   repository?: DsaRepository;
+   ownerId?: string;
+   preparation?: PreparationRepository | null;
+}) {
    const sessionOwner = useOwnerId();
    const ownerId = injectedOwner ?? sessionOwner;
    const signin = useSignin();
@@ -98,6 +110,25 @@ export function DsaQuestionPage({ questionId, repository: injected, ownerId: inj
 
    // eslint-disable-next-line react-hooks/set-state-in-effect -- the loading state is the read's own lifecycle, exactly the preparation read hook's shape
    useEffect(refresh, [refresh]);
+
+   /* Curriculum amendment rule 3: opening a canonical question records a resource view of kind
+      external_coding_problem against the tracker row — the row is what the learner returns to — with the
+      question's title as the display label. Once per row per open; a refresh never doubles it, and a
+      failed record never reaches the page — the rejection is swallowed here by design. */
+   const preparation = injectedPreparation !== undefined ? injectedPreparation : preparationRepository();
+   const recordedViews = useRef(new Set<string>());
+   useEffect(() => {
+      const row = read?.row;
+      if (!preparation || !row || recordedViews.current.has(row.id)) return;
+      recordedViews.current.add(row.id);
+      preparation
+         .recordResourceView({
+            resource: { kind: "external_coding_problem", id: row.id, schema_version: "in.prep-resource/1" },
+            surface: "dsa-question",
+            display_label: read?.question.title ?? null,
+         })
+         .catch(() => {});
+   }, [preparation, read]);
 
    if (signin === "signed-out" || load === "signed-out") {
       return (

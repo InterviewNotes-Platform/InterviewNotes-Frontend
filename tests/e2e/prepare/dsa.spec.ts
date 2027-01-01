@@ -33,6 +33,8 @@ const bankQuestion = (question: (typeof QUESTIONS)[number], state: unknown = nul
 
 function dsaApi() {
    const rows = new Map<string, { row: Wire; hintDepth: number; revealed: boolean; guidance: boolean }>();
+   const views: { body: Wire; idempotencyKey: string | null }[] = [];
+   let failViews = false;
    let version = 1;
 
    const rowState = (questionId: string) => {
@@ -180,6 +182,19 @@ function dsaApi() {
          entry.revealed = true;
          return json(201, { kind: "solution_reveal", level: null, created_at: "2026-12-31T09:00:00Z", state: rowState(revealMatch[1]) });
       }
+      if (path.endsWith("/resource-views") && request.method() === "POST") {
+         if (failViews) return json(500, { detail: "synthetic write failure" });
+         const body = JSON.parse(request.postData() ?? "{}") as Wire;
+         views.push({ body, idempotencyKey: request.headers()["idempotency-key"] ?? null });
+         return json(201, {
+            resource: body.resource,
+            surface: body.surface ?? null,
+            display_label: body.display_label ?? null,
+            first_viewed_at: "2026-12-31T10:00:00Z",
+            last_viewed_at: "2026-12-31T10:00:00Z",
+            version: views.length,
+         });
+      }
       const questionMatch = path.match(/\/dsa\/questions\/([^/]+)$/);
       if (questionMatch) {
          const question = QUESTIONS.find((candidate) => candidate.id === questionMatch[1]) ?? QUESTIONS[0];
@@ -222,10 +237,14 @@ function dsaApi() {
       return json(404, { detail: `unhandled synthetic route: ${path}` });
    }
 
-   return { attach: async (page: Page) => { await page.route(`${ITEM_API_ORIGIN}/me/prep/**`, answer); } };
+   return {
+      attach: async (page: Page) => { await page.route(`${ITEM_API_ORIGIN}/me/prep/**`, answer); },
+      views,
+      setFailViews: (value: boolean) => { failViews = value; },
+   };
 }
 
-const test = base.extend<{ dsa: { attach: (page: Page) => Promise<void> } }>({  
+const test = base.extend<{ dsa: { attach: (page: Page) => Promise<void>; views: { body: Wire; idempotencyKey: string | null }[]; setFailViews: (value: boolean) => void } }>({  
    dsa: async ({ page }, provide) => {
       const api = dsaApi();
       await api.attach(page);
@@ -280,6 +299,37 @@ test.describe("dsa practice pages", () => {
       await expect(page.getByText(/starts the revision schedule/)).toBeVisible();
       await page.getByRole("button", { name: "Confirm" }).click();
       await expect(page.getByText(/Revision due/)).toBeVisible();
+   });
+
+   test("opening a started question records exactly one view against its row, with the title as the label", async ({ page, dsa }) => {
+      await page.goto("/prepare/dsa/questions/IN-DSA-901");
+      /* Before the start there is no row, so nothing can be recorded. */
+      await expect(page.getByRole("button", { name: "Start question" })).toBeVisible();
+      expect(dsa.views.length).toBe(0);
+      await page.getByRole("button", { name: "Start question" }).click();
+      await expect(page.getByRole("heading", { name: "Your work" })).toBeVisible();
+      await expect.poll(() => dsa.views.length).toBe(1);
+      const view = dsa.views[0];
+      expect((view.body.resource as Wire).kind).toBe("external_coding_problem");
+      expect((view.body.resource as Wire).schema_version).toBe("in.prep-resource/1");
+      expect(typeof (view.body.resource as Wire).id).toBe("string");
+      expect(view.body.display_label).toBe("Pairwise Ledger");
+      expect(view.idempotencyKey).toMatch(/^[A-Za-z0-9_-]{16,64}$/);
+      /* Reopening the page — the learner returning through the recent list — records again, once per open. */
+      await page.goto("/prepare/dsa");
+      await page.goto("/prepare/dsa/questions/IN-DSA-901");
+      await expect(page.getByRole("heading", { name: "Your work" })).toBeVisible();
+      await expect.poll(() => dsa.views.length).toBe(2);
+      expect(dsa.views[1].body.display_label).toBe("Pairwise Ledger");
+   });
+
+   test("a failed record never breaks the page", async ({ page, dsa, traffic }) => {
+      traffic.acknowledgeConsoleError({ reason: "the deliberate resource-view write failure this test scripts", matches: (error) => error.includes("Failed to load resource: the server responded with a status of 500") });
+      dsa.setFailViews(true);
+      await page.goto("/prepare/dsa/questions/IN-DSA-901");
+      await page.getByRole("button", { name: "Start question" }).click();
+      await expect(page.getByRole("heading", { name: "Your work" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Help" })).toBeVisible();
    });
 
    test("the pages render cleanly at phone, tablet and desktop widths", async ({ page, dsa }) => {

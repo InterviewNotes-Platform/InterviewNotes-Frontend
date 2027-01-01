@@ -279,6 +279,23 @@ export type RecentResourceList = {
    total: number;
 };
 
+/** `POST /me/prep/preparation/resource-views` body: the reference, an optional surface, an optional owner-side label. */
+export type ResourceViewInput = {
+   resource: PrepResourceRef;
+   surface?: string | null;
+   display_label?: string | null;
+};
+
+/** The answer to a recorded view — one latest-visit row, versioned like every preparation row. */
+export type PreparationResourceView = {
+   resource: PrepResourceRef;
+   surface: string | null;
+   display_label: string | null;
+   first_viewed_at: string;
+   last_viewed_at: string;
+   version: number;
+};
+
 /** The closed mistake source kinds, as the backend admits them. */
 export const MISTAKE_SOURCE_KINDS = ["manual", "quiz_attempt", "practice_attempt", "external_coding_problem", "mock_session", "other"] as const;
 export type MistakeSourceKind = (typeof MISTAKE_SOURCE_KINDS)[number];

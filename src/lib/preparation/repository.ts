@@ -7,7 +7,8 @@
  */
 
 import type { FlashcardDeck, FlashcardDueRead, FlashcardOutcome } from "./flashcards";
-import type { MixedMock, MockInterviewContent, MockInterviewCreateInput, MockInterviewList, MockLookbackLine, MockLookbackLineCreateInput, MockLookbackLineList, MockLookbackLinePatchInput, MockSession, ConfidenceCreateInput, ConfidencePatchInput, ConversationPlan, ConversationPlanCreateInput, ConversationPlanList, ConversationPlanPatchInput, ExternalProblemList, GoalProgress, InterviewJournalEntry, InterviewJournalEntryList, JournalEntryCreateInput, JournalEntryPatchInput, JournalOutcome, JournalStage, MistakeCreateInput, MistakeList, MistakePatchInput, MockSessionList, NextProblems, PlanStatus, PreparationConfidence, PreparationConfidenceList, PreparationDraft, PreparationDraftPutInput, PreparationGoalPatch, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionCompletionInput, RevisionScheduleList, SkillEvidenceRead } from "./types";
+import type { MixedMock, MockInterviewContent, MockInterviewCreateInput, MockInterviewList, MockLookbackLine, MockLookbackLineCreateInput, MockLookbackLineList, MockLookbackLinePatchInput, MockSession, ConfidenceCreateInput, ConfidencePatchInput, ConversationPlan, ConversationPlanCreateInput, ConversationPlanList, ConversationPlanPatchInput, ExternalProblemList, GoalProgress, InterviewJournalEntry, InterviewJournalEntryList, JournalEntryCreateInput, JournalEntryPatchInput, JournalOutcome, JournalStage, MistakeCreateInput, MistakeList, MistakePatchInput, MockSessionList, NextProblems, PlanStatus, PreparationConfidence, PreparationConfidenceList, PreparationDraft, PreparationDraftPutInput, PreparationGoalPatch, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, PreparationResourceView, RecentResourceList, ResourceViewInput, RevisionCompletion, RevisionCompletionInput, RevisionScheduleList, SkillEvidenceRead } from "./types";
+
 
 export type PreparationWriteOptions = {
    /** Supply the same key for every retry of one user action; a fresh one is generated when omitted. */
@@ -24,6 +25,10 @@ export type PreparationRepository = {
    readNextProblems(options?: { limit?: number; category?: "system_design" | "ml_system_design" | "low_level_design"; date?: string }): Promise<NextProblems>;
    readPlan(options?: { startDate?: string; days?: number }): Promise<PreparationPlan>;
    readRecentResources(): Promise<RecentResourceList>;
+   /** Records one non-catalog visit (POST /resource-views). Catalog item visits stay in item state — this is
+       never the write for them. The caller treats failure as invisible: a view that did not record must never
+       break the page it happened on. */
+   recordResourceView(input: ResourceViewInput, options?: PreparationWriteOptions): Promise<PreparationResourceView>;
    listMistakes(options?: { status?: "active" | "resolved"; limit?: number; offset?: number }): Promise<MistakeList>;
    readMistake(mistakeId: string): Promise<PrepMistake>;
    createMistake(input: MistakeCreateInput, options?: PreparationWriteOptions): Promise<PrepMistake>;
