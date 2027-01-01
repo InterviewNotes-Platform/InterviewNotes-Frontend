@@ -116,6 +116,49 @@ test.describe("signed in", () => {
       await mode(page, "ok");
    });
 
+   test("setting up from a served ready mock creates one atomic mock and starts no clock", async ({ page }) => {
+      await page.goto("/practice/mocks/new");
+      const main = page.getByRole("main");
+      await expect(main.getByRole("heading", { level: 1 })).toContainText("Set up a mock interview");
+      const rail = main.getByRole("navigation", { name: "Ready mocks" });
+      // Exactly the two served harness presets — never more, never invented.
+      await expect(rail.getByRole("button")).toHaveCount(2);
+      await rail.getByRole("button", { name: /Harness mixed rehearsal/ }).click();
+      const pane = main.getByRole("region", { name: "Your rounds" });
+      await expect(pane.getByText(/3 rounds, 120 min in all/)).toBeVisible();
+
+      // Customise before start: move the story round first, trim the coding round to 30 minutes.
+      await pane.getByRole("button", { name: "Move round 3 earlier" }).click();
+      await pane.getByRole("button", { name: "Move round 2 earlier" }).click();
+      await pane.getByRole("combobox", { name: "Minutes for round 3" }).selectOption("30");
+      await pane.getByRole("button", { name: "Create the mock" }).click();
+      await expect(page).toHaveURL(/\/practice\/mocks$/);
+      // The new mock waits as set up, not started — creation never starts the clock.
+      await expect(main.getByRole("button", { name: /A mock interview/ }).first()).toBeVisible();
+      await expect(main.getByText(/Set up, not started/).first()).toBeVisible();
+   });
+
+   test("building your own mix round by round and removing one again", async ({ page }) => {
+      await page.goto("/practice/mocks/new");
+      const main = page.getByRole("main");
+      const pane = main.getByRole("region", { name: "Your rounds" });
+      await expect(pane.getByText(/Pick a ready mock or add a round/)).toBeVisible();
+      await pane.getByRole("button", { name: "Coding" }).click();
+      await pane.getByRole("button", { name: "Behavioral" }).click();
+      await expect(pane.getByText(/2 rounds, 60 min in all/)).toBeVisible();
+      await pane.getByRole("button", { name: "Remove round 1" }).click();
+      await expect(pane.getByText(/1 round, 15 min in all/)).toBeVisible();
+      await expect(pane.getByText(/You choose the story inside the round itself/)).toBeVisible();
+   });
+
+   test("the new-mock entry leads from Earlier mocks into set-up", async ({ page }) => {
+      await page.goto("/practice/mocks");
+      const main = page.getByRole("main");
+      await main.getByRole("link", { name: "New mock" }).click();
+      await expect(page).toHaveURL(/\/practice\/mocks\/new$/);
+      await expect(main.getByRole("heading", { level: 1 })).toContainText("Set up a mock interview");
+   });
+
    test.describe("on a phone", () => {
       test.use({ viewport: { width: 390, height: 844 } });
 
@@ -135,6 +178,22 @@ test.describe("signed in", () => {
          await expect(main.getByRole("button", { name: "Delete" })).toBeVisible();
          const phoneOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
          expect(phoneOverflow).toBeLessThanOrEqual(1);
+      });
+
+      test("every set-up control stays reachable at the phone width, including Remove", async ({ page }) => {
+         await page.goto("/practice/mocks/new");
+         const main = page.getByRole("main");
+         const rail = main.getByRole("navigation", { name: "Ready mocks" });
+         await rail.getByRole("button", { name: /Harness mixed rehearsal/ }).click();
+         const pane = main.getByRole("region", { name: "Your rounds" });
+         // The 960px cut-off fault of the preview, pinned absent at the phone width: every round's Remove,
+         // move and minutes controls are visible and inside the viewport.
+         await expect(pane.getByRole("button", { name: "Remove round 1" })).toBeVisible();
+         await expect(pane.getByRole("button", { name: "Move round 1 later" })).toBeVisible();
+         await expect(pane.getByRole("combobox", { name: "Minutes for round 1" })).toBeVisible();
+         await expect(pane.getByRole("button", { name: "Create the mock" })).toBeVisible();
+         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+         expect(overflow).toBeLessThanOrEqual(1);
       });
    });
 

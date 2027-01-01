@@ -706,6 +706,32 @@ const PREP_MIXED_SEED = [
    },
 ];
 
+/* The harness mock-interview content (contract §9/§10): synthetic step and prompt wording written for the
+   harness alone, never the reviewed artifact's text, and imaginary question identities. Two presets only —
+   one single-round, one multi-round — so the rail's served-only rule is pinned without copying the five. */
+const PREP_MOCK_CONTENT = {
+   schema_version: "in.prep-mock-interview-content/1",
+   artifact_schema_version: "in.mock-interview-round-content/1",
+   artifact_content_commit: "harness00000000000000000000000000000000000000",
+   round_type_guidance: [
+      { round_type: "dsa_coding", time_use_steps: ["Synthetic harness step one.", "Synthetic harness step two."], optional_followups: ["Synthetic harness follow-up."], looking_back_prompts: { went_well: ["Synthetic went-well prompt."], to_fix: ["Synthetic to-fix prompt."], try_next_time: ["Synthetic try-next prompt."] } },
+   ],
+   ready_mocks: [
+      { id: "harness-focused-coding", title: "Harness coding rehearsal", purpose: "A synthetic one-round harness preset.", total_minutes: 45, rounds: [{ round_type: "dsa_coding", minutes: 45, question_reference: { kind: "dsa_bank_question", id: "IN-DSA-999" } }] },
+      {
+         id: "harness-full-mixed",
+         title: "Harness mixed rehearsal",
+         purpose: "A synthetic multi-round harness preset.",
+         total_minutes: 120,
+         rounds: [
+            { round_type: "dsa_coding", minutes: 45, question_reference: { kind: "dsa_bank_question", id: "IN-DSA-999" } },
+            { round_type: "system_design", minutes: 60, question_reference: { kind: "catalog_item", id: "problem.harness-design" } },
+            { round_type: "behavioral", minutes: 15, question_reference: null },
+         ],
+      },
+   ],
+};
+
 function prepMixedOut(row) {
    return {
       id: row.id,
@@ -1160,6 +1186,42 @@ function preparationApi(req, res, path, body, query) {
       const offset = Number(query.get("offset") ?? 0) || 0;
       return respond(res, 200, { items: items.slice(offset, offset + limit), total: items.length, options: PREP_MOCKS.options });
    }
+   if (route === "/mock-interview-content" && req.method === "GET") {
+      if (empty) return respond(res, 200, { ...PREP_MOCK_CONTENT, ready_mocks: [], round_type_guidance: [] });
+      return respond(res, 200, PREP_MOCK_CONTENT);
+   }
+   if (route === "/mixed-mocks" && req.method === "POST") {
+      // The atomic create (contract §3): validate everything first, write parent and children in one piece
+      // or nothing at all, start no clock. The harness models validation, not the choose-for-me resolution.
+      if (!validWriteKey(req)) return respond(res, 422, { code: "invalid_idempotency_key" });
+      const rounds = body?.rounds;
+      if (!Array.isArray(rounds) || rounds.length < 1 || rounds.length > 8) return respond(res, 422, { code: "validation_error" });
+      for (const round of rounds) {
+         if (!["coding", "system_design", "low_level_design", "behavioral"].includes(round?.category)) return respond(res, 422, { code: "validation_error" });
+         if (typeof round.duration_minutes !== "number" || round.duration_minutes < 5 || round.duration_minutes > 240) return respond(res, 422, { code: "validation_error" });
+      }
+      const replay = replayPreparationWrite(req, "POST /me/prep/preparation/mixed-mocks", body);
+      if (replay?.conflict) return respond(res, 409, { code: "idempotency_conflict" });
+      if (replay) return respond(res, replay.status, replay.body);
+      preparationWriteCounter += 1;
+      const id = `mixed-harness-write-${preparationWriteCounter}`;
+      const row = {
+         id,
+         title: typeof body.title === "string" && body.title.trim() ? body.title.trim().slice(0, 80) : null,
+         state: "configured",
+         current_position: null,
+         rounds: rounds.map((round, index) => ({ position: index + 1, mock_session_id: `${id}-r${index + 1}`, category: round.category, duration_minutes: round.duration_minutes, state: "pending", available: true, skipped_at: null })),
+         created_at: "2026-12-25T12:00:00Z",
+         updated_at: "2026-12-25T12:00:00Z",
+         abandoned_at: null,
+         version: 1,
+      };
+      prepMixedRows.push(row);
+      const out = prepMixedOut(row);
+      rememberPreparationWrite(req, "POST /me/prep/preparation/mixed-mocks", body, out);
+      return respond(res, 201, out);
+   }
+
    const mixedMatch = route.match(/^\/mixed-mocks\/([^/]+)$/);
    if (mixedMatch && req.method === "GET") {
       const row = prepMixedRows.find((candidate) => candidate.id === decodeURIComponent(mixedMatch[1]));
