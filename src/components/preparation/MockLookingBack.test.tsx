@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { MixedMock, MockLookbackLine } from "@/lib/preparation/types";
 import type { PreparationRepository } from "@/lib/preparation/repository";
+import { PreparationReadError } from "@/lib/preparation/real-client";
 import { MockLookingBack, lookbackCopyText } from "./MockLookingBack";
 
 function mock(overrides: Partial<MixedMock> = {}): MixedMock {
@@ -79,7 +80,7 @@ describe("looking back", () => {
       await waitFor(() => expect(screen.getByLabelText("Add a line to What went well")).toBeTruthy());
       fireEvent.change(screen.getByLabelText("Add a line to What went well"), { target: { value: "Kept the whole problem in view" } });
       fireEvent.click(screen.getAllByRole("button", { name: "Add" })[0]);
-      await waitFor(() => expect(repo.createMockLookbackLine).toHaveBeenCalledWith({ mock_session_id: "session-1", kind: "went_well", text: "Kept the whole problem in view" }));
+      await waitFor(() => expect(repo.createMockLookbackLine).toHaveBeenCalledWith({ mock_session_id: "session-1", kind: "went_well", text: "Kept the whole problem in view" }, expect.objectContaining({ idempotencyKey: expect.stringMatching(/^lb-/) })));
    });
 
    it("ticks a to-fix line with the integer-version compare-and-set", async () => {
@@ -118,5 +119,83 @@ describe("looking back", () => {
       const unran = mock({ rounds: mock().rounds.map((round) => ({ ...round, state: "skipped" as const })) });
       const { container } = render(<MockLookingBack mock={unran} repository={repository()} guidance={null} />);
       expect(container).toBeEmptyDOMElement();
+   });
+
+   it("a ticked line offers to mark it as still to work on", async () => {
+      const repo = repository([line({ ticked: true })]);
+      render(<MockLookingBack mock={mock()} repository={repo} guidance={null} />);
+      await waitFor(() => expect(screen.getByLabelText('Mark "I rushed the facts" as still to work on')).toBeTruthy());
+   });
+
+   it("a failed lines read says the lines could not be read and offers a retry, never an empty truth", async () => {
+      let failures = 1;
+      const repo = repository([], {
+         listMockLookbackLines: vi.fn(async () => {
+            if (failures > 0) {
+               failures -= 1;
+               throw new Error("network");
+            }
+            return { items: [line()], total: 1 };
+         }) as unknown as PreparationRepository["listMockLookbackLines"],
+      });
+      render(<MockLookingBack mock={mock()} repository={repo} guidance={null} />);
+      await waitFor(() => expect(screen.getByText(/could not be read right now/)).toBeTruthy());
+      expect(screen.queryByText("Nothing written here yet.")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(screen.getByText("I rushed the facts")).toBeTruthy());
+   });
+
+   it("keeps one idempotency key for an unchanged draft and a new one when the text changes", async () => {
+      const repo = repository();
+      (repo.createMockLookbackLine as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("network"));
+      render(<MockLookingBack mock={mock()} repository={repo} guidance={null} />);
+      await waitFor(() => expect(screen.getByLabelText("Add a line to What went well")).toBeTruthy());
+      const input = screen.getByLabelText("Add a line to What went well");
+      fireEvent.change(input, { target: { value: "Kept the whole problem in view" } });
+      fireEvent.click(screen.getAllByRole("button", { name: "Add" })[0]);
+      await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+      // The retry of the unchanged draft carries the same key.
+      fireEvent.click(screen.getAllByRole("button", { name: "Add" })[0]);
+      await waitFor(() => expect(repo.createMockLookbackLine).toHaveBeenCalledTimes(2));
+      const keys = (repo.createMockLookbackLine as ReturnType<typeof vi.fn>).mock.calls.map((call) => (call[1] as { idempotencyKey: string }).idempotencyKey);
+      expect(keys[0]).toBe(keys[1]);
+      // Editing the draft is a different write and earns a new key.
+      fireEvent.change(input, { target: { value: "A different line" } });
+      fireEvent.click(screen.getAllByRole("button", { name: "Add" })[0]);
+      await waitFor(() => expect(repo.createMockLookbackLine).toHaveBeenCalledTimes(3));
+      const third = (repo.createMockLookbackLine as ReturnType<typeof vi.fn>).mock.calls[2][1] as { idempotencyKey: string };
+      expect(third.idempotencyKey).not.toBe(keys[0]);
+   });
+
+   it("a lost answer on an add never claims nothing was written", async () => {
+      const repo = repository();
+      (repo.createMockLookbackLine as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("network"));
+      render(<MockLookingBack mock={mock()} repository={repo} guidance={null} />);
+      await waitFor(() => expect(screen.getByLabelText("Add a line to What went well")).toBeTruthy());
+      fireEvent.change(screen.getByLabelText("Add a line to What went well"), { target: { value: "Kept the whole problem in view" } });
+      fireEvent.click(screen.getAllByRole("button", { name: "Add" })[0]);
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/could not confirm/i));
+      expect(screen.getByRole("alert").textContent).not.toMatch(/Nothing was written/);
+   });
+
+   it("a definite refusal on an add may say nothing was written", async () => {
+      const repo = repository();
+      (repo.createMockLookbackLine as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new PreparationReadError("refused", { status: 422, code: "validation_error" }));
+      render(<MockLookingBack mock={mock()} repository={repo} guidance={null} />);
+      await waitFor(() => expect(screen.getByLabelText("Add a line to What went well")).toBeTruthy());
+      fireEvent.change(screen.getByLabelText("Add a line to What went well"), { target: { value: "Kept the whole problem in view" } });
+      fireEvent.click(screen.getAllByRole("button", { name: "Add" })[0]);
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/Nothing was written/));
+   });
+
+   it("a failed tick re-reads the lines and never claims nothing changed on a lost answer", async () => {
+      const repo = repository([line()]);
+      (repo.patchMockLookbackLine as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("network"));
+      render(<MockLookingBack mock={mock()} repository={repo} guidance={null} />);
+      await waitFor(() => expect(screen.getByLabelText('Mark "I rushed the facts" as worked on')).toBeTruthy());
+      const readsBefore = (repo.listMockLookbackLines as ReturnType<typeof vi.fn>).mock.calls.length;
+      fireEvent.click(screen.getByLabelText('Mark "I rushed the facts" as worked on'));
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/could not confirm/i));
+      expect((repo.listMockLookbackLines as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(readsBefore);
    });
 });

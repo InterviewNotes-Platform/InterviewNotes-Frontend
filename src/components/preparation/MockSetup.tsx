@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Button } from "@/components/ui/button";
 import type { PreparationRepository } from "@/lib/preparation/repository";
@@ -97,12 +97,42 @@ export function MockSetup({ repository: injected }: { repository?: PreparationRe
    const repository = injected ?? preparationRepository();
    const router = useRouter();
    const signin = useSignin();
+/* One create click is one write, and a retry of it is the same write: the idempotency key is stable for an
+   unchanged plan, so a retry after a lost answer cannot create a second mock. Editing the title or the
+   rounds is a different plan and earns a different key. */
+function planFingerprint(title: string, rounds: EditableRound[]): string {
+   return JSON.stringify({ title: title.trim(), rounds: rounds.map((round) => [round.category, round.minutes, round.reference ?? null]) });
+}
+
+/* A definite refusal is a response the server wrote itself: it read the write and rejected it, so nothing
+   was written. A lost answer, a network failure or a 5xx proves nothing either way — the write may have
+   landed. */
+function definiteRefusal(error: unknown): boolean {
+   return error instanceof PreparationReadError && error.status !== null && error.status >= 400 && error.status < 500;
+}
+
+function createFailureCopy(error: unknown): string {
+   if (error instanceof PreparationReadError && error.code === "subscription_required") {
+      return "Creating a multi-round mock needs the paid plan. Nothing was written — your practice work outside mocks is unchanged.";
+   }
+   if (error instanceof PreparationReadError && error.code === "preparation_limit_reached") {
+      return "The preparation limit is reached, so this mock was refused. Nothing was written — ending or deleting an earlier mock makes room.";
+   }
+   if (error instanceof PreparationReadError && error.code === "validation_error") {
+      return "The mock could not be created as it stands — a round, a question or the access rules refused it. Nothing was written: change the mix and try again.";
+   }
+   if (definiteRefusal(error)) {
+      return "The mock could not be created — the service refused it. Nothing was written — try again.";
+   }
+   return "We could not confirm whether the mock was created — the answer was lost on the way. Trying again is safe: the same write cannot land twice, so use Create once more and the plan either lands now or was already there.";
+}
    const [reads, setReads] = useState<Reads>({ kind: "loading" });
    const [rounds, setRounds] = useState<EditableRound[]>([]);
    const [title, setTitle] = useState("");
    const [presetId, setPresetId] = useState<string | null>(null);
    const [creating, setCreating] = useState(false);
    const [createFailure, setCreateFailure] = useState<string | null>(null);
+   const planKey = useRef<{ fingerprint: string; key: string } | null>(null);
 
    useEffect(() => {
       if (signin !== "signed-in" || !repository) return;
@@ -162,15 +192,20 @@ export function MockSetup({ repository: injected }: { repository?: PreparationRe
       setCreating(true);
       setCreateFailure(null);
       try {
-         await repository.createMockInterview({
-            title: title.trim() || null,
-            rounds: rounds.map((round) => ({ category: round.category, mode: "text", duration_minutes: round.minutes, question_reference: round.reference ?? undefined })),
-         });
+         const fingerprint = planFingerprint(title, rounds);
+         if (!planKey.current || planKey.current.fingerprint !== fingerprint) {
+            planKey.current = { fingerprint, key: `mi-${crypto.randomUUID()}` };
+         }
+         await repository.createMockInterview(
+            {
+               title: title.trim() || null,
+               rounds: rounds.map((round) => ({ category: round.category, mode: "text", duration_minutes: round.minutes, question_reference: round.reference ?? undefined })),
+            },
+            { idempotencyKey: planKey.current.key },
+         );
          router.replace("/practice/mocks");
       } catch (error) {
-         if (error instanceof PreparationReadError && error.code) setCreateFailure(error.code);
-         else if (error instanceof Error && error.message) setCreateFailure(error.message);
-         else setCreateFailure("unknown");
+         setCreateFailure(createFailureCopy(error));
          setCreating(false);
       }
    };
@@ -285,9 +320,7 @@ export function MockSetup({ repository: injected }: { repository?: PreparationRe
                      </div>
                      {createFailure ? (
                         <p role="alert" className="mt-4 mb-0 text-body text-destructive">
-                           {createFailure === "validation_error" || createFailure === "unavailable"
-                              ? "The mock could not be created as it stands — a round, a question or the access rules refused it. Nothing was written: change the mix and try again."
-                              : "The mock could not be created. Nothing was written — try again."}
+                           {createFailure}
                         </p>
                      ) : null}
                      <div className="mt-6 flex flex-wrap items-center gap-3">

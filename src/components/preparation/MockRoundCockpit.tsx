@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { PreparationRepository } from "@/lib/preparation/repository";
+import { PreparationReadError } from "@/lib/preparation/real-client";
 import type { MixedMock, MixedMockRound, MockInterviewRoundGuidance, PrepCategory } from "@/lib/preparation/types";
 import { MOCK_ROUND_STATE_TEXT, MOCK_ROUND_TYPE_TEXT } from "@/lib/preparation/mock-display";
 import { MockBeginRound } from "./MockBeginRound";
@@ -66,8 +67,17 @@ export function MockRoundCockpit({ mock, repository, guidance, onChanged }: { mo
                await run();
                onChanged(await repository.readMixedMock(mock.id));
             }
-         } catch {
-            setFailed(key);
+         } catch (error) {
+            // The write may have landed before its answer was lost, so never claim nothing changed on a
+            // lost answer: re-read the authoritative mock so the screen shows what truly stands, and only
+            // a definite refusal — the server read the write and rejected it — may say nothing changed.
+            try {
+               onChanged(await repository.readMixedMock(mock.id));
+            } catch {
+               // The re-read failing too changes nothing about what the failure means.
+            }
+            const definite = error instanceof PreparationReadError && error.status !== null && error.status >= 400 && error.status < 500;
+            setFailed(definite ? `${key}:definite` : `${key}:unconfirmed`);
          } finally {
             setBusyKey(null);
          }
@@ -152,9 +162,11 @@ export function MockRoundCockpit({ mock, repository, guidance, onChanged }: { mo
                                  </Button>
                               ) : null}
                            </div>
-                           {failed && failed.endsWith(`-${round.position}`) ? (
+                           {failed && (failed.startsWith(`finish-${round.position}:`) || failed.startsWith(`skip-${round.position}:`) || failed.startsWith(`stop-${round.position}:`)) ? (
                               <p role="alert" className="mt-2 mb-0 text-supporting text-destructive">
-                                 That did not go through. Nothing changed — try again.
+                                 {failed.endsWith(":definite")
+                                    ? "That did not go through. Nothing changed — try again."
+                                    : "We could not confirm whether that went through — the write may have. The mock was read again and shows as it stands now; check how the round reads before you try again."}
                               </p>
                            ) : null}
                         </div>

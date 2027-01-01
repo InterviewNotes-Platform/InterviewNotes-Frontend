@@ -11,6 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth: { getSession: async () => ({ data: { session: null } }) } }) }));
 import type { MixedMock, MockInterviewRoundGuidance } from "@/lib/preparation/types";
 import type { PreparationRepository } from "@/lib/preparation/repository";
+import { PreparationReadError } from "@/lib/preparation/real-client";
 import { MockRoundCockpit, roundWorkHref } from "./MockRoundCockpit";
 
 function mock(overrides: Partial<MixedMock> = {}): MixedMock {
@@ -122,5 +123,34 @@ describe("the in-round cockpit", () => {
       render(<MockRoundCockpit mock={designCurrent} repository={repository()} guidance={null} onChanged={() => {}} />);
       expect(screen.queryByRole("button", { name: "Finish this round" })).toBeNull();
       expect(screen.getByRole("button", { name: "End the round" })).toBeTruthy();
+   });
+
+   it("a lost answer on finish re-reads the mock and says it could not be confirmed, never that nothing changed", async () => {
+      const repo = repository({ completeMockSession: vi.fn(async () => { throw new Error("network"); }) as unknown as PreparationRepository["completeMockSession"] });
+      render(<MockRoundCockpit mock={mock()} repository={repo} guidance={null} onChanged={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: "Finish this round" }));
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/could not confirm/i));
+      expect(screen.getByRole("alert").textContent).not.toMatch(/Nothing changed/);
+      expect(repo.readMixedMock).toHaveBeenCalledWith("mixed-1");
+   });
+
+   it("a definite refusal on skip may say nothing changed", async () => {
+      const repo = repository({
+         skipMockRound: vi.fn(async () => {
+            throw new PreparationReadError("invalid_transition", { status: 409, code: "invalid_transition" });
+         }) as unknown as PreparationRepository["skipMockRound"],
+      });
+      const pendingFirst = mock({ current_position: 2, rounds: [mock().rounds[0], { ...mock().rounds[1], state: "pending" }] });
+      render(<MockRoundCockpit mock={pendingFirst} repository={repo} guidance={null} onChanged={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: "Skip this round" }));
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/Nothing changed/));
+   });
+
+   it("a lost answer on ending a round re-reads and says it could not be confirmed", async () => {
+      const repo = repository({ stopMockSession: vi.fn(async () => { throw new Error("network"); }) as unknown as PreparationRepository["stopMockSession"] });
+      render(<MockRoundCockpit mock={mock()} repository={repo} guidance={null} onChanged={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: "End the round" }));
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/could not confirm/i));
+      expect(repo.readMixedMock).toHaveBeenCalledWith("mixed-1");
    });
 });

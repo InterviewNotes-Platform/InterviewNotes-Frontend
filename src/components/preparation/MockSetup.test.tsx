@@ -8,6 +8,7 @@ const replaced = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: replaced }) }));
 import { beforeEach } from "vitest";
 import { fixturePreparationRepository } from "@/lib/preparation/fixture";
+import { PreparationReadError } from "@/lib/preparation/real-client";
 import { MockSetup } from "./MockSetup";
 
 vi.mock("next/link", async () => {
@@ -94,7 +95,7 @@ describe("the mock set-up screen", () => {
       await screen.findByRole("navigation", { name: "Ready mocks" });
       fireEvent.click(screen.getByRole("button", { name: "Coding" }));
       const realCreate = repository.createMockInterview.bind(repository);
-      repository.createMockInterview = (input) => (input.rounds.length === 1 && input.rounds[0].category === "coding" ? Promise.reject(new Error("validation_error")) : realCreate(input));
+      repository.createMockInterview = (input, options) => (input.rounds.length === 1 && input.rounds[0].category === "coding" ? Promise.reject(new PreparationReadError("validation_error", { status: 422, code: "validation_error" })) : realCreate(input, options));
       fireEvent.click(screen.getByRole("button", { name: "Create the mock" }));
       await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/Nothing was written/));
       expect((await repository.listMockInterviews({})).items).toHaveLength(0);
@@ -119,5 +120,61 @@ describe("the mock set-up screen", () => {
       const pane = screen.getByRole("region", { name: "Your rounds" });
       await waitFor(() => expect(within(pane).getAllByRole("listitem")).toHaveLength(8));
       expect(screen.queryByText("Add a round")).toBeNull();
+   });
+
+   it("keeps one idempotency key for an unchanged plan and a new one when the plan changes", async () => {
+      const repository = fixturePreparationRepository("new");
+      const keys: (string | undefined)[] = [];
+      const realCreate = repository.createMockInterview.bind(repository);
+      let failures = 1;
+      repository.createMockInterview = (input, options) => {
+         keys.push(options?.idempotencyKey);
+         if (failures > 0) {
+            failures -= 1;
+            return Promise.reject(new Error("network"));
+         }
+         return realCreate(input, options);
+      };
+      render(<MockSetup repository={repository} />);
+      await screen.findByRole("navigation", { name: "Ready mocks" });
+      fireEvent.click(screen.getByRole("button", { name: "Coding" }));
+      fireEvent.click(screen.getByRole("button", { name: "Create the mock" }));
+      await screen.findByRole("alert");
+      // The retry of the unchanged plan carries the same key.
+      fireEvent.click(screen.getByRole("button", { name: "Create the mock" }));
+      await waitFor(() => expect(keys).toHaveLength(2));
+      expect(keys[0]).toBeTruthy();
+      expect(keys[0]).toBe(keys[1]);
+   });
+
+   it("a lost answer on create never claims nothing was written", async () => {
+      const repository = fixturePreparationRepository("new");
+      repository.createMockInterview = () => Promise.reject(new Error("network"));
+      render(<MockSetup repository={repository} />);
+      await screen.findByRole("navigation", { name: "Ready mocks" });
+      fireEvent.click(screen.getByRole("button", { name: "Coding" }));
+      fireEvent.click(screen.getByRole("button", { name: "Create the mock" }));
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/could not confirm/i));
+      expect(screen.getByRole("alert").textContent).not.toMatch(/Nothing was written/);
+   });
+
+   it("names the paid-plan refusal when the create answers subscription_required", async () => {
+      const repository = fixturePreparationRepository("new");
+      repository.createMockInterview = () => Promise.reject(new PreparationReadError("subscription_required", { status: 402, code: "subscription_required" }));
+      render(<MockSetup repository={repository} />);
+      await screen.findByRole("navigation", { name: "Ready mocks" });
+      fireEvent.click(screen.getByRole("button", { name: "Coding" }));
+      fireEvent.click(screen.getByRole("button", { name: "Create the mock" }));
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/needs the paid plan/));
+   });
+
+   it("names the limit refusal when the create answers preparation_limit_reached", async () => {
+      const repository = fixturePreparationRepository("new");
+      repository.createMockInterview = () => Promise.reject(new PreparationReadError("preparation_limit_reached", { status: 409, code: "preparation_limit_reached" }));
+      render(<MockSetup repository={repository} />);
+      await screen.findByRole("navigation", { name: "Ready mocks" });
+      fireEvent.click(screen.getByRole("button", { name: "Coding" }));
+      fireEvent.click(screen.getByRole("button", { name: "Create the mock" }));
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/limit is reached/));
    });
 });
