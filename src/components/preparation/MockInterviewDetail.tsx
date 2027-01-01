@@ -12,7 +12,7 @@ import { PreparationReadError } from "@/lib/preparation/real-client";
 import type { MixedMock, MockSession } from "@/lib/preparation/types";
 import { isOpenMixedMock, MIXED_MOCK_STATE_TEXT, MOCK_ROUND_STATE_TEXT, MOCK_ROUND_TYPE_TEXT, mockPlannedMinutes } from "@/lib/preparation/mock-display";
 import { PreparationUnavailable } from "./PreparationUnavailable";
-import { useSignin, SignInState } from "./reads";
+import { useSigninIdentity, SignInState } from "./reads";
 
 /**
  * One mock's own page at `/practice/mocks/{id}`: what it is, where every round stands, and the two irreversible
@@ -226,17 +226,19 @@ function SingleDetail({ session, repository }: { session: MockSession; repositor
 
 export function MockInterviewDetail({ id, repository: injected }: { id: string; repository?: PreparationRepository }) {
    const repository = injected ?? preparationRepository();
-   const signin = useSignin();
+   const { signin, userId } = useSigninIdentity();
    // The read result is keyed on everything that invalidates it: the loading state is the absence of a
-   // result for the current key, so nothing is ever reset inside the effect itself.
-   const readKey = `${id}:${signin}`;
+   // result for the current key, so nothing is ever reset inside the effect itself. The identity is part of
+   // the key because an account switch in another tab is a sign-in event with no sign-out in between — keyed
+   // on the session alone, the previous account's mock would stay on screen and never be re-read.
+   const readKey = `${id}:${signin}:${userId ?? ""}`;
    const [result, setResult] = useState<{ key: string; state: DetailState } | null>(null);
    const [attempt, setAttempt] = useState(0);
 
    useEffect(() => {
       if (signin !== "signed-in" || !repository) return;
       let cancelled = false;
-      const key = `${id}:${signin}`;
+      const key = `${id}:${signin}:${userId ?? ""}`;
       const fail = (error: unknown) => {
          if (cancelled) return;
          if (error instanceof PreparationReadError && error.unauthenticated) setResult({ key, state: { kind: "unauthenticated" } });
@@ -257,7 +259,7 @@ export function MockInterviewDetail({ id, repository: injected }: { id: string; 
       return () => {
          cancelled = true;
       };
-   }, [id, repository, signin, attempt]);
+   }, [id, repository, signin, userId, attempt]);
 
    const state: DetailState = result?.key === readKey ? result.state : { kind: "loading" };
    const setReady = (detail: Detail) => setResult({ key: readKey, state: { kind: "ready", detail } });

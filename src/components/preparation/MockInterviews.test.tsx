@@ -1,8 +1,16 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-const session = vi.hoisted(() => ({ signedIn: true }));
+const session = vi.hoisted(() => ({ signedIn: true, userId: "tester", authCallback: null as null | ((event: string) => void) }));
 vi.mock("@/lib/supabase/client", () => ({
-   createClient: () => ({ auth: { getSession: () => Promise.resolve({ data: { session: session.signedIn ? { user: { id: "tester" } } : null }, error: null }) } }),
+   createClient: () => ({
+      auth: {
+         getSession: () => Promise.resolve({ data: { session: session.signedIn ? { user: { id: session.userId } } : null }, error: null }),
+         onAuthStateChange: (callback: (event: string, session: unknown) => void) => {
+            session.authCallback = callback as (event: string) => void;
+            return { data: { subscription: { unsubscribe: vi.fn() } } };
+         },
+      },
+   }),
 }));
 import { fixturePreparationRepository } from "@/lib/preparation/fixture";
 import type { PreparationRepository } from "@/lib/preparation/repository";
@@ -139,6 +147,30 @@ describe("the Earlier-mocks screen", () => {
       await waitFor(() => expect(screen.getByText(/could not be read/)).toBeTruthy());
       fireEvent.click(screen.getByRole("button", { name: "Try again" }));
       await waitFor(() => expect(screen.queryByText(/could not be read/)).toBeNull());
+   });
+
+   it("an account switch in another tab remounts the list so the previous account's mocks never stay on screen", async () => {
+      const { repository } = await repositoryWithMock();
+      render(<MockInterviews repository={repository} />);
+      await waitFor(() => expect(screen.getAllByText("A rehearsal").length).toBeGreaterThan(0));
+      // The switch is a SIGNED_IN event with no sign-out in between; the workspace keys on the identity, so
+      // everything the first account rendered unmounts and the list re-reads for the new account.
+      let reads = 0;
+      const original = repository.listMockInterviews.bind(repository);
+      repository.listMockInterviews = (async (...args: Parameters<typeof original>) => {
+         reads += 1;
+         return original(...args);
+      }) as typeof repository.listMockInterviews;
+      const before = reads;
+      // The new account has no mocks: the re-read returns empty, so anything of the old account still on
+      // screen after the settlement is leaked data, not a re-read coincidence.
+      repository.listMockInterviews = (async () => {
+         reads += 1;
+         return { items: [], total: 0 };
+      }) as unknown as typeof repository.listMockInterviews;
+      act(() => (session.authCallback as unknown as (event: string, sess: unknown) => void)?.("SIGNED_IN", { user: { id: "someone-else" } }));
+      await waitFor(() => expect(reads).toBeGreaterThan(before));
+      await waitFor(() => expect(screen.queryByText("A rehearsal")).toBeNull());
    });
 
    it("round states come from the activity vocabulary only", async () => {

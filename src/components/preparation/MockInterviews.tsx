@@ -10,7 +10,7 @@ import { preparationRepository } from "@/lib/preparation/client";
 import type { MockInterviewSummary } from "@/lib/preparation/types";
 import { isOpenMixedMock, MIXED_MOCK_STATE_TEXT, MOCK_ROUND_STATE_TEXT, MOCK_ROUND_TYPE_TEXT, mockPlannedMinutes, mockRoundsLine } from "@/lib/preparation/mock-display";
 import { PreparationUnavailable } from "./PreparationUnavailable";
-import { usePaginatedRead, useSignin, ListFooter, SectionFailed, SignInState } from "./reads";
+import { usePaginatedRead, useSigninIdentity, ListFooter, SectionFailed, SignInState } from "./reads";
 
 /**
  * The Earlier-mocks screen at `/practice/mocks` (the mock-rounds contract amendment): every mock the owner
@@ -188,18 +188,7 @@ export function MockInterviews({ repository: injected }: { repository?: Preparat
    // The seam is read here, never passed through a server page — an object with methods does not
    // serialize across the server-to-client boundary. A test injects its fixture-backed repository.
    const repository = injected ?? preparationRepository();
-   const signin = useSignin();
-   const [attempt, retry] = useRetry();
-   const [state, showMore, removeItems] = usePaginatedRead(signin === "signed-in" ? repository : null, (repo, offset) => repo.listMockInterviews({ offset }), attempt);
-   const [selectedId, setSelectedId] = useState<string | null>(null);
-
-   const onDeleted = useCallback(
-      (id: string) => {
-         removeItems((item) => item.id === id);
-         setSelectedId((current) => (current === id ? null : current));
-      },
-      [removeItems]
-   );
+   const { signin, userId } = useSigninIdentity();
 
    if (!repository) return <PreparationUnavailable />;
    if (signin === "checking") {
@@ -218,6 +207,23 @@ export function MockInterviews({ repository: injected }: { repository?: Preparat
          </Shell>
       );
    }
+   /* The workspace remounts when the signed-in identity changes: an account switch in another tab can never
+      show the previous account's mocks, because nothing of the previous account survives the remount. */
+   return <MockInterviewsWorkspace key={userId ?? "unknown"} repository={repository} />;
+}
+
+function MockInterviewsWorkspace({ repository }: { repository: PreparationRepository }) {
+   const [attempt, retry] = useRetry();
+   const [state, showMore, removeItems] = usePaginatedRead(repository, (repo, offset) => repo.listMockInterviews({ offset }), attempt);
+   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+   const onDeleted = useCallback(
+      (id: string) => {
+         removeItems((item) => item.id === id);
+         setSelectedId((current) => (current === id ? null : current));
+      },
+      [removeItems]
+   );
 
    const items = state.kind === "ready" ? state.items : [];
    const open = items.find((item) => item.kind === "mixed" && isOpenMixedMock(item.state)) ?? items.find((item) => item.state === "configured" || item.state === "active");
