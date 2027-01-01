@@ -704,10 +704,18 @@ const PREP_MIXED_SEED = [
       abandoned_at: null,
       version: 2,
    },
-   /* The activation fixture: a configured mock whose three rounds never started, each carrying the synthetic
-      question reference the activation slice reads. References are imaginary harness identities only. */
+];
+
+/* The activation fixture: a configured mock whose three rounds never started, each carrying the synthetic
+   question reference the activation slice reads. References are imaginary harness identities only. It seeds
+   only when a test scripts `activation=1`, because a second open mock would change what every Earlier-mocks
+   journey pins. */
+const PREP_MIXED_ACTIVATION = [
    {
       id: "mixed-harness-2",
+      // Owned by the unentitled_billing fixture identity: the activation journeys sign in as it, and no other
+      // journey — every one of which signs in differently — ever sees this mock in a list or detail read.
+      owner: "00000000-0000-4000-8000-000000000003",
       title: "Harness activation rehearsal",
       state: "configured",
       current_position: 1,
@@ -856,7 +864,17 @@ function resetPreparationState() {
    prepConfidenceRows = [];
    prepDraftRows = new Map();
    prepDraftClock = 0;
-   prepMixedRows = clone(empty ? [] : PREP_MIXED_SEED);
+   const ownedRows = (prepMixedRows ?? []).filter((row) => row.owner);
+   prepMixedRows = clone(empty ? [] : [...PREP_MIXED_SEED, ...PREP_MIXED_ACTIVATION]);
+   // Owner-scoped rows keep their current state across a mode reset: they belong to the activation journeys
+   // alone (no other identity can even read them), and those journeys reseed them through their own control.
+   for (const owned of ownedRows) {
+      // Even in empty mode the owner-scoped rows stay: empty is a pin of the identities that read the shared
+      // rows, and no other identity can see these whether they are here or not.
+      const index = prepMixedRows.findIndex((row) => row.id === owned.id);
+      if (index >= 0) prepMixedRows[index] = owned;
+      else prepMixedRows.push(owned);
+   }
    prepMockSessionRows = clone(empty ? [] : PREP_MOCKS.items);
    preparationWriteCounter = 0;
    preparationWriteLedger = new Map();
@@ -1231,7 +1249,8 @@ function preparationApi(req, res, path, body, query) {
    if (route === "/mock-interviews" && req.method === "GET") {
       if (prepUnifiedAbsent === "feature_off") return respond(res, 403, { code: "preparation_feature_disabled" });
       if (prepUnifiedAbsent === "missing") return respond(res, 404, { code: "not_found" });
-      const items = prepUnifiedItems(prepMixedRows, prepMockSessionRows);
+      const caller = identityOf(req)?.user.id;
+      const items = prepUnifiedItems(prepMixedRows.filter((row) => !row.owner || row.owner === caller), prepMockSessionRows);
       const limit = Math.min(Number(query.get("limit") ?? 25) || 25, 100);
       const offset = Number(query.get("offset") ?? 0) || 0;
       return respond(res, 200, { items: items.slice(offset, offset + limit), total: items.length, options: PREP_MOCKS.options });
@@ -1275,7 +1294,7 @@ function preparationApi(req, res, path, body, query) {
    const mixedMatch = route.match(/^\/mixed-mocks\/([^/]+)$/);
    if (mixedMatch && req.method === "GET") {
       const row = prepMixedRows.find((candidate) => candidate.id === decodeURIComponent(mixedMatch[1]));
-      if (!row) return respond(res, 404, { code: "not_found" });
+      if (!row || (row.owner && row.owner !== identityOf(req)?.user.id)) return respond(res, 404, { code: "not_found" });
       return respond(res, 200, prepMixedOut(row));
    }
    if (mixedMatch && req.method === "DELETE") {
@@ -1813,6 +1832,15 @@ const api = createServer((req, res) => {
          itemRows.delete(`${target}|${query.get("content")}`);
       }
       return respond(res, 200, { off: [...continuityOff] });
+   }
+   if (path === "/__prep-activation" && req.method === "PUT") {
+      // The activation journeys' own reseed: only the owner-scoped rows return to their seed state, nothing else.
+      for (const seedRow of PREP_MIXED_ACTIVATION) {
+         const index = prepMixedRows.findIndex((row) => row.id === seedRow.id);
+         if (index >= 0) prepMixedRows[index] = clone(seedRow);
+         else prepMixedRows.push(clone(seedRow));
+      }
+      return respond(res, 200, { reseeded: PREP_MIXED_ACTIVATION.length });
    }
    if (path === "/__preparation" && req.method === "PUT") {
       preparationMode = ["ok", "empty", "unavailable", "unified-off", "unified-missing"].includes(query.get("mode")) ? query.get("mode") : "ok";

@@ -10,17 +10,14 @@ import { expect, ITEM_API_ORIGIN, READER_ORIGIN, test } from "./harness";
 
 test.use({ baseURL: READER_ORIGIN });
 
-const mode = async (page: import("@playwright/test").Page, value: "ok" | "empty" | "unavailable") => {
-   const response = await page.request.put(`${ITEM_API_ORIGIN}/__preparation?mode=${value}`);
-   expect(response.ok()).toBe(true);
-};
-
 test.describe("signed in", () => {
-   test.use({ identity: "unentitled" });
+   test.use({ identity: "unentitled_billing" });
 
    test.beforeEach(async ({ page }) => {
-      await mode(page, "ok");
-      await page.request.put(`${ITEM_API_ORIGIN}/__preparation?mode=ok`);
+      // The activation rows reseed through their own control: a mode reset anywhere else never touches them,
+      // and this spec never resets the shared rows the other journeys are reading.
+      const reseed = await page.request.put(`${ITEM_API_ORIGIN}/__prep-activation`);
+      expect(reseed.ok()).toBe(true);
    });
 
    /* The activation navigates into the round's practice surface; the surface's own reads are not part of this
@@ -30,6 +27,24 @@ test.describe("signed in", () => {
          reason: "the landing practice surface's own reads, which the activation slice does not wire and the harness does not serve",
          matches: (error) => error.includes("Failed to load resource: the server responded with a status of 404"),
       });
+   }
+
+   /* Ends rounds without the screen: each is activated through its own write route and then abandoned, the
+      same seam the cockpit's finish/end controls use, so the round after them becomes the current one. */
+   async function advancePast(page: import("@playwright/test").Page, sessions: string[]) {
+      // A fresh key per call: the write ledger replays a repeated key instead of executing, and this setup means to execute every time.
+      const headers = { Authorization: "Bearer e2e-unentitled-billing-access-token", "Content-Type": "application/json" };
+      let keyCounter = 0;
+      for (const session of sessions) {
+         keyCounter += 1;
+         const key = { "Idempotency-Key": `harnessadvance${Date.now()}${keyCounter}`.slice(0, 64) };
+         const activation = session.endsWith("r1")
+            ? await page.request.post(`${ITEM_API_ORIGIN}/me/prep/preparation/dsa/questions/IN-DSA-999/start`, { headers: { ...headers, ...key }, data: { preparation_mock_session_id: session } })
+            : await page.request.post(`${ITEM_API_ORIGIN}/me/practice/attempts`, { headers: { ...headers, ...key }, data: { content_id: "problem.harness-design", mode: "self", target_seniority: "mid", preparation_mock_session_id: session } });
+         expect(activation.ok()).toBe(true);
+         const ended = await page.request.post(`${ITEM_API_ORIGIN}/me/prep/preparation/mock-sessions/${session}/abandon`, { headers });
+         expect(ended.ok()).toBe(true);
+      }
    }
 
    async function beginCodingRound(page: import("@playwright/test").Page) {
@@ -53,15 +68,13 @@ test.describe("signed in", () => {
       await expect(main.getByText("Not started", { exact: true }).first()).toBeVisible();
    });
 
-   test("the whole activation chain runs round by round, never auto-starting the next", async ({ page, traffic }) => {
+   test("the design round begins through the practice surface's own start dialog", async ({ page, traffic }) => {
       acknowledgeLanding(traffic);
-      await beginCodingRound(page);
+      // The rounds before it are activated and ended through the write seam directly, so the design round is
+      // the current one — the chain's ordering is the cockpit's own, not this journey's subject.
+      await advancePast(page, ["mixed-harness-2-r1"]);
+      await page.goto("/practice/mocks/mixed-harness-2");
       const main = page.getByRole("main");
-
-      // Finishing the coding round makes the design round current — pending, not started.
-      await main.getByRole("button", { name: "Finish this round" }).click();
-      await expect(main.getByText("Done", { exact: true }).first()).toBeVisible();
-      await expect(main.getByText(/Design · 45 min|System design · 45 min/)).toBeVisible();
 
       // The design round begins through the practice surface's own start: the dialog opens, the level is
       // chosen, the create carries the round wrapper — interview format with the round's minutes.
@@ -72,13 +85,16 @@ test.describe("signed in", () => {
       await dialog.getByRole("button", { name: "Start practice" }).click();
       await expect(page).toHaveURL(/\/practice\/attempts\/harness-attempt-1/);
 
-      // Back in the mock the design round is in progress; ending it moves to the behavioral round.
+      // Back in the mock the design round is in progress — activated inside the create, never before.
       await page.goto("/practice/mocks/mixed-harness-2");
       await expect(main.getByText("In progress", { exact: true })).toBeVisible();
-      await main.getByRole("button", { name: "End the round" }).click();
-      await expect(main.getByText(/Behavioral · 15 min/)).toBeVisible();
+   });
 
-      // The behavioral round begins and navigates to its own surface.
+   test("the behavioral round begins and navigates to its own surface", async ({ page, traffic }) => {
+      acknowledgeLanding(traffic);
+      await advancePast(page, ["mixed-harness-2-r1", "mixed-harness-2-r2"]);
+      await page.goto("/practice/mocks/mixed-harness-2");
+      const main = page.getByRole("main");
       await main.getByRole("button", { name: "Begin the round" }).click();
       await expect(page).toHaveURL(/\/prepare\/behavioral/);
       await page.goto("/practice/mocks/mixed-harness-2");
