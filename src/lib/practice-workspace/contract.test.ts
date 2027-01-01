@@ -109,8 +109,8 @@ const STAGE_WORK: T.StageWorkOut = { position: "frame", status: "done", version:
 const ATTEMPT: T.AttemptOut = { id: "", content_id: "", category: "system_design", mode: "self", target_seniority: "mid", status: "active", spine: [], stages: [], diagram_version: 0, counters: COUNTERS, limits: LIMITS, newer_content_available: false, evaluation: null, evaluation_waived: false, version: 1, created_at: "", updated_at: "", submitted_at: null };
 const CONSENT_DOC: T.ConsentDocumentStatus = { state: "required", required_version: null, accepted_version: null, accepted_at: null, withdrawn_at: null };
 const DIAGRAM: T.DiagramOut = { version: 1, graph: GRAPH_DOC, layout: null, graph_hash: "", topology_hash: "", structure_findings: [], tombstones: [] };
-const COUNTS: T.ExportCounts = { attempt: 0, stage_work: 0, diagram: 0, diagram_snapshot: 0, inventory_snapshot: 0, submission_snapshot: 0, event: 0, feedback: 0, self_review: 0, preference: 0, consent: 0 };
-const EXPORT_LINES = ["Header", "Attempt", "StageWork", "Diagram", "DiagramSnapshot", "InventorySnapshot", "SubmissionSnapshot", "Event", "Feedback", "SelfReview", "Preference", "Consent", "Trailer"];
+const COUNTS: T.ExportCounts = { attempt: 0, stage_work: 0, diagram: 0, diagram_snapshot: 0, inventory_snapshot: 0, submission_snapshot: 0, event: 0, feedback: 0, self_review: 0, preference: 0, consent: 0, timer_pause: 0, practice_changed_constraint: 0 };
+const EXPORT_LINES = ["Header", "Attempt", "StageWork", "Diagram", "DiagramSnapshot", "InventorySnapshot", "SubmissionSnapshot", "Event", "Feedback", "SelfReview", "Preference", "Consent", "TimerPause", "ChangedConstraint", "Trailer"];
 
 const SAMPLES: Record<string, string[]> = {
    CreateAttemptIn: all<Omit<T.CreateAttemptIn, "practice_format" | "time_limit_minutes">>({ content_id: "", mode: "self", target_seniority: "mid" }),
@@ -142,6 +142,8 @@ const SAMPLES: Record<string, string[]> = {
    ExportEventData: all<T.ExportEventData>({ id: "", attempt_id: "", seq: 1, position: null, kind: "learner", text: "", created_at: "", baseline_stage_fields: null }),
    ExportFeedbackData: all<T.ExportFeedbackData>({ id: "", attempt_id: "", kind: "final", position: null, generation: 1, completeness: "complete", result: {}, created_at: "" }),
    ExportSelfReviewData: all<T.ExportSelfReviewData>({ dimension_id: "", mark: "met", note: null, version: 1, attempt_id: "" }),
+   ExportTimerPauseData: all<T.ExportTimerPauseData>({ id: "", attempt_id: "", action: "interviewer_turn", started_at: "", ended_at: null, end_reason: null, maximum_end_at: "", created_at: "" }),
+   ExportChangedConstraintData: all<T.ExportChangedConstraintData>({ attempt_id: "", released_at: null, followup_id: null, created_at: "", updated_at: "" }),
    ...Object.fromEntries(EXPORT_LINES.map((line) => [`Export${line}Line`, ["data", "type"]])),
    StagePatchIn: all<T.StagePatchIn>({ version: 1, status: null, set_fields: {}, unset_fields: [] }),
    StageStatusOut: all<T.StageStatusOut>({ position: "frame", status: "done", version: 1 }),
@@ -247,7 +249,7 @@ describe("the owner's final closure decisions (G-01 to G-09)", () => {
 
    it("defines every export line type and keeps internals out of the payloads", () => {
       const lines = (manifest as unknown as { export: { line_models: Record<string, string>; record_types: string[] } }).export;
-      expect(Object.keys(lines.line_models).sort()).toEqual(["attempt", "consent", "diagram", "diagram_snapshot", "event", "feedback", "header", "inventory_snapshot", "preference", "self_review", "stage_work", "submission_snapshot", "trailer"]);
+      expect(Object.keys(lines.line_models).sort()).toEqual(["attempt", "consent", "diagram", "diagram_snapshot", "event", "feedback", "header", "inventory_snapshot", "practice_changed_constraint", "preference", "self_review", "stage_work", "submission_snapshot", "timer_pause", "trailer"]);
       expect(Object.keys(model("ExportCounts").properties).sort()).toEqual([...lines.record_types].sort());
       for (const name of Object.keys(manifest.models).filter((entry) => entry.startsWith("Export"))) {
          const keys = Object.keys(model(name).properties);

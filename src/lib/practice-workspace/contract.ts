@@ -10,10 +10,11 @@
 import type { EdgeKind, BoundaryType, NodeType } from "./types";
 
 /** The SHA-256 the T13 and T14 records cite. Changing any shape needs an owner-recorded amendment and a new hash. */
-export const M1_MANIFEST_SHA256 = "14d1cf0ce1c74d0907c636b56ab9c63e3d921fc44cbe00ecfddd5d4a2639d85c";
-// Hash of 2027-01-01: the export section gains the versions map of the mock-interview-rounds contract
-// amendment (2026-12-31) section 12 — record orders of format versions 3 and 4 — the owner-recorded
-// amendment this change ships. No route, error, graph or model shape changes.
+export const M1_MANIFEST_SHA256 = "70c286c3ff699ec8a69f514cec3daf0fda3c7d32f79965bf16edac99baa0af42";
+// Hash of 2027-01-01, the integrator correction of decisions 6.107 (specs#638): the export section
+// catches up to the version 3 and 13 record types the backend already emits, and gains the versions
+// map of the mock-interview-rounds contract amendment section 12 (record orders of 3 and 4). No route,
+// error, graph or model shape changes.
 
 export const PRACTICE_PREFIX = "/me/practice";
 export const CONTENT_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,119}$/;
