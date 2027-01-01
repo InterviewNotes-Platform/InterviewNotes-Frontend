@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_BUFFERED_EXPORT_BYTES, saveExport } from "./exportFile";
-import { EXPORT_RECORD_TYPES } from "./exportStream";
+import { EXPORT_FORMAT_VERSION, EXPORT_RECORD_TYPES } from "./exportStream";
 
 const counts = Object.fromEntries(EXPORT_RECORD_TYPES.map((t) => [t, 0]));
-const COMPLETE = `${JSON.stringify({ type: "header", data: { format_version: 1, exported_at: "x", counts } })}\n${JSON.stringify({ type: "trailer", data: { counts } })}\n`;
+const COMPLETE = `${JSON.stringify({ type: "header", data: { format_version: EXPORT_FORMAT_VERSION, exported_at: "x", counts } })}\n${JSON.stringify({ type: "trailer", data: { counts } })}\n`;
 const stream = (text: string) => new Response(text).body!;
 const open = (text: string) => async () => ({ status: "ok" as const, data: stream(text) });
 
@@ -60,7 +60,7 @@ describe("saving a practice export", () => {
 });
 
 describe("the in-memory export fallback is bounded (v2)", () => {
-   const HEADER = `${JSON.stringify({ type: "header", data: { format_version: 1, exported_at: "x", counts: { ...counts, attempt: 3 } } })}\n`;
+   const HEADER = `${JSON.stringify({ type: "header", data: { format_version: EXPORT_FORMAT_VERSION, exported_at: "x", counts: { ...counts, attempt: 3 } } })}\n`;
    const record = (n: number) => `${JSON.stringify({ type: "attempt", data: { id: `a${n}`, pad: "x".repeat(40) } })}\n`;
    const TRAILER = `${JSON.stringify({ type: "trailer", data: { counts: { ...counts, attempt: 3 } } })}\n`;
    const chunks = [HEADER, record(1), record(2), record(3), TRAILER];
