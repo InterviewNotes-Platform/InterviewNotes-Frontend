@@ -1,13 +1,13 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPracticeClient } from "@/lib/practice-workspace/client";
-import { EXPORT_RECORD_TYPES } from "@/lib/practice-workspace/exportStream";
+import { EXPORT_FORMAT_VERSION, EXPORT_RECORD_TYPES } from "@/lib/practice-workspace/exportStream";
 import { PRACTICE_DELETE_COPY, PRACTICE_EXPORT_COPY } from "@/lib/practice-terms";
 import { PracticeDataControls } from "./PracticeDataControls";
 
 const counts = (attempts: number) => ({ ...Object.fromEntries(EXPORT_RECORD_TYPES.map((t) => [t, 0])), attempt: attempts });
 const line = (type: string, data: unknown) => `${JSON.stringify({ type, data })}\n`;
-const COMPLETE = line("header", { format_version: 1, exported_at: "x", counts: counts(1) }) + line("attempt", { id: "a" }) + line("trailer", { counts: counts(1) });
+const COMPLETE = line("header", { format_version: EXPORT_FORMAT_VERSION, exported_at: "x", counts: counts(1) }) + line("attempt", { id: "a" }) + line("trailer", { counts: counts(1) });
 
 type Answer = () => Response | Promise<Response>;
 
@@ -58,7 +58,7 @@ describe("practice data export (T15)", () => {
    });
 
    it("refuses a trailer whose counts differ from the header", async () => {
-      const mismatch = line("header", { format_version: 1, exported_at: "x", counts: counts(2) }) + line("attempt", { id: "a" }) + line("trailer", { counts: counts(2) });
+      const mismatch = line("header", { format_version: EXPORT_FORMAT_VERSION, exported_at: "x", counts: counts(2) }) + line("attempt", { id: "a" }) + line("trailer", { counts: counts(2) });
       setup(() => ndjson(mismatch));
       fireEvent.click(screen.getByRole("button", { name: "Export all practice data" }));
       await screen.findByText(PRACTICE_EXPORT_COPY.incomplete);
