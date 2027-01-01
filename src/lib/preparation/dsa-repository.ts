@@ -33,7 +33,7 @@ export type DsaRepository = {
    readPath(pathId: string, mode: DsaMode): Promise<DsaPathRead>;
    readCompany(companyId: string, mode: DsaMode): Promise<DsaCompanyRead>;
    readQuestion(questionId: string, mode: DsaMode): Promise<DsaQuestionRead>;
-   startQuestion(questionId: string, options?: DsaWriteOptions & { decision?: "fresh" | "link"; rowId?: string }): Promise<DsaStartOut>;
+   startQuestion(questionId: string, options?: DsaWriteOptions & { decision?: "fresh" | "link"; rowId?: string; mockSessionId?: string }): Promise<DsaStartOut>;
    openHint(questionId: string, level: number, options?: DsaWriteOptions): Promise<DsaRevealEvent>;
    openGuidance(questionId: string, options?: DsaWriteOptions): Promise<DsaRevealEvent>;
    revealSolution(questionId: string, options?: DsaWriteOptions): Promise<DsaRevealEvent>;

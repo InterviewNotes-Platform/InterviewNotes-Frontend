@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import type { MixedMock, MixedMockRound, MockInterviewRoundGuidance, PrepCategory } from "@/lib/preparation/types";
 import { MOCK_ROUND_STATE_TEXT, MOCK_ROUND_TYPE_TEXT } from "@/lib/preparation/mock-display";
+import { MockBeginRound } from "./MockBeginRound";
 import { clockText, remainingNow } from "@/lib/preparation/mock-clock";
 
 /**
@@ -15,12 +16,11 @@ import { clockText, remainingNow } from "@/lib/preparation/mock-clock";
  * anything: zero reads as time up and every control still works, nothing starts by itself between rounds,
  * and gaps count in the one clock.
  *
- * Wiring honesty: activation is not wired in this build. Beginning a round means creating the linked
- * practice work with the mock-session id, and no practice surface passes that link yet — the round links
- * below open the right practice surface, but starting work there does not yet start the round. The
- * time-use steps come from the content read, which is not on backend dev: with a live backend they stay
- * absent rather than substituted. During a round this screen serves no answer, checklist, rubric or
- * model feedback — only the learner-revealed written steps.
+ * Beginning a round activates it inside the practice surface's own create transaction (the amendment's
+ * canonical start): the Begin control passes the round wrapper id with the start call, a failure activates
+ * nothing, and nothing ever auto-starts. The time-use steps come from the content read, which is not on
+ * backend dev: with a live backend they stay absent rather than substituted. During a round this screen
+ * serves no answer, checklist, rubric or model feedback — only the learner-revealed written steps.
  */
 
 /** Where the round's own work happens — the round frame never holds the work itself. */
@@ -124,6 +124,16 @@ export function MockRoundCockpit({ mock, repository, guidance, onChanged }: { mo
                                     ))}
                                  </ol>
                               </div>
+                           ) : null}
+                           {round.state === "pending" && round.available ? (
+                              <MockBeginRound
+                                 mock={mock}
+                                 round={round}
+                                 repository={repository}
+                                 onActivated={() => {
+                                    void repository.readMixedMock(mock.id).then(onChanged, () => {});
+                                 }}
+                              />
                            ) : null}
                            <div className="mt-3 flex flex-wrap items-center gap-3">
                               {round.state === "active" && (round.category === "coding" || round.category === "behavioral") ? (

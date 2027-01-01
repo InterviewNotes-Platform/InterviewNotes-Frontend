@@ -40,6 +40,7 @@ export function useStartPractice({ contentId, client, signal }: { contentId: str
    const [step, setStep] = useState<StartStep>({ kind: "idle" });
    const inflight = useRef(false);
    const operation = useRef<{ seniority: Seniority; mode: "self" | "ai"; format: PracticeFormat; timeLimitMinutes: number | null; key: string } | null>(null);
+   const mockSessionId = useRef<string | null>(null);
    const preference = useRef<{ seniority: Seniority | null; version: number } | null>(null);
    const choice = useRef<{ seniority: Seniority; mode: "self" | "ai"; format: PracticeFormat; timeLimitMinutes: number | null } | null>(null);
 
@@ -69,7 +70,7 @@ export function useStartPractice({ contentId, client, signal }: { contentId: str
       // Guided is semantic absence on the wire: the format and timer fields go only for an interview, exactly as the
       // server's idempotency template treats the spelled-out guided defaults as the same request.
       const result = await client.createAttempt(
-         { content_id: contentId, mode, target_seniority: seniority, ...(format === "interview" ? { practice_format: "interview" as const, time_limit_minutes: timeLimitMinutes ?? undefined } : {}) },
+         { content_id: contentId, mode, target_seniority: seniority, ...(format === "interview" ? { practice_format: "interview" as const, time_limit_minutes: timeLimitMinutes ?? undefined } : {}), ...(mockSessionId.current ? { preparation_mock_session_id: mockSessionId.current } : {}) },
          operation.current.key,
          { signal },
       );
@@ -94,6 +95,9 @@ export function useStartPractice({ contentId, client, signal }: { contentId: str
       if (result.status === "unauthenticated") return setStep({ kind: "failed", retry: "choose", message: "Your session has ended. Sign in again to start practice." });
       if (result.status === "disabled" || result.status === "notFound") return setStep({ kind: "failed", retry: "choose", message: "Practice is not available right now." });
       if (result.code === "consent_version_stale" || result.code === "ai_consent_required") return void begin(seniority, mode, format, timeLimitMinutes);
+      if (result.code === "validation_error" && result.fields?.some((field) => field.field === "preparation_mock_session_id" && field.reason === "subscription_required")) {
+         return setStep({ kind: "failed", retry: "choose", message: "Starting a round inside a multi-round mock needs the paid plan. Your practice work outside mocks is unchanged." });
+      }
       if (result.code === "validation_error") return setStep({ kind: "failed", retry: "choose", message: "That bar is not available for this Problem. Choose another." });
       if (result.code === "attempt_limit_reached") return setStep({ kind: "failed", retry: "choose", historyLink: true, message: "You have reached the limit of active attempts. Resume or end one from your attempts, then start again." });
       if (result.code === "request_in_progress") return setStep({ kind: "failed", retry: "start", message: "Your attempt is still being started. Give it a moment, then try again." });
@@ -103,7 +107,8 @@ export function useStartPractice({ contentId, client, signal }: { contentId: str
    }
 
    /** Read the consent status first: an accepted notice goes straight on; a missing version fails closed. */
-   async function begin(seniority: Seniority, mode: "self" | "ai", format: PracticeFormat = "guided", timeLimitMinutes: number | null = null) {
+   async function begin(seniority: Seniority, mode: "self" | "ai", format: PracticeFormat = "guided", timeLimitMinutes: number | null = null, mockSession: string | null = null) {
+      mockSessionId.current = mockSession;
       if (!client || !signal || inflight.current) return;
       inflight.current = true;
       choice.current = { seniority, mode, format, timeLimitMinutes };

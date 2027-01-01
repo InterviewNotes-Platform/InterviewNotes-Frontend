@@ -62,7 +62,12 @@ export function createDsaClient(config: DsaClientConfig): DsaRepository {
          call(
             "POST",
             `${prep}/dsa/questions/${encodeURIComponent(questionId)}/start`,
-            options?.decision ? { decision: options.decision, row_id: options.rowId ?? null } : {},
+            {
+               ...(options?.decision ? { decision: options.decision, row_id: options.rowId ?? null } : {}),
+               // The mock-round activation (contract amendment §4): the link rides the same canonical start
+               // transaction, so the row outcome and the round's activation are never two separate writes.
+               ...(options?.mockSessionId ? { preparation_mock_session_id: options.mockSessionId } : {}),
+            },
             options?.idempotencyKey ?? key()
          ),
       openHint: (questionId, level, options) =>

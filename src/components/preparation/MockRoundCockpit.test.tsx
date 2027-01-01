@@ -7,6 +7,8 @@ vi.mock("next/link", async () => {
       default: ({ prefetch, ...props }: { href: string; prefetch?: boolean; children: React.ReactNode }) => createElement("a", { "data-prefetch": String(prefetch), ...props }),
    };
 });
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
+vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth: { getSession: async () => ({ data: { session: null } }) } }) }));
 import type { MixedMock, MockInterviewRoundGuidance } from "@/lib/preparation/types";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import { MockRoundCockpit, roundWorkHref } from "./MockRoundCockpit";

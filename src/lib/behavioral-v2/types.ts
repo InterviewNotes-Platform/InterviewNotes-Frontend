@@ -133,7 +133,7 @@ export type PracticeSession = {
    updated_at: string;
 };
 
-export type PracticeSessionCreate = { mission_id?: string | null; mode?: "text" | "voice"; turns?: PracticeTurn[] };
+export type PracticeSessionCreate = { mission_id?: string | null; mode?: "text" | "voice"; turns?: PracticeTurn[]; preparation_mock_session_id?: string | null };
 export type PracticeSessionUpdate = { expected_version: number; turn?: PracticeTurn; debrief?: PracticeDebrief };
 
 /** `GET/POST /me/prep/voice-consent` status: metadata only, never audio or legal-copy text. */
