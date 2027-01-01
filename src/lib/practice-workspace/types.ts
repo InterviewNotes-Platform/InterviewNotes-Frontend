@@ -777,7 +777,7 @@ export interface ChangedConstraintBaselineOut {
 
 // --- Export lines (G-09): `{type, data}` per NDJSON line; each `data` is an allowlist of the learner's own data ---
 
-export type ExportRecordType = "attempt" | "stage_work" | "diagram" | "diagram_snapshot" | "inventory_snapshot" | "submission_snapshot" | "event" | "feedback" | "self_review" | "preference" | "consent";
+export type ExportRecordType = "attempt" | "stage_work" | "diagram" | "diagram_snapshot" | "inventory_snapshot" | "submission_snapshot" | "event" | "feedback" | "self_review" | "preference" | "consent" | "timer_pause" | "practice_changed_constraint";
 export type EventKind = "interviewer" | "learner" | "clarification" | "clarification_reveal" | "assumption_declared" | "self_question" | "hint_authored" | "hint_model" | "stage_check" | "followup_posed" | "reveal" | "summary";
 
 /** The number of lines of each record type; the header announces them and the trailer repeats them. */
@@ -884,6 +884,25 @@ export interface ExportSelfReviewData extends SelfReviewOut {
    attempt_id: string;
 }
 
+export interface ExportTimerPauseData {
+   id: string;
+   attempt_id: string;
+   action: "interviewer_turn" | "stage_check";
+   started_at: string;
+   ended_at: string | null;
+   end_reason: "completed" | "failed" | "timed_out" | "cancelled" | "interrupted" | null;
+   maximum_end_at: string;
+   created_at: string;
+}
+
+export interface ExportChangedConstraintData {
+   attempt_id: string;
+   released_at: string | null;
+   followup_id: string | null;
+   created_at: string;
+   updated_at: string;
+}
+
 export type ExportLine =
    | { type: "header"; data: ExportHeaderData }
    | { type: "attempt"; data: ExportAttemptData }
@@ -897,6 +916,8 @@ export type ExportLine =
    | { type: "self_review"; data: ExportSelfReviewData }
    | { type: "preference"; data: PreferenceOut }
    | { type: "consent"; data: ConsentOut }
+   | { type: "timer_pause"; data: ExportTimerPauseData }
+   | { type: "practice_changed_constraint"; data: ExportChangedConstraintData }
    | { type: "trailer"; data: ExportTrailerData };
 
 
