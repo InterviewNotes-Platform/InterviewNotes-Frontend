@@ -201,7 +201,7 @@ export function SectionFailed({ label, onRetry }: { label: string; onRetry: () =
  */
 export type PagedState<T, TList = unknown> =
    | { kind: "loading" }
-   | { kind: "failed"; featureOff?: boolean }
+   | { kind: "failed"; featureOff?: boolean; status?: number | null; code?: string | null }
    | { kind: "unauthenticated" }
    /** `firstPage` keeps the whole first response: list reads can carry siblings of the rows (the mock list's
        per-category options) that the appending pages never need to re-read. */
@@ -223,7 +223,20 @@ export function usePaginatedRead<TList extends { items: unknown[]; total: number
       let current = true;
       readPage(repository, 0).then(
          (list) => current && setSettled({ attempt, state: { kind: "ready", items: list.items as ItemOf<TList>[], total: list.total, more: "idle", firstPage: list } }),
-         (error) => current && setSettled({ attempt, state: error instanceof PreparationReadError && error.unauthenticated ? { kind: "unauthenticated" } : { kind: "failed", featureOff: error instanceof PreparationReadError && preparationFeatureOff(error) } })
+         (error) =>
+            current &&
+            setSettled({
+               attempt,
+               state:
+                  error instanceof PreparationReadError && error.unauthenticated
+                     ? { kind: "unauthenticated" }
+                     : {
+                          kind: "failed",
+                          featureOff: error instanceof PreparationReadError && preparationFeatureOff(error),
+                          status: error instanceof PreparationReadError ? error.status : null,
+                          code: error instanceof PreparationReadError ? error.code : null,
+                       },
+            })
       );
       return () => {
          current = false;

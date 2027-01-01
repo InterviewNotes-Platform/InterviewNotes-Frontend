@@ -10,7 +10,7 @@ import { expect, ITEM_API_ORIGIN, READER_ORIGIN, test } from "./harness";
 
 test.use({ baseURL: READER_ORIGIN });
 
-const mode = async (page: import("@playwright/test").Page, value: "ok" | "empty" | "unavailable") => {
+const mode = async (page: import("@playwright/test").Page, value: "ok" | "empty" | "unavailable" | "unified-off" | "unified-missing") => {
    const response = await page.request.put(`${ITEM_API_ORIGIN}/__preparation?mode=${value}`);
    expect(response.ok()).toBe(true);
 };
@@ -136,5 +136,28 @@ test.describe("signed in", () => {
          const phoneOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
          expect(phoneOverflow).toBeLessThanOrEqual(1);
       });
+   });
+
+   test("where the unified list answers feature-disabled the page renders the single-mock list unchanged", async ({ page, traffic }) => {
+      traffic.acknowledgeConsoleError({ reason: "the deliberate preparation_feature_disabled 403 this test scripts", matches: (error) => error.includes("Failed to load resource: the server responded with a status of 403") });
+      await mode(page, "unified-off");
+      await page.goto("/practice/mocks");
+      const main = page.getByRole("main");
+      await expect(main.getByText(/Timed practice you configure yourself/)).toBeVisible();
+      // The legacy row reads exactly as the single-mock list always showed it — no rail, no multi-round entries.
+      await expect(main.getByText(/System design · 45 min/)).toBeVisible();
+      await expect(main.getByText("Completed", { exact: true })).toBeVisible();
+      await expect(main.getByRole("navigation", { name: "Earlier mocks" })).toHaveCount(0);
+      await expect(main.locator('a[href="/practice/mocks/new"]')).toHaveCount(0);
+   });
+
+   test("where the unified list is absent the page renders the single-mock list unchanged", async ({ page, traffic }) => {
+      traffic.acknowledgeConsoleError({ reason: "the deliberate absent-route 404 this test scripts", matches: (error) => error.includes("Failed to load resource: the server responded with a status of 404") });
+      await mode(page, "unified-missing");
+      await page.goto("/practice/mocks");
+      const main = page.getByRole("main");
+      await expect(main.getByText(/Timed practice you configure yourself/)).toBeVisible();
+      await expect(main.getByText("Completed", { exact: true })).toBeVisible();
+      await expect(main.getByRole("navigation", { name: "Earlier mocks" })).toHaveCount(0);
    });
 });

@@ -765,6 +765,7 @@ let preparationPre051 = false;
 let preparationWriteCounter = 0;
 let preparationWriteLedger = new Map();
 let prepMixedRows;
+let prepUnifiedAbsent = null;
 let prepMockSessionRows;
 
 function clone(value) {
@@ -1152,6 +1153,8 @@ function preparationApi(req, res, path, body, query) {
    // from the same rows the detail and the writes mutate, so a test never watches the screen disagree
    // with the seam. The legacy `/mock-sessions` table route stays the static read the older screen used.
    if (route === "/mock-interviews" && req.method === "GET") {
+      if (prepUnifiedAbsent === "feature_off") return respond(res, 403, { code: "preparation_feature_disabled" });
+      if (prepUnifiedAbsent === "missing") return respond(res, 404, { code: "not_found" });
       const items = prepUnifiedItems(prepMixedRows, prepMockSessionRows);
       const limit = Math.min(Number(query.get("limit") ?? 25) || 25, 100);
       const offset = Number(query.get("offset") ?? 0) || 0;
@@ -1475,7 +1478,12 @@ const api = createServer((req, res) => {
       return respond(res, 200, { off: [...continuityOff] });
    }
    if (path === "/__preparation" && req.method === "PUT") {
-      preparationMode = ["ok", "empty", "unavailable"].includes(query.get("mode")) ? query.get("mode") : "ok";
+      preparationMode = ["ok", "empty", "unavailable", "unified-off", "unified-missing"].includes(query.get("mode")) ? query.get("mode") : "ok";
+      // unified-off / unified-missing script the deployments where the unified list cannot exist:
+      // the gate answers preparation_feature_disabled, or the tables are absent and the route 404s.
+      // Everything else reads as mode ok — the legacy single-mock table keeps answering either way.
+      prepUnifiedAbsent = preparationMode === "unified-off" ? "feature_off" : preparationMode === "unified-missing" ? "missing" : null;
+      if (preparationMode === "unified-off" || preparationMode === "unified-missing") preparationMode = "ok";
       preparationPre051 = query.get("drafts") === "pre051";
       seedFlashcardRows();
       resetPreparationState();

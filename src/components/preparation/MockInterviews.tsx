@@ -9,6 +9,7 @@ import type { PreparationRepository } from "@/lib/preparation/repository";
 import { preparationRepository } from "@/lib/preparation/client";
 import type { MockInterviewSummary } from "@/lib/preparation/types";
 import { isOpenMixedMock, MIXED_MOCK_STATE_TEXT, MOCK_ROUND_STATE_TEXT, MOCK_ROUND_TYPE_TEXT, mockPlannedMinutes, mockRoundsLine } from "@/lib/preparation/mock-display";
+import { MockSessions } from "./MockSessions";
 import { PreparationUnavailable } from "./PreparationUnavailable";
 import { usePaginatedRead, useSigninIdentity, ListFooter, SectionFailed, SignInState } from "./reads";
 
@@ -19,9 +20,11 @@ import { usePaginatedRead, useSigninIdentity, ListFooter, SectionFailed, SignInS
  * round records and its reflection lines; the learner's own work in Practice is never deleted, and the
  * confirm dialog says exactly that.
  *
- * Wiring honesty: the unified list (`GET /mock-interviews`) is not on backend dev yet — it is read against
- * the contract, so with a live backend this screen shows its failed state until the backend lands. The
- * in-round and looking-back surfaces arrive in later slices; the round rows here are status only.
+ * Where the unified list cannot exist — the deployment answers `preparation_feature_disabled` because the
+ * mixed-mock tables are gated off, or 404 because they are absent — the screen falls back to the single-mock
+ * list the page always showed (`MockSessions`, unchanged): no set-up or multi-round entry points, since none
+ * of that exists there. Every other failure keeps this screen's failed state. The in-round and looking-back
+ * surfaces arrive in later slices; the round rows here are status only.
  */
 
 function useRetry(): [number, () => void] {
@@ -224,6 +227,14 @@ function MockInterviewsWorkspace({ repository }: { repository: PreparationReposi
       },
       [removeItems]
    );
+
+   // The unified list can be absent where the deployment cannot serve it: the feature gate answers
+   // `preparation_feature_disabled`, or the tables are missing and the route is not there at all. Either way
+   // the page renders the single-mock list it always had — unchanged, without the set-up or multi-round
+   // entries, because none of that exists there. Any other failure keeps the failed state below.
+   if (state.kind === "failed" && (state.code === "preparation_feature_disabled" || state.status === 404)) {
+      return <MockSessions repository={repository} />;
+   }
 
    const items = state.kind === "ready" ? state.items : [];
    const open = items.find((item) => item.kind === "mixed" && isOpenMixedMock(item.state)) ?? items.find((item) => item.state === "configured" || item.state === "active");

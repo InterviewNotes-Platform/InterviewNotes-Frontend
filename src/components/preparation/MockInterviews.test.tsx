@@ -13,6 +13,7 @@ vi.mock("@/lib/supabase/client", () => ({
    }),
 }));
 import { fixturePreparationRepository } from "@/lib/preparation/fixture";
+import { PreparationReadError } from "@/lib/preparation/real-client";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import { MockInterviews } from "./MockInterviews";
 
@@ -182,5 +183,31 @@ describe("the Earlier-mocks screen", () => {
       const rows = Array.from(pane.querySelectorAll("li"));
       for (const row of rows) expect(row.textContent).toMatch(/Not started|In progress|Done|Skipped|Stopped|Never started|Not available/);
       for (const row of rows) expect(row.textContent).not.toMatch(/well|poorly|strong|weak/i);
+   });
+
+   it("falls back to the single-mock list when the unified read answers preparation_feature_disabled", async () => {
+      const { repository } = await repositoryWithMock();
+      repository.listMockInterviews = () => Promise.reject(new PreparationReadError("gated", { code: "preparation_feature_disabled", status: 403 }));
+      render(<MockInterviews repository={repository} />);
+      await screen.findByText(/Timed practice you configure yourself/);
+      expect(screen.queryByText(/Timed practice rounds you put together yourself/)).toBeNull();
+      expect(screen.queryByRole("link", { name: /set up/i })).toBeNull();
+      expect(document.querySelector('a[href="/practice/mocks/new"]')).toBeNull();
+   });
+
+   it("falls back to the single-mock list when the unified read answers 404", async () => {
+      const { repository } = await repositoryWithMock();
+      repository.listMockInterviews = () => Promise.reject(new PreparationReadError("absent", { status: 404 }));
+      render(<MockInterviews repository={repository} />);
+      await screen.findByText(/Timed practice you configure yourself/);
+      expect(screen.queryByText(/Timed practice rounds you put together yourself/)).toBeNull();
+   });
+
+   it("keeps the failed state for any other failure of the unified read", async () => {
+      const { repository } = await repositoryWithMock();
+      repository.listMockInterviews = () => Promise.reject(new PreparationReadError("server", { status: 500 }));
+      render(<MockInterviews repository={repository} />);
+      await screen.findByText(/could not be read right now/);
+      expect(screen.queryByText(/Timed practice you configure yourself/)).toBeNull();
    });
 });
