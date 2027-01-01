@@ -85,6 +85,29 @@ describe("the Earlier-mocks screen", () => {
       expect((await repository.listMockInterviews({})).items.filter((item) => item.kind === "mixed")).toHaveLength(0);
    });
 
+   it("a delete retry re-reads the version when the first read failed, without reopening the dialog", async () => {
+      const { repository } = await repositoryWithMock();
+      let fail = true;
+      const original = repository.readMixedMock.bind(repository);
+      repository.readMixedMock = (async (id: string) => {
+         if (fail) throw new Error("read_failed");
+         return original(id);
+      }) as typeof repository.readMixedMock;
+      render(<MockInterviews repository={repository} />);
+      await waitFor(() => expect(screen.getAllByText("A rehearsal").length).toBeGreaterThan(0));
+      fireEvent.click(screen.getByRole("button", { name: /A rehearsal/ }));
+      fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+      const dialog = await screen.findByRole("alertdialog");
+      // The version read fails behind the dialog: the first delete attempt cannot fire and says so.
+      fireEvent.click(within(dialog).getByRole("button", { name: "Delete this mock" }));
+      await waitFor(() => expect(within(dialog).getByText(/couldn't be deleted|did not go through|try again/i)).toBeTruthy());
+      expect((await repository.listMockInterviews({})).items.filter((item) => item.kind === "mixed")).not.toHaveLength(0);
+      // The read heals; pressing Delete again in the same dialog re-reads the version and the delete fires.
+      fail = false;
+      fireEvent.click(within(dialog).getByRole("button", { name: "Delete this mock" }));
+      await waitFor(async () => expect((await repository.listMockInterviews({})).items.filter((item) => item.kind === "mixed")).toHaveLength(0));
+   });
+
    it("a legacy single can be deleted through the same dialog", async () => {
       const repository = fixturePreparationRepository();
       render(<MockInterviews repository={repository} />);

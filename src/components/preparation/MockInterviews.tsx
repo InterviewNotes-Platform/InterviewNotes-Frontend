@@ -81,23 +81,24 @@ function MockPane({ item, repository, onDeleted }: { item: MockInterviewSummary;
 
    // The list summary carries no version; the delete's compare-and-set reads it from the detail when the
    // dialog opens, so a delete never fires without a fresh version and never blocks the dialog on a read.
+   const readVersion = useCallback(async (): Promise<number | null> => {
+      const detail = item.kind === "mixed" ? repository.readMixedMock(item.id).then((mock) => mock.version) : repository.readMockSession(item.id).then((session) => session.version);
+      try {
+         const version = await detail;
+         versionRef.current = version;
+         return version;
+      } catch {
+         versionRef.current = null;
+         return null;
+      }
+   }, [item, repository]);
+
    useEffect(() => {
       if (!asking) return;
-      let cancelled = false;
+      // Opening the dialog always reads afresh, so a version left over from an earlier ask never serves twice.
       versionRef.current = null;
-      const detail = item.kind === "mixed" ? repository.readMixedMock(item.id).then((mock) => mock.version) : repository.readMockSession(item.id).then((session) => session.version);
-      detail.then(
-         (version) => {
-            if (!cancelled) versionRef.current = version;
-         },
-         () => {
-            if (!cancelled) versionRef.current = null;
-         },
-      );
-      return () => {
-         cancelled = true;
-      };
-   }, [asking, item, repository]);
+      void readVersion();
+   }, [asking, readVersion]);
 
    const remove = useCallback(async () => {
       if (busy) return;
@@ -106,7 +107,9 @@ function MockPane({ item, repository, onDeleted }: { item: MockInterviewSummary;
       try {
          // Version 0 rows are legacy singles carried without one; the CAS contract deletes with the read
          // version or, where the wrapper predates versioning, without the query.
-         const version = versionRef.current;
+         // A failed or unfinished read must not lock the dialog: every attempt re-reads the version first,
+         // so a retry after the detail read failed can succeed without reopening the dialog.
+         const version = versionRef.current ?? (await readVersion());
          if (version === null) throw new Error("version_unread");
          if (item.kind === "mixed") {
             await repository.deleteMockInterview(item.id, version);
@@ -120,7 +123,7 @@ function MockPane({ item, repository, onDeleted }: { item: MockInterviewSummary;
       } finally {
          setBusy(false);
       }
-   }, [busy, item, repository, onDeleted]);
+   }, [busy, item, repository, readVersion, onDeleted]);
 
    return (
       <section aria-label={`${item.title ?? "A mock interview"}, ${dateOf(item.created_at)}`} className="min-w-0">
