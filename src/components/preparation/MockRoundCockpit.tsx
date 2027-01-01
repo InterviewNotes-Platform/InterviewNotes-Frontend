@@ -9,6 +9,7 @@ import type { MixedMock, MixedMockRound, MockInterviewRoundGuidance, PrepCategor
 import { MOCK_ROUND_STATE_TEXT, MOCK_ROUND_TYPE_TEXT } from "@/lib/preparation/mock-display";
 import { MockBeginRound } from "./MockBeginRound";
 import { clockText, remainingNow } from "@/lib/preparation/mock-clock";
+import { roundSurfaceAvailable } from "@/lib/preparation/mock-surface";
 
 /**
  * The in-round cockpit inside one open mock's page (the mock-rounds contract amendment): the continuous
@@ -55,6 +56,8 @@ function guidanceFor(guidance: MockInterviewRoundGuidance[] | null, round: Mixed
  * below remains the only offer, and nothing is promised.
  */
 function MockResumeWork({ round, repository }: { round: MixedMockRound; repository: PreparationRepository }) {
+   /* The same availability rule as the begin control: never link into a surface this deployment cannot host. */
+   const surfaceAvailable = roundSurfaceAvailable(round.category);
    const [href, setHref] = useState<string | null>(null);
    useEffect(() => {
       let live = true;
@@ -77,7 +80,7 @@ function MockResumeWork({ round, repository }: { round: MixedMockRound; reposito
          live = false;
       };
    }, [repository, round.mock_session_id]);
-   if (!href) return null;
+   if (!href || !surfaceAvailable) return null;
    return (
       <>
          {" · "}

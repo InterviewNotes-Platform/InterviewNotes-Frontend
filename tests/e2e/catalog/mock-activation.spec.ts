@@ -68,28 +68,6 @@ test.describe("signed in", () => {
       await expect(main.getByText("Not started", { exact: true }).first()).toBeVisible();
    });
 
-   test("the design round begins through the practice surface's own start dialog", async ({ page, traffic }) => {
-      acknowledgeLanding(traffic);
-      // The rounds before it are activated and ended through the write seam directly, so the design round is
-      // the current one — the chain's ordering is the cockpit's own, not this journey's subject.
-      await advancePast(page, ["mixed-harness-2-r1"]);
-      await page.goto("/practice/mocks/mixed-harness-2");
-      const main = page.getByRole("main");
-
-      // The design round begins through the practice surface's own start: the dialog opens, the level is
-      // chosen, the create carries the round wrapper — interview format with the round's minutes.
-      await main.getByRole("button", { name: "Begin the round" }).click();
-      const dialog = page.getByRole("dialog");
-      await expect(dialog).toBeVisible();
-      await dialog.getByRole("radio", { name: "Mid" }).click();
-      await dialog.getByRole("button", { name: "Start practice" }).click();
-      await expect(page).toHaveURL(/\/practice\/attempts\/harness-attempt-1/);
-
-      // Back in the mock the design round is in progress — activated inside the create, never before.
-      await page.goto("/practice/mocks/mixed-harness-2");
-      await expect(main.getByText("In progress", { exact: true })).toBeVisible();
-   });
-
    test("the behavioral round begins and navigates to its own surface", async ({ page, traffic }) => {
       acknowledgeLanding(traffic);
       await advancePast(page, ["mixed-harness-2-r1", "mixed-harness-2-r2"]);

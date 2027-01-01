@@ -14,6 +14,15 @@ import type { PreparationRepository } from "@/lib/preparation/repository";
 import { PreparationReadError } from "@/lib/preparation/real-client";
 import { MockRoundCockpit, roundWorkHref } from "./MockRoundCockpit";
 
+/* Same surface-availability rule as the begin tests: everything on, with the off-case removing one flag. */
+process.env.NEXT_PUBLIC_PREP_ENABLED = "true";
+process.env.NEXT_PUBLIC_PREPARATION_EXPERIENCE_ENABLED = "true";
+process.env.NEXT_PUBLIC_DSA_CURRICULUM_ENABLED = "true";
+process.env.NEXT_PUBLIC_PRACTICE_ENABLED = "true";
+process.env.NEXT_PUBLIC_BEHAVIORAL_V2_ENABLED = "true";
+process.env.NEXT_PUBLIC_BEHAVIORAL_V2_TEXT_MOCK_ENABLED = "true";
+process.env.NEXT_PUBLIC_BEHAVIORAL_V2_SOURCE = "api";
+
 function mock(overrides: Partial<MixedMock> = {}): MixedMock {
    return {
       id: "mixed-1",
@@ -181,6 +190,25 @@ describe("the in-round cockpit", () => {
       render(<MockRoundCockpit mock={mock()} repository={gone} guidance={null} onChanged={() => {}} />);
       await waitFor(() => expect(gone.readMockSession).toHaveBeenCalled());
       expect(screen.queryByRole("link", { name: /Reopen the round/ })).toBeNull();
+   });
+
+
+   it("the resume link is never offered into a surface this deployment cannot host", async () => {
+      const repo = repository({
+         readMockSession: vi.fn(async () => ({
+            link: { kind: "external_coding_problem", id: "row-1", created_at: "2026-12-25T10:00:00Z", available: true },
+            question_reference: { kind: "dsa_bank_question", id: "dsa-two-sum" },
+         })) as never,
+      });
+      const saved = process.env.NEXT_PUBLIC_DSA_CURRICULUM_ENABLED;
+      delete process.env.NEXT_PUBLIC_DSA_CURRICULUM_ENABLED;
+      try {
+         render(<MockRoundCockpit mock={mock()} repository={repo} guidance={null} onChanged={() => {}} />);
+         await waitFor(() => expect(repo.readMockSession).toHaveBeenCalled());
+         expect(screen.queryByRole("link", { name: /Reopen the round/ })).toBeNull();
+      } finally {
+         if (saved !== undefined) process.env.NEXT_PUBLIC_DSA_CURRICULUM_ENABLED = saved;
+      }
    });
 
 });

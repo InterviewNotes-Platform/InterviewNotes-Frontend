@@ -10,6 +10,7 @@ import { dsaRepository } from "@/lib/preparation/dsa";
 import type { DsaRepository } from "@/lib/preparation/dsa-repository";
 import type { MixedMock, MixedMockRound, MockQuestionReference } from "@/lib/preparation/types";
 import type { PreparationRepository } from "@/lib/preparation/repository";
+import { roundSurfaceAvailable } from "@/lib/preparation/mock-surface";
 import { createClient } from "@/lib/supabase/client";
 
 const PLAN_REFUSAL = "Starting a round inside a multi-round mock needs the paid plan. Your practice work outside mocks is unchanged.";
@@ -156,6 +157,17 @@ export function MockBeginRound({
       const dsaRepo = dsa !== undefined ? dsa : dsaRepository();
       if (!dsaRepo) return;
       await beginCoding(dsaRepo, { kind: "dsa_bank_question", id: step.questionId }, decision, rowId);
+   }
+
+   /* The destination surface decides whether a round can start here at all: flag-off — or the Behavioral in-browser
+      fake, where an API-created session can never exist — means activating would run the clock against a not-found
+      page. Nothing is activated, the round stays pending, and Skip remains offered beside this line. */
+   if (!roundSurfaceAvailable(round.category)) {
+      return (
+         <p className="m-0 mt-3 text-supporting text-muted-foreground">
+            This round cannot be started here yet — its practice surface is not available in this deployment. Nothing was started.
+         </p>
+      );
    }
 
    if (round.category === "system_design" || round.category === "low_level_design" || round.category === "ml_system_design") {

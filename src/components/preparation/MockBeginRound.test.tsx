@@ -18,6 +18,29 @@ import type { BehavioralClient } from "@/lib/behavioral-v2/client";
 import type { PracticeSession } from "@/components/practice-workspace/practiceSession";
 import { MockBeginRound } from "./MockBeginRound";
 
+/* The begin gate reads the surfaces' own public flags: tests run with every destination surface available,
+   and the off-cases below remove exactly one flag each. */
+const SURFACE_ENVS: Record<string, string> = {
+   NEXT_PUBLIC_PREP_ENABLED: "true",
+   NEXT_PUBLIC_PREPARATION_EXPERIENCE_ENABLED: "true",
+   NEXT_PUBLIC_DSA_CURRICULUM_ENABLED: "true",
+   NEXT_PUBLIC_PRACTICE_ENABLED: "true",
+   NEXT_PUBLIC_BEHAVIORAL_V2_ENABLED: "true",
+   NEXT_PUBLIC_BEHAVIORAL_V2_TEXT_MOCK_ENABLED: "true",
+   NEXT_PUBLIC_BEHAVIORAL_V2_SOURCE: "api",
+};
+for (const [key, value] of Object.entries(SURFACE_ENVS)) process.env[key] = value;
+
+function surfaceOff(key: string, fn: () => void) {
+   const saved = process.env[key];
+   delete process.env[key];
+   try {
+      fn();
+   } finally {
+      if (saved !== undefined) process.env[key] = saved;
+   }
+}
+
 function round(overrides: Partial<MixedMockRound> = {}): MixedMockRound {
    return { position: 1, mock_session_id: "session-1", category: "coding", duration_minutes: 45, state: "pending", available: true, skipped_at: null, ...overrides };
 }
@@ -182,4 +205,44 @@ describe("beginning a mock round", () => {
       fireEvent.click(screen.getByRole("button", { name: "Begin the round" }));
       await waitFor(() => expect(client.capability).toHaveBeenCalledWith("problem.harness-ml", expect.anything()));
    });
+
+   it("a coding round cannot begin when the DSA surface is off in this deployment", async () => {
+      const dsa = dsaRepo(CREATED);
+      surfaceOff("NEXT_PUBLIC_DSA_CURRICULUM_ENABLED", () => {
+         render(<MockBeginRound mock={mock()} round={round()} repository={repository({ kind: "dsa_bank_question", id: "IN-DSA-005" })} dsa={dsa} onActivated={() => {}} />);
+         expect(screen.getByText(/cannot be started here yet/)).toBeTruthy();
+         expect(screen.queryByRole("button", { name: "Begin the round" })).toBeNull();
+      });
+      expect(dsa.startQuestion).not.toHaveBeenCalled();
+   });
+
+   it("a behavioral round cannot begin against the in-browser fake source, nor with text mock off", async () => {
+      for (const key of ["NEXT_PUBLIC_BEHAVIORAL_V2_SOURCE", "NEXT_PUBLIC_BEHAVIORAL_V2_TEXT_MOCK_ENABLED", "NEXT_PUBLIC_BEHAVIORAL_V2_ENABLED"]) {
+         const client = behavioralClient({ status: "ok", data: { id: "beh-1" } });
+         surfaceOff(key, () => {
+            const { unmount } = render(<MockBeginRound mock={mock()} round={round({ category: "behavioral" })} repository={repository(null)} behavioral={client} onActivated={() => {}} />);
+            expect(screen.getByText(/cannot be started here yet/)).toBeTruthy();
+            expect(screen.queryByRole("button", { name: "Begin the round" })).toBeNull();
+            unmount();
+         });
+         expect(client.createPracticeSession).not.toHaveBeenCalled();
+      }
+   });
+
+   it("a design round cannot begin when the practice workspace is off in this deployment", async () => {
+      const { session } = practiceSessionDouble({ status: "ok", data: { practice_ready: true, seniorities: [] } });
+      surfaceOff("NEXT_PUBLIC_PRACTICE_ENABLED", () => {
+         render(<MockBeginRound mock={mock()} round={round({ category: "system_design" })} repository={repository({ kind: "catalog_item", id: "problem.x" })} practiceSession={session} onActivated={() => {}} />);
+         expect(screen.getByText(/cannot be started here yet/)).toBeTruthy();
+         expect(screen.queryByRole("button", { name: "Begin the round" })).toBeNull();
+      });
+   });
+
+   it("the copy names nothing started, and the round stays as it is", async () => {
+      surfaceOff("NEXT_PUBLIC_DSA_CURRICULUM_ENABLED", () => {
+         render(<MockBeginRound mock={mock()} round={round()} repository={repository({ kind: "dsa_bank_question", id: "IN-DSA-005" })} dsa={dsaRepo(CREATED)} onActivated={() => {}} />);
+         expect(screen.getByText(/Nothing was started/)).toBeTruthy();
+      });
+   });
+
 });
