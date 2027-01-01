@@ -70,6 +70,37 @@ describe("the real preparation client", () => {
    });
 
 
+   it("posts a resource view with the contract body and an idempotency key in the backend's rule", async () => {
+      const out = {
+         resource: { kind: "external_coding_problem", id: "row-synthetic", schema_version: "in.prep-resource/1" },
+         surface: "dsa-question",
+         display_label: "Synthetic question title",
+         first_viewed_at: "2026-12-25T12:00:00Z",
+         last_viewed_at: "2026-12-25T12:00:00Z",
+         version: 1,
+      };
+      const seen: { url: string; body: unknown; idempotencyKey: string | null }[] = [];
+      const fetchStub = async (input: RequestInfo | URL, init?: RequestInit) => {
+         const headers = new Headers(init?.headers);
+         seen.push({ url: String(input), body: JSON.parse(String(init?.body ?? "{}")), idempotencyKey: headers.get("idempotency-key") });
+         return new Response(JSON.stringify(out), { status: 201, headers: { "content-type": "application/json" } });
+      };
+      const repository = createPreparationClient({ baseUrl: "https://api.example.com", getAccessToken: async () => "token", fetch: fetchStub as typeof fetch });
+      const input = {
+         resource: { kind: "external_coding_problem" as const, id: "row-synthetic", schema_version: "in.prep-resource/1" as const },
+         surface: "dsa-question",
+         display_label: "Synthetic question title",
+      };
+      expect(await repository.recordResourceView(input)).toEqual(out);
+      expect(seen.length).toBe(1);
+      expect(seen[0].url).toBe("https://api.example.com/me/prep/preparation/resource-views");
+      expect(seen[0].body).toEqual(input);
+      expect(seen[0].idempotencyKey).toMatch(/^[A-Za-z0-9_-]{16,64}$/);
+      /* A caller-supplied key wins, so every retry of one user action replays the same write. */
+      await repository.recordResourceView(input, { idempotencyKey: "rv-explicit-test-key" });
+      expect(seen[1].idempotencyKey).toBe("rv-explicit-test-key");
+   });
+
    it("keeps a contract error code on a failed read so feature-off is not empty evidence", async () => {
       const fetchStub = async () => new Response(JSON.stringify({ detail: "preparation_feature_disabled", code: "preparation_feature_disabled" }), { status: 403, headers: { "content-type": "application/json" } });
       const repository = createPreparationClient({ baseUrl: "https://api.example.com", getAccessToken: async () => "token", fetch: fetchStub as typeof fetch });

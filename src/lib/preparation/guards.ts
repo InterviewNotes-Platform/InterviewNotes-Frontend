@@ -22,6 +22,7 @@ import {
    type MistakeList,
    type MockSessionList,
    type PreparationProfile,
+   type PreparationResourceView,
    type PrepMistake,
    type PrepProgress,
    type PrepResourceRef,
@@ -244,6 +245,18 @@ export function isRecentResource(value: unknown): value is RecentResource {
 
 export function isRecentResourceList(value: unknown): value is RecentResourceList {
    return isObj(value) && Array.isArray(value.items) && value.items.every(isRecentResource) && isNum(value.total);
+}
+
+export function isPreparationResourceView(value: unknown): value is PreparationResourceView {
+   return (
+      isObj(value) &&
+      isPrepResourceRef(value.resource) &&
+      isNullableStr(value.surface) &&
+      isNullableStr(value.display_label) &&
+      isStr(value.first_viewed_at) &&
+      isStr(value.last_viewed_at) &&
+      isNum(value.version)
+   );
 }
 
 /* The guards below close the four reads the first iteration missed: mistakes, the revision schedule, external
