@@ -11,7 +11,16 @@ import { NODE_TYPE, NODE_TYPE_ORDER } from "@/lib/practice-graph/vocabulary";
 // The React Flow canvas needs a real layout engine; it is exercised in the browser smoke. Here the canvas is a plain focusable stand-in.
 vi.mock("./CanvasView", async () => {
    const { createElement } = await import("react");
-   return { CanvasView: () => createElement("div", { "data-canvas-stub": "" }) };
+   return {
+      CanvasView: ({ editor }: { editor: import("./useGraphEditor").GraphEditor }) =>
+         createElement(
+            "div",
+            { "data-canvas-stub": "" },
+            editor.draft.graph.nodes.map((n) =>
+               createElement("button", { key: n.id, type: "button", "data-canvas-node": n.id, onClick: () => editor.select({ kind: "node", id: n.id }) }, `canvas ${n.id}`),
+            ),
+         ),
+   };
 });
 vi.mock("@xyflow/react", async () => {
    const { Fragment, createElement } = await import("react");
@@ -54,6 +63,114 @@ beforeEach(() => {
    vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
 });
 afterEach(() => vi.unstubAllGlobals());
+
+describe("undo never crosses actions (contract §5.2)", () => {
+   it("undoing an arrow never reverts note text, whether the text was typed before or after connecting", async () => {
+      const { engine } = await setup();
+      fireEvent.keyDown(canvas(), { key: "1" });
+      fireEvent.keyDown(canvas(), { key: "2" });
+      const [a] = graph(engine).nodes.map((n) => n.id);
+      // Note text typed before the arrow: one typing run in the part's explanation field.
+      const note = await screen.findByRole("textbox", { name: "Explanation" });
+      fireEvent.change(note, { target: { value: "keeps every tenant's rules" } });
+      // The arrow connects through the gesture — one action of its own.
+      fireEvent.keyDown(canvas(), { key: "c" });
+      fireEvent.click(screen.getAllByRole("button").find((button) => button.dataset.canvasNode === a)!);
+      expect(graph(engine).edges).toHaveLength(1);
+      // Undoing the arrow leaves the note text untouched.
+      fireEvent.keyDown(canvas(), { key: "z", ctrlKey: true });
+      expect(graph(engine).edges).toHaveLength(0);
+      expect(graph(engine).nodes[1].explanation).toBe("keeps every tenant's rules");
+      // The text is its own step: undoing again reverts only the typing run.
+      fireEvent.keyDown(canvas(), { key: "z", ctrlKey: true });
+      expect(graph(engine).nodes[1].explanation).toBe("");
+   });
+});
+
+describe("the margin arrangement (hideSide)", () => {
+   it("mounts no hidden Inspector, names the margin in the announcement, and sends the naming focus to the part's margin note", async () => {
+      const api = createFakePracticeApi();
+      const token = api.signIn("ada");
+      const attempts = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
+      installFakeDiagram(api, attempts);
+      const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
+      const created = await client.createAttempt({ content_id: "problem.llm-attribute-extraction-pipeline", mode: "self", target_seniority: "senior" }, "key-aaaaaaaaaaaaaaaa");
+      if (created.status !== "ok") throw new Error("setup");
+      const read = await client.getDiagram(created.data.id);
+      if (read.status !== "ok") throw new Error("setup");
+      const engine: DiagramEngine = createDiagramEngine(client, created.data.id, read.data, () => undefined);
+      const { DiagramEditorView } = await import("./DiagramEditor");
+      const { useGraphEditor } = await import("./useGraphEditor");
+      const { createElement } = await import("react");
+      // The margin is the production composition elsewhere; here a stand-in carries the part's note the way the margin does.
+      function Harness() {
+         const editor = useGraphEditor(engine, false);
+         return createElement(
+            "div",
+            null,
+            createElement(DiagramEditorView, { editor, refusal: null, variant: "design", hideSide: true }),
+            createElement("div", { "data-margin-note": "stand-in" }, createElement("textarea", { name: "label", "aria-label": "Margin note name" })),
+         );
+      }
+      render(createElement(Harness));
+      expect(document.querySelector("[data-fields]")).toBeNull();
+      fireEvent.keyDown(canvas(), { key: "1" });
+      await vi.waitFor(() => expect(screen.getByRole("textbox", { name: "Margin note name" })).toHaveFocus());
+      expect(document.querySelector("[data-pg-announcer]")!.textContent).toContain("Name it in the margin.");
+   });
+
+   it("pressing / delegates to the margin's Outline and never hides the canvas for an unmounted side panel", async () => {
+      const api = createFakePracticeApi();
+      const token = api.signIn("ada");
+      const attempts = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
+      installFakeDiagram(api, attempts);
+      const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
+      const created = await client.createAttempt({ content_id: "problem.llm-attribute-extraction-pipeline", mode: "self", target_seniority: "senior" }, "key-aaaaaaaaaaaaaaaa");
+      if (created.status !== "ok") throw new Error("setup");
+      const read = await client.getDiagram(created.data.id);
+      if (read.status !== "ok") throw new Error("setup");
+      const engine: DiagramEngine = createDiagramEngine(client, created.data.id, read.data, () => undefined);
+      const { DiagramEditorView } = await import("./DiagramEditor");
+      const { useGraphEditor } = await import("./useGraphEditor");
+      const { createElement } = await import("react");
+      const calls: number[] = [];
+      function Harness() {
+         const editor = useGraphEditor(engine, false);
+         return createElement(DiagramEditorView, { editor, refusal: null, variant: "design", hideSide: true, onOutlineRequest: () => calls.push(1) });
+      }
+      render(createElement(Harness));
+      fireEvent.keyDown(canvas(), { key: "/" });
+      expect(calls.length).toBe(1);
+      // no outline appears inside the editor and the canvas stays mounted
+      expect(document.querySelector(".pg-outline")).toBeNull();
+      expect(canvas()).not.toBeNull();
+   });
+
+   it("a toolbar or keyboard add fires the naming signal with the new part's id", async () => {
+      const api = createFakePracticeApi();
+      const token = api.signIn("ada");
+      const attempts = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
+      installFakeDiagram(api, attempts);
+      const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
+      const created = await client.createAttempt({ content_id: "problem.llm-attribute-extraction-pipeline", mode: "self", target_seniority: "senior" }, "key-aaaaaaaaaaaaaaaa");
+      if (created.status !== "ok") throw new Error("setup");
+      const read = await client.getDiagram(created.data.id);
+      if (read.status !== "ok") throw new Error("setup");
+      const engine: DiagramEngine = createDiagramEngine(client, created.data.id, read.data, () => undefined);
+      const { DiagramEditorView } = await import("./DiagramEditor");
+      const { useGraphEditor } = await import("./useGraphEditor");
+      const { createElement } = await import("react");
+      const fired: string[] = [];
+      function Harness() {
+         const editor = useGraphEditor(engine, false);
+         return createElement(DiagramEditorView, { editor, refusal: null, variant: "design", hideSide: true, onNamingAdd: (id: string) => fired.push(id) });
+      }
+      render(createElement(Harness));
+      fireEvent.keyDown(canvas(), { key: "1" });
+      expect(fired.length).toBe(1);
+      expect(engine.getSnapshot().draft.graph.nodes.some((n) => n.id === fired[0])).toBe(true);
+   });
+});
 
 describe("palette and shape vocabulary", () => {
    it("offers every contract type once, with its own single key, and no decorative or free-form tool", async () => {
@@ -102,16 +219,78 @@ describe("keyboard shortcut scope (AC-13.4)", () => {
       expect(screen.getByRole("heading", { level: 2, name: "Your design" })).toBeInTheDocument();
    });
 
-   it("C opens a target picker for the selected component; / opens the Outline search", async () => {
+   it("C starts the connect gesture and picking the other part completes it; / opens the Outline search", async () => {
       const { engine } = await setup();
       fireEvent.keyDown(canvas(), { key: "1" });
       fireEvent.keyDown(canvas(), { key: "2" });
+      // The second component is picked, so the gesture starts there and asks where the arrow goes.
       fireEvent.keyDown(canvas(), { key: "c" });
-      const picker = screen.getByRole("combobox", { name: "Target component" });
-      fireEvent.keyDown(picker, { key: "Enter" });
+      expect(screen.getByText("Now pick where it goes.")).toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole("button").find((b) => b.dataset.canvasNode === graph(engine).nodes[0].id)!);
       expect(graph(engine).edges).toHaveLength(1);
+      expect(graph(engine).edges[0].from).toBe(graph(engine).nodes[1].id);
+      expect(graph(engine).edges[0].to).toBe(graph(engine).nodes[0].id);
+      expect(screen.queryByText("Now pick where it goes.")).toBeNull();
+      expect(screen.queryByText("Pick where the arrow starts.")).toBeNull();
       fireEvent.keyDown(canvas(), { key: "/" });
       expect(screen.getByRole("region", { name: "Outline" })).toBeInTheDocument();
+   });
+
+   it("Connect is never greyed out: with nothing picked it asks where the arrow starts, and Cancel or Escape stops the gesture", async () => {
+      const { engine } = await setup();
+      fireEvent.keyDown(canvas(), { key: "1" });
+      fireEvent.keyDown(canvas(), { key: "2" });
+      // Nothing picked: the button is not disabled and the gesture asks where the arrow starts.
+      fireEvent.keyDown(canvas(), { key: "Escape" });
+      const button = screen.getByRole("button", { name: /Connect/ });
+      expect(button).not.toBeDisabled();
+      fireEvent.click(button);
+      expect(screen.getByText("Pick where the arrow starts.")).toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole("button").find((b) => b.dataset.canvasNode === graph(engine).nodes[0].id)!);
+      expect(screen.getByText("Now pick where it goes.")).toBeInTheDocument();
+      // Escape stops the gesture without connecting.
+      fireEvent.keyDown(canvas(), { key: "Escape" });
+      expect(screen.queryByText("Now pick where it goes.")).toBeNull();
+      expect(screen.queryByText("Pick where the arrow starts.")).toBeNull();
+      // A fresh gesture completes on the second pick.
+      fireEvent.click(button);
+      fireEvent.click(screen.getAllByRole("button").find((b) => b.dataset.canvasNode === graph(engine).nodes[0].id)!);
+      fireEvent.click(screen.getAllByRole("button").find((b) => b.dataset.canvasNode === graph(engine).nodes[1].id)!);
+      expect(graph(engine).edges).toHaveLength(1);
+      // Cancel stops it too.
+      fireEvent.click(button);
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByText("Now pick where it goes.")).toBeNull();
+      expect(screen.queryByText("Pick where the arrow starts.")).toBeNull();
+   });
+
+   it("adding a part mid-gesture never answers it: the new part is selected for naming, not as the arrow's end", async () => {
+      const { engine } = await setup();
+      fireEvent.keyDown(canvas(), { key: "1" });
+      fireEvent.keyDown(canvas(), { key: "2" });
+      fireEvent.keyDown(canvas(), { key: "Escape" });
+      // Start the gesture at the first part, then add a third part from the palette mid-gesture.
+      fireEvent.click(screen.getByRole("button", { name: /Connect/ }));
+      fireEvent.click(screen.getAllByRole("button").find((b) => b.dataset.canvasNode === graph(engine).nodes[0].id)!);
+      expect(screen.getByText("Now pick where it goes.")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /^Add queue/ }));
+      // No arrow to the fresh part: its selection is the naming selection, not the learner's answer — the gesture still waits.
+      expect(graph(engine).edges).toHaveLength(0);
+      expect(screen.getByText("Now pick where it goes.")).toBeInTheDocument();
+      // And the same holds when the add comes before any pick: the fresh part is not the arrow's start either.
+      fireEvent.keyDown(canvas(), { key: "Escape" });
+      fireEvent.keyDown(canvas(), { key: "Escape" });
+      fireEvent.click(screen.getByRole("button", { name: /Connect/ }));
+      fireEvent.click(screen.getByRole("button", { name: /^Add cache/ }));
+      expect(screen.getByText("Pick where the arrow starts.")).toBeInTheDocument();
+      expect(graph(engine).edges).toHaveLength(0);
+   });
+
+   it("starting Connect from the toolbar moves focus to the canvas so Escape reaches the gesture", async () => {
+      await setup();
+      fireEvent.click(screen.getByRole("button", { name: /Connect/ }));
+      expect(screen.getByText("Pick where the arrow starts.")).toBeInTheDocument();
+      expect(canvas()).toContainElement(document.activeElement as HTMLElement);
    });
 });
 

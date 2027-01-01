@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { problemCategoryLabel } from "@/lib/catalog/problem";
+import { visibleTopics } from "@/lib/catalog/practice";
 import type { TrackPlacement } from "@/lib/catalog/navigation";
 import { moduleHref } from "@/lib/catalog/moduleLocation";
 import { catalogEntryHref } from "@/lib/catalog/routes";
@@ -112,9 +113,9 @@ export function ProblemHeader({
                   {placement.module.title}
                </p>
             ) : null}
-            {meta.tags.length > 0 ? (
+            {visibleTopics(meta.tags).length > 0 ? (
                <p className={QUIET}>
-                  Topics: {meta.tags.join(" · ")}
+                  Topics: {visibleTopics(meta.tags).join(" · ")}
                </p>
             ) : null}
          </div>

@@ -23,6 +23,10 @@ export const MAX_EVENT_TEXT = 4000;
  * a repeated reveal changes nothing on screen, and an action in flight is not started twice.
  */
 export function useStageGuide(initial: AttemptDetailOut, onEnded: () => void) {
+   // Interview format keeps the authored aids closed (the server refuses them there): assumptions stay allowed —
+   // they are learner work — while hints and the clarification answers are never offered.
+   const interview = initial.practice_format === "interview";
+   const aiMode = initial.mode === "ai";
    const { client, signal } = usePracticeSession();
    const [revealed, setRevealed] = useState<ReadonlyMap<string, RevealedAnswer>>(() => new Map(initial.revealed_clarifications.map((item) => [item.clarification_id, { title: item.title, answer: item.answer }])));
    const [hints, setHints] = useState<readonly HistoryEventOut[]>(() => initial.history.filter((event) => event.kind === "hint_authored"));
@@ -30,6 +34,9 @@ export function useStageGuide(initial: AttemptDetailOut, onEnded: () => void) {
       initial.history.filter((event) => event.kind === "assumption_declared").map((event) => ({ id: event.event_id, position: event.position, text: event.text }))
    );
    const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+   // The unrecorded assumption text, per stage: the margin's accordion unmounts the guide when another entry opens, and
+   // typed-but-unrecorded text must survive that exactly as the stage fields' text does (the margin never loses text).
+   const [assumptionDrafts, setAssumptionDrafts] = useState<ReadonlyMap<string, string>>(() => new Map());
    const [notice, setNotice] = useState<GuideNotice | null>(null);
    const inflight = useRef(new Set<string>());
 
@@ -86,10 +93,37 @@ export function useStageGuide(initial: AttemptDetailOut, onEnded: () => void) {
          const data = await run("assumption", "assumption", "We could not record that. Your text is still here; try again.", () => client.addAssumption(initial.id, { position, text: trimmed }, { signal }));
          if (!data) return false;
          setAssumptions((current) => [...current, { id: data.event_id, position, text: trimmed }]);
+         setAssumptionDrafts((current) => {
+            if (!current.has(position)) return current;
+            const next = new Map(current);
+            next.delete(position);
+            return next;
+         });
          return true;
       },
       [client, initial.id, run, signal]
    );
 
-   return { revealed, hints, assumptions, busy, notice, reveal, hint, declare };
+   const setAssumptionDraft = useCallback((position: Position, text: string) => {
+      setAssumptionDrafts((current) => {
+         const next = new Map(current);
+         if (text) next.set(position, text);
+         else next.delete(position);
+         return next;
+      });
+   }, []);
+
+   // `skipped` gates the assumption field; hoisted with the draft for the same reason — otherwise reopening the guide
+   // hides the field the draft belongs to.
+   const [assumptionSkipped, setAssumptionSkipped] = useState<ReadonlySet<string>>(new Set());
+   const skipAssumptionQuestions = useCallback((position: Position) => {
+      setAssumptionSkipped((current) => {
+         if (current.has(position)) return current;
+         const next = new Set(current);
+         next.add(position);
+         return next;
+      });
+   }, []);
+
+   return { interview, aiMode, revealed, hints, assumptions, busy, notice, reveal, hint, declare, assumptionDrafts, setAssumptionDraft, assumptionSkipped, skipAssumptionQuestions };
 }

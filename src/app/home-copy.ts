@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { TRACKS_ENTRY } from "@/lib/primary-navigation";
 
-// Tracks are the primary product, Knowledge supports them (P2 spec §5.3). STATS and TESTIMONIALS are the pre-P0
-// claims (51b99f3), not backed by product data. Prices: spec §5.1. Provenance: core-experience/design-brief.md §8.
-// All are UNVERIFIED. Stats and quotes are shown only as labelled samples (P6-D-37); RG-2 is resolved by the product owner (P6-D-38).
+// Tracks are the primary product, Knowledge supports them (P2 spec §5.3). STATS labels and the library-fact card
+// copy are fixed; every inventory number is scanned from the published catalog at request time (scanLibraryItems),
+// and an item the public catalog does not count has no card. Prices: spec §5.1. Provenance: core-experience/design-brief.md §8.
+// Inventory facts are product counts only; no learner, employer or outcome claims are made.
 export const HOME_METADATA: Metadata = {
    title: "InterviewNotes: ML interview preparation",
    description:
@@ -95,14 +96,16 @@ export const STAGE = {
 /** Subject areas the library covers; descriptive chips, not links. */
 export const HERO_AREAS = ["GenAI & Agentic Patterns", "ML Platform & MLOps", "LLM Platform Design", "ML System Design"] as const;
 
-/** Pre-P0 51b99f3, unverified, wording unchanged (S6-HOME-6). No user, analytics or outcome data supports these figures. */
-export const STATS_DISCLOSURE = { label: "Sample", text: "Sample statistics: illustrative figures, not verified results." };
+/** The homepage's inventory numbers are counted from the published catalog the page already reads, never written down
+ * here: a fixed number would go stale the next publication. Item types without a public count (flashcards, quiz
+ * questions, interactions) do not appear at all. They are product inventory facts, not learner, outcome or employer claims. */
+export const STATS_DISCLOSURE = { label: "Library", text: "Counts of the published library; not learner or outcome statistics." };
 
+/** The counted types, in display order; each key is the catalog item type whose count the figure shows. */
 export const STATS = [
-   { key: "modules", value: "80+", label: "Design Modules" },
-   { key: "engineers", value: "5K+", label: "Engineers" },
-   { key: "offers", value: "90%", label: "Offer Rate" },
-   { key: "tracks", value: "6", label: "Tracks" },
+   { key: "problem", label: "Worked Design Problems" },
+   { key: "lesson", label: "Lessons" },
+   { key: "knowledge", label: "Knowledge Topics" },
 ] as const;
 
 export const TRACKS = {
@@ -150,26 +153,47 @@ export const KNOWLEDGE = {
    action: { label: "Browse Knowledge", href: "/knowledge" },
 };
 
-/** The pre-P0 section ("Engineers Who Landed Offers", "Trusted by engineers at Google, Meta, ...") named employers and
- *  outcomes no record supports, so it now says plainly that these are samples (P6-D-37, -38). */
+/** Factual product information in the testimonial-wall layout. These are not endorsements: no person, employer,
+ * outcome, satisfaction or comparative claim appears here. Inventory counts are scanned from the published catalog;
+ * item types without a public count (flashcards, quiz questions, interactions) have no card. */
 export const TESTIMONIALS_SECTION = {
-   label: "Samples",
-   heading: "Sample Testimonials",
-   lead: "Illustrative examples only. These are not real customer testimonials, and the people, employers and results shown are placeholders.",
-   cardLabel: "Sample, not a real customer",
+   label: "Library facts",
+   heading: "What the Library Contains",
+   lead: "Factual product information only: published-library inventory and implemented product behavior, not customer endorsements or outcome claims.",
+   cardLabel: "Product fact",
 };
 
-/** Pre-P0 51b99f3 quotes, wording unchanged, with no consent or identity record found. All eight are shown, as samples. */
-export const TESTIMONIALS = [
-   { name: "Priya S.", role: "SDE-3", company: "Google", initials: "PS", quote: "The system design modules gave me a structured framework I was missing. Landed my L5 offer in 6 weeks of prep." },
-   { name: "Marcus T.", role: "Senior MLE", company: "Meta", initials: "MT", quote: "ML Platform Design track is gold. Covered exactly what came up in my Meta loop — feature stores, model serving, the works." },
-   { name: "Ananya R.", role: "Staff Engineer", company: "Amazon", initials: "AR", quote: "LLM Platform Design track is exactly what I needed for my Anthropic loop. Inference serving, fine-tuning, guardrails — all in one place." },
-   { name: "Jake L.", role: "SDE-2", company: "Netflix", initials: "JL", quote: "GenAI design track is ahead of every other resource out there. RAG patterns and agent architectures — all covered." },
-   { name: "Sarah K.", role: "Senior SDE", company: "Microsoft", initials: "SK", quote: "ML System Design track nailed it — recommendation systems, search ranking, fraud detection. Exactly what came up in my interview." },
-   { name: "Ravi M.", role: "ML Engineer", company: "Apple", initials: "RM", quote: "Gen AI Foundations track gave me the theory I was missing. Went into my OpenAI interview confident on transformers and attention. Got the offer." },
-   { name: "Emily C.", role: "SDE-2", company: "Google", initials: "EC", quote: "Worth every penny. The depth of each article is closer to a textbook chapter than a blog post. Premium was a no-brainer." },
-   { name: "David W.", role: "Senior SDE", company: "Amazon", initials: "DW", quote: "I prepped with three other platforms before this. InterviewNotes is the only one that covers ML system design properly." },
+/** The inventory cards' fixed wording, keyed by the catalog item type whose scanned count fills role and initials. */
+export const TESTIMONIAL_COUNT_CARDS = [
+   { key: "problem", name: "Problems", company: "worked designs", quote: "Interview problems include visible requirements, design decisions, follow-ups and reference material." },
+   { key: "lesson", name: "Lessons", company: "lessons", quote: "Lessons cover ML system design, platform engineering, GenAI and behavioral interview topics." },
+   { key: "knowledge", name: "Knowledge", company: "topics", quote: "Topics cover core concepts, patterns and quick references used across the library." },
 ] as const;
+
+/** The behavior cards: no counts, so they stand whether or not the inventory scan answered. */
+export const TESTIMONIAL_BEHAVIOR_CARDS = [
+   { name: "Access", role: "Premium", company: "label", initials: "AP", quote: "Premium material is labelled, and Premium sections are withheld from readers without access." },
+   { name: "Practice", role: "Diagram", company: "workspace", initials: "PW", quote: "Practice includes a diagram workspace, staged hints, submission review and a reference reveal." },
+] as const;
+
+export interface TestimonialCard {
+   name: string;
+   role: string;
+   company: string;
+   initials: string;
+   quote: string;
+}
+
+/** The wall's cards for one inventory answer: count cards first when the scan answered, then the behavior cards. */
+export function testimonialCards(counts: { problem: number; lesson: number; knowledge: number } | null): TestimonialCard[] {
+   const counted = counts
+      ? TESTIMONIAL_COUNT_CARDS.map(({ key, name, company, quote }) => {
+           const value = String(counts[key]);
+           return { name, role: value, company, initials: value, quote };
+        })
+      : [];
+   return [...counted, ...TESTIMONIAL_BEHAVIOR_CARDS];
+}
 
 /** Informational pricing (P2 spec §5.1, P6-D-37: no "Planned" label). No discount, trial, tax, refund, guarantee or billing term is defined. */
 export const PRICING = {

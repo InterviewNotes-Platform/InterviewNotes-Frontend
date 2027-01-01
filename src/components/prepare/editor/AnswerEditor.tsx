@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { SaveStatus } from "@/components/ui/save-status";
+import { SkipToInput } from "@/components/layout/SkipLink";
 import { catalogHref } from "@/lib/catalog/routes";
 import { STAR_KEYS, hasStarText, starText, type StarKey } from "@/lib/prep/answerDraft";
 import { aiEnabled } from "@/lib/ai-flag";
@@ -276,7 +277,8 @@ function AnswerForm({ initial, client, catalog, unreadable, ai, signInHref, onDe
 
    return (
       <>
-      <form onSubmit={save} onBlur={() => void persist()} noValidate className="space-y-8">
+      <form id="answer-form" onSubmit={save} onBlur={() => void persist()} noValidate className="space-y-8">
+         <SkipToInput target="answer-form" label="Skip to the editor" />
          <div className="space-y-3">
             <BackLink />
             <h1 className="text-section text-foreground">Your answer</h1>

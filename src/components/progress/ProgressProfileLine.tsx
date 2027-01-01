@@ -3,8 +3,14 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { preparationRepository } from "@/lib/preparation/client";
 import { usePreparationRead, useSignin } from "@/components/preparation/reads";
-import { dateLabel } from "@/components/behavioral-v2/ui";
 import { clearInterviewFlag, hasInterviewFlag, setInterviewFlag, syncInterviewAttribute } from "@/lib/preparation/interviewFlag";
+
+/** The interview date day then month, the platform's way — "15 Jan 2027"; formatted in UTC so server and browser agree. */
+function interviewDateLabel(date: string): string {
+   const [y, m, d] = date.split("-").map(Number);
+   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, d)));
+}
+
 
 /*
  * The interview line directly under the Progress H1 (MO-1 v1.1 F4): 'Preparing for {role}' and 'interview on
@@ -90,7 +96,7 @@ export function ProgressProfileLine({ repository: injected }: { repository?: Ret
          {date ? (
             // One DOM text, the case by the place: a line of its own opens capitalized (below 640 always, a
             // lone date everywhere); following the middot from 640 it stays small. Screen readers meet it once.
-            <span className={`shrink-0 [&::first-letter]:uppercase${role ? " sm:[&::first-letter]:lowercase" : ""}`}>interview on {dateLabel(date)}.</span>
+            <span className={`shrink-0 [&::first-letter]:uppercase${role ? " sm:[&::first-letter]:lowercase" : ""}`}>interview on {date ? interviewDateLabel(date) : "No date set"}.</span>
          ) : null}
       </p>
    );

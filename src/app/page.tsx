@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { userAgent } from "next/server";
-import { getCatalogItemMeta, listCatalogItems, listCatalogTracks, publicReadsAreCached } from "@/lib/catalog/client";
+import { getCatalogItemMeta, listCatalogTracks, publicReadsAreCached } from "@/lib/catalog/client";
+import { scanLibraryItems } from "@/lib/catalog/libraryCounts";
 import {
    FREE_CHAPTER_LESSON_SLUG,
    freeChapterHref,
@@ -11,12 +12,14 @@ import {
    withinBudget,
    type HomeTracks,
 } from "@/lib/catalog/home";
-import { homeRoles, ROLE_LIST_LIMIT } from "@/lib/catalog/roles";
+import { homeRoles } from "@/lib/catalog/roles";
 import { reportHomeLate, reportRender } from "@/lib/perf/hotpath";
 import { prepApiUrl, prepEnabled } from "@/lib/prep-flag";
 import { publicPageMetadata } from "@/lib/seo";
 import { siteSchema } from "@/lib/structured-data";
 import { ContinueCard } from "@/components/home/ContinueCard";
+import { S7NextUp } from "@/components/preparation/s7/S7NextUp";
+import { preparationExperienceEnabled } from "@/lib/preparation/flag";
 import { JsonLd, PreviewMarker, withPreviewRobots } from "./_catalog/PreviewMarker";
 import { HomeContent } from "./HomeContent";
 import { HOME_METADATA } from "./home-copy";
@@ -55,17 +58,31 @@ export default async function HomePage() {
 
    const tracksRead = listCatalogTracks();
    const freeRead = getCatalogItemMeta("lesson", FREE_CHAPTER_LESSON_SLUG);
-   // The optional role strip: one public list read, same budget; a late or failed answer just leaves the strip out.
-   const rolesRead = listCatalogItems({ limit: ROLE_LIST_LIMIT });
-   const [tracksAnswer, freeAnswer, rolesAnswer] = await Promise.all([
+   // The published-catalog scan: one public list read plus its cursor pages, same budget. Its first page feeds the optional
+   // role strip, and the completed scan is the only source of the homepage's inventory numbers; a late or failed answer
+   // just leaves the strip and the numbers out rather than showing a figure the catalog did not say.
+   const scanRead = scanLibraryItems();
+   const [tracksAnswer, freeAnswer, scanFirstPage, scanAnswer] = await Promise.all([
       withinBudget(tracksRead, budget),
       withinBudget(freeRead, budget),
-      withinBudget(rolesRead, budget),
+      withinBudget(scanRead.firstPage, budget),
+      withinBudget(scanRead.scan, budget),
    ]);
 
-   const late = [...(tracksAnswer.settled ? [] : (["tracks"] as const)), ...(freeAnswer.settled ? [] : (["free"] as const))];
+   const late = [
+      ...(tracksAnswer.settled ? [] : (["tracks"] as const)),
+      ...(freeAnswer.settled ? [] : (["free"] as const)),
+      ...(scanAnswer.settled ? [] : (["scan"] as const)),
+   ];
    if (late.length > 0) {
-      reportHomeLate(late, Promise.allSettled([...(tracksAnswer.settled ? [] : [tracksRead]), ...(freeAnswer.settled ? [] : [freeRead])]));
+      reportHomeLate(
+         late,
+         Promise.allSettled([
+            ...(tracksAnswer.settled ? [] : [tracksRead]),
+            ...(freeAnswer.settled ? [] : [freeRead]),
+            ...(scanAnswer.settled ? [] : [scanRead.scan]),
+         ])
+      );
    }
 
    const tracks: HomeTracks = tracksAnswer.settled ? homeTracks(tracksAnswer.value) : { status: "pending" };
@@ -76,9 +93,11 @@ export default async function HomePage() {
          <HomeContent
             tracks={tracks}
             continueCard={prepUrl ? <ContinueCard apiUrl={prepUrl} /> : null}
+            nextUp={preparationExperienceEnabled() ? <S7NextUp /> : null}
             freeChapterHref={freeAnswer.settled ? freeChapterHref(freeAnswer.value) : null}
             freeChapterPending={!freeAnswer.settled}
-            roles={rolesAnswer.settled ? homeRoles(rolesAnswer.value) : []}
+            roles={scanFirstPage.settled ? homeRoles(scanFirstPage.value) : []}
+            libraryCounts={scanAnswer.settled ? scanAnswer.value.counts : null}
          />
       </>
    );

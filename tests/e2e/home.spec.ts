@@ -13,8 +13,17 @@ const CATALOG_TRACKS = [...fixture.tracks].sort(byId);
 const FREE_CHAPTER_PATH = "/catalog/items/lesson/anatomy-of-a-model-request/meta";
 const FREE_CHAPTER_HREF = "/lessons/anatomy-of-a-model-request";
 const READ_FREE_CHAPTER = "Read a free chapter";
-/** The role strip's single public item page (`ROLE_LIST_LIMIT`). */
+/** The scan reads every public item page of 100 until the cursor runs out (the same first page feeds the role strip). */
 const ROLE_ITEMS_READ = "/catalog/items?limit=100";
+/** The counts the scan derives from the published fixture catalog, per item type. */
+const TYPE_COUNTS = fixture.items.reduce<Record<string, number>>((acc, item: { type: string }) => {
+   acc[item.type] = (acc[item.type] ?? 0) + 1;
+   return acc;
+}, {});
+/** Stat figures in band order: problems, lessons, knowledge topics. */
+const STAT_VALUES = [TYPE_COUNTS.problem, TYPE_COUNTS.lesson, TYPE_COUNTS.knowledge].map(String);
+/** The scan's continuation read past the first page of 100 (fixture 128 items). */
+const SCAN_PAGES = Math.ceil(fixture.items.length / 100);
 
 // Technologies & Research stays unlinked while the group has no published entries (SEO audit 2026-12-25); restore it here when it does.
 const KNOWLEDGE_HREFS = ["/knowledge?group=core-concepts", "/knowledge?group=patterns", "/knowledge?group=quick-references", "/knowledge"];
@@ -69,13 +78,14 @@ test.describe("catalog reads", () => {
 
          const log = await catalogLog(request);
          const added = log.slice(before.length);
-         expect(added.length, "the homepage read more than three catalog endpoints").toBeLessThanOrEqual(3);
+         expect(added.length, "the homepage read more endpoints than the Track list, the free Lesson and the item scan").toBeLessThanOrEqual(2 + SCAN_PAGES);
          const read = (entry: { path: string; query: string }) => `${entry.path}?${entry.query}`;
-         const allowed = ["/catalog/tracks?", `${FREE_CHAPTER_PATH}?`, ROLE_ITEMS_READ];
-         expect(added.map(read).filter((r) => !allowed.includes(r))).toEqual([]);
+         const allowed = ["/catalog/tracks?", `${FREE_CHAPTER_PATH}?`];
+         const isScanPage = (r: string) => r.startsWith(`${ROLE_ITEMS_READ}&`) || r === ROLE_ITEMS_READ;
+         expect(added.map(read).filter((r) => !allowed.includes(r) && !isScanPage(r))).toEqual([]);
          for (const entry of added) expect(entry.presented).toBeNull();
-         // Whether the data cache was warm decides how many of the three this load made; together they are the only three ever.
-         expect(new Set(log.map(read))).toEqual(new Set(allowed));
+         // Whether the data cache was warm decides how many of these this load made; together they are the only ones ever.
+         for (const r of new Set(log.map(read))) expect(allowed.includes(r) || isScanPage(r), `unexpected catalog read ${r}`).toBe(true);
          expect(browserRequests, "the browser requested catalog data or prefetched a catalog route").toEqual([]);
       } finally {
          await release();
@@ -254,29 +264,36 @@ test("shows the three prices with no Planned label, says nothing is for sale, an
    await expect(pricing(page).getByRole("link")).toHaveCount(1); // Start Learning only
 });
 
-test("puts the Tracks right after the hero, ahead of the sample statistics", async ({ page }) => {
+test("puts the Tracks right after the hero, ahead of the library statistics", async ({ page }) => {
    await page.goto("/");
    const top = (locator: Locator) => locator.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
    const [heroTop, tracksTop, statsTop, knowledgeTop] = [
       await top(hero(page)),
       await top(tracks(page)),
-      await top(page.getByText("Sample statistics: illustrative figures, not verified results.")),
+      await top(page.getByText("Counts of the published library; not learner or outcome statistics.")),
       await top(page.locator("#knowledge")),
    ];
    expect(heroTop).toBeLessThan(tracksTop);
    expect(tracksTop).toBeLessThan(statsTop);
    expect(statsTop).toBeLessThan(knowledgeTop);
    await expect(trackCards(page).first()).toBeVisible();
-   await expect(page.getByText("80+", { exact: true })).toBeVisible();
+   await expect(page.locator("ul:has(.home-count)").getByText(STAT_VALUES[0], { exact: true })).toBeVisible();
 });
 
-test("shows all eight testimonials, Emily C. included, each marked a sample", async ({ page }) => {
+test("shows the practice-off library-fact cards, each marked a product fact", async ({ page }) => {
    await page.goto("/");
-   const section = page.getByRole("region", { name: "Sample Testimonials" });
-   await expect(section.getByText("not real customer testimonials", { exact: false })).toBeVisible();
-   for (const row of ["Testimonials, first row", "Testimonials, second row"]) await expect(section.getByRole("list", { name: row }).getByRole("figure")).toHaveCount(4);
-   await expect(section.getByRole("figure").filter({ hasText: "Emily C." })).toContainText("Premium was a no-brainer");
-   for (const figure of await section.getByRole("figure").all()) await expect(figure).toContainText("Sample, not a real customer");
+   const section = page.getByRole("region", { name: "What the Library Contains" });
+   await expect(section.getByText("not customer endorsements or outcome claims", { exact: false })).toBeVisible();
+   await expect(section.getByRole("list", { name: "Library facts, first row" }).getByRole("figure")).toHaveCount(2);
+   await expect(section.getByRole("list", { name: "Library facts, second row" }).getByRole("figure")).toHaveCount(2);
+   await expect(section.getByRole("figure").filter({ hasText: "Problems" }).first()).toContainText("Interview problems include visible requirements");
+   await expect(section.getByRole("figure").filter({ hasText: "Problems" }).first()).toContainText(String(TYPE_COUNTS.problem));
+   // No card and no number exists for what the public catalog does not count: decks, questions, artifacts.
+   await expect(section.getByText(/flashcards|quiz questions|interactive artifacts/i)).toHaveCount(0);
+   await expect(section.getByText(/\d+ decks|\d+ final questions|\d+ section checks|\d+ architecture flows|\d+ concept flows/)).toHaveCount(0);
+   await expect(section.getByRole("figure").filter({ hasText: "Practice includes a diagram workspace" })).toHaveCount(0);
+   for (const figure of await section.getByRole("figure").all()) await expect(figure).toContainText("Product fact");
+   for (const unsupported of ["Priya S.", "Marcus T.", "Emily C.", "Google", "Meta", "Amazon", "Netflix"]) await expect(section.getByText(unsupported, { exact: false })).toHaveCount(0);
 });
 
 test("every link on the page has a real destination, with no placeholder", async ({ page }) => {
@@ -319,20 +336,48 @@ test.describe("at 390px", () => {
    test("the testimonial pause button and every FAQ summary are at least 44px high", async ({ page }) => {
       await page.goto("/");
       const heights = async (selector: string) => page.locator(selector).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
-      expect(Math.min(...(await heights('button:has-text("Pause testimonials")')))).toBeGreaterThanOrEqual(44);
+      expect(Math.min(...(await heights('button:has-text("Pause library facts")')))).toBeGreaterThanOrEqual(44);
       expect(Math.min(...(await heights("#faq summary")))).toBeGreaterThanOrEqual(44);
    });
 });
 
-test("the testimonials drift, and the pause button stops them", async ({ page }) => {
+test("the library-fact rows drift, and the pause button stops them", async ({ page }) => {
    await page.goto("/");
    const row = page.locator(".testimonial-scroll-left");
    await expect(row).toHaveCSS("animation-play-state", "running");
-   await page.getByRole("button", { name: "Pause testimonials" }).click();
+   await page.getByRole("button", { name: "Pause library facts" }).click();
    await expect(row).toHaveCSS("animation-play-state", "paused");
-   await page.getByRole("button", { name: "Play testimonials" }).click();
+   await page.getByRole("button", { name: "Play library facts" }).click();
    await expect(row).toHaveCSS("animation-play-state", "running");
 });
+
+// The drift loop translates each row by half its width, so the window is covered through the whole cycle exactly when the
+// half is at least as wide as the window; the repetitions exist so even a two-card row never opens blank space.
+for (const width of [1440, 1920] as const) {
+   test.describe(`library rows at ${width}px`, () => {
+      test.use({ viewport: { width, height: 900 } });
+
+      test("each loop's half is wider than the window and both halves repeat the same cards", async ({ page }) => {
+         await page.goto("/");
+         for (const label of ["Library facts, first row", "Library facts, second row"]) {
+            const row = page.getByRole("list", { name: label });
+            const geometry = await row.evaluate((el) => {
+               const items = Array.from(el.children) as HTMLElement[];
+               const half = items.length / 2;
+               const figures = (li: HTMLElement) => li.querySelector("figure")?.outerHTML ?? "";
+               return {
+                  trackWidth: el.scrollWidth,
+                  count: items.length,
+                  halvesMatch: JSON.stringify(items.slice(0, half).map(figures)) === JSON.stringify(items.slice(half).map(figures)),
+               };
+            });
+            expect(geometry.count % 2, "the track is two halves").toBe(0);
+            expect(geometry.halvesMatch, "the two halves repeat the same cards in the same order").toBe(true);
+            expect(geometry.trackWidth / 2, `the loop half covers a ${width}px window through the cycle`).toBeGreaterThanOrEqual(width);
+         }
+      });
+   });
+}
 
 const TOPICS = ["ML and AI engineering", "ML platform design", "LLM platform design", "GenAI native design", "ML system design"];
 const topicStep = 2400;
@@ -612,17 +657,14 @@ test.describe("native scrolling", () => {
 test("the statistics count up with CSS only and end on the exact existing values", async ({ page }) => {
    await page.goto("/");
    const figures = page.locator("li:has(.home-count)");
-   await expect(figures).toHaveCount(4);
+   await expect(figures).toHaveCount(3);
    const shown = () => page.locator(".home-count").evaluateAll((els) => els.map((el) => getComputedStyle(el).getPropertyValue("--n")));
-   expect(await shown(), "below the fold, the digits wait at 0").toEqual(["0", "0", "0", "0"]);
+   expect(await shown(), "below the fold, the digits wait at 0").toEqual(["0", "0", "0"]);
    await figures.first().scrollIntoViewIfNeeded();
    await page.evaluate(() => scrollBy({ top: 400, behavior: "instant" }));
-   await expect.poll(shown).toEqual(["80", "5", "90", "6"]);
-   await expect(figures.nth(0)).toContainText("80+");
-   await expect(figures.nth(1)).toContainText("5K+");
-   await expect(figures.nth(2)).toContainText("90%");
-   await expect(figures.nth(3)).toContainText("6");
-   await expect(page.getByText("Sample statistics: illustrative figures, not verified results.")).toBeVisible();
+   await expect.poll(shown).toEqual(STAT_VALUES);
+   for (const [index, value] of STAT_VALUES.entries()) await expect(figures.nth(index)).toContainText(value);
+   await expect(page.getByText("Counts of the published library; not learner or outcome statistics.")).toBeVisible();
 });
 
 test.describe("statistics without JavaScript", () => {
@@ -631,7 +673,7 @@ test.describe("statistics without JavaScript", () => {
    test("show every final value", async ({ page }) => {
       await page.goto("/");
       const band = page.locator("ul:has(.home-count)");
-      for (const value of ["80+", "5K+", "90%", "6"]) await expect(band.getByText(value, { exact: true })).toHaveCount(1);
+      for (const value of STAT_VALUES) await expect(band.getByText(value, { exact: true })).toHaveCount(1);
       await band.scrollIntoViewIfNeeded();
       await expect(band).toBeVisible();
    });
@@ -641,12 +683,14 @@ test.describe("reduced motion", () => {
    test.use({ reducedMotion: "reduce" });
 
    test("stops the testimonials, which scroll by hand, and removes the pause button", async ({ page }) => {
+      // Narrow enough that the row's cards overflow: scrolling by hand is what reduced motion gets instead of the drift.
+      await page.setViewportSize({ width: 390, height: 844 });
       await page.goto("/");
       await expect(page.locator(".testimonial-scroll-left")).toHaveCSS("animation-name", "none");
-      await expect(page.getByRole("button", { name: /testimonials/i })).toBeHidden();
-      const row = page.getByRole("list", { name: "Testimonials, first row" });
+      await expect(page.getByRole("button", { name: /library facts/i })).toBeHidden();
+      const row = page.getByRole("list", { name: "Library facts, first row" });
       expect(await row.evaluate((el) => el.parentElement!.scrollWidth > el.parentElement!.clientWidth)).toBe(true);
-      await expect(row.getByRole("figure")).toHaveCount(4);
+      await expect(row.getByRole("figure")).toHaveCount(2);
    });
 
    test("uses native scrolling, so anchors, keyboard and touch scroll natively and the statistics show their final values at once", async ({ page }) => {
@@ -656,7 +700,7 @@ test.describe("reduced motion", () => {
       await expect(page).toHaveURL(/#faq$/);
       await expect.poll(() => offBy(page, "#faq")).toBeLessThanOrEqual(2);
       const shown = await page.locator(".home-count").evaluateAll((els) => els.map((el) => getComputedStyle(el).getPropertyValue("--n")));
-      expect(shown).toEqual(["80", "5", "90", "6"]);
+      expect(shown).toEqual(STAT_VALUES);
    });
 
    test("keeps the headline on ML and AI engineering, with no rotation", async ({ page }) => {
@@ -734,15 +778,17 @@ for (const colorScheme of ["light", "dark"] as const) {
    });
 }
 
-// P8 hot path, production mode: the Track list is slow on a cold Data Cache. The page stops waiting, but the read it started is not
-// wasted: it finishes after the response and fills the cache, so the page's own retry finds the answer and makes no further API read.
+// P8 hot path, production mode: the Track list is slow while nothing is derived yet. The page stops waiting, but the read it
+// started is not wasted: it finishes after the response and writes the verified copy, so the page's own retry serves it and makes
+// no further foreground read — only the one fresh read the amendment rules behind every serve. Copyable reads bypass the framework
+// cache entirely: the copy is their cache, so nothing here depends on a cache fill or a hit.
 // Limit: `next start` is a long-lived Node process, where a started fetch runs on after the response whether or not `after()` holds
-// the request. This test proves the cache fill and the retry's cache hit; it cannot prove the serverless keep-alive `after()` is for.
+// the request. This test proves the copy write and the retry's serve; it cannot prove the serverless keep-alive `after()` is for.
 // That is shown by the function log on the hosted deployment (a `late` line, then a `settled` line).
 test.describe("a slow Track list on a cold cache (production mode)", () => {
    test.use({ baseURL: COLD_ORIGIN });
 
-   test("the read the page stopped waiting for fills the cache, so the retry costs no further API read and the cards arrive without a reload", async ({ page, request }) => {
+   test("the read the page stopped waiting for writes the copy, so the retry costs no further foreground read and the cards arrive without a reload", async ({ page, request }) => {
       const reads = async () => ((await (await request.get(`${COLD_API_ORIGIN}/__catalog-log`)).json()) as { path: string }[]).filter((entry) => entry.path === "/catalog/tracks").length;
       expect(await reads(), "this deployment's API must be unread, or the cache is not cold").toBe(0);
       await request.put(`${COLD_API_ORIGIN}/__fault`, { params: { path: "/catalog/tracks", delayMs: 4000 } });
@@ -753,12 +799,15 @@ test.describe("a slow Track list on a cold cache (production mode)", () => {
          await expect(tracks(page).getByRole("status")).toHaveText("Loading Tracks.");
          await expect(trackCards(page).first()).toBeVisible({ timeout: 20_000 });
 
-         // The document render and the header link's prefetch of `/` each began a read before the cache was filled (the API logs a read when
-         // it answers, four seconds on); the retry that brought the cards in began none. Waiting on shows nothing else is polling.
+         // The document render and the header link's prefetch of `/` each began a read before the first answer landed (the API logs a read
+         // when it answers, four seconds on); nothing shares across renders now, so each is its own read. The retry that brought the cards
+         // in began none itself — it serves the copy — but under the inverted read path its serve fires the one fresh read the amendment
+         // rules behind every serve. Slow here, it answers four seconds on; once it has, nothing more may come at all: the page never polls.
          const afterArrival = await reads();
-         expect(afterArrival, "more API reads than the renders that started before the cache was filled").toBeLessThanOrEqual(2);
+         expect(afterArrival, "more API reads than the renders that started before the first answer landed").toBeLessThanOrEqual(2);
+         await expect.poll(reads, { timeout: 15_000 }).toBe(afterArrival + 1);
          await page.waitForTimeout(3000);
-         expect(await reads(), "the page went on reading after the Tracks arrived").toBe(afterArrival);
+         expect(await reads(), "the page went on reading after the Tracks arrived").toBe(afterArrival + 1);
          await expect(tracks(page).locator("[data-tracks-pending]")).toHaveCount(0);
       } finally {
          await request.delete(`${COLD_API_ORIGIN}/__fault`, { params: { path: "/catalog/tracks" } });

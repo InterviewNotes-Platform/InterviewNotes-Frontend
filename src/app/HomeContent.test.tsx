@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { ComponentProps } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,7 +5,7 @@ import { HomeContent } from "./HomeContent";
 import { FREE_CHAPTER_LESSON_SLUG, HOME_READ_BUDGET_MS } from "@/lib/catalog/home";
 import { explorerHref, parseGroup } from "@/lib/catalog/knowledge";
 import { TRACKS_ENTRY } from "@/lib/primary-navigation";
-import { CLOSING, FAQ, HERO, HERO_AREAS, HERO_TOPICS, KNOWLEDGE, PRICING, STAGE, STATS, STATS_DISCLOSURE, TESTIMONIALS, TESTIMONIALS_SECTION, TRACKS, tracksFaqAnswer } from "./home-copy";
+import { CLOSING, FAQ, HERO, HERO_AREAS, HERO_TOPICS, KNOWLEDGE, PRICING, STAGE, STATS, STATS_DISCLOSURE, TESTIMONIAL_BEHAVIOR_CARDS, TESTIMONIAL_COUNT_CARDS, TESTIMONIALS_SECTION, TRACKS, testimonialCards, tracksFaqAnswer } from "./home-copy";
 import HomePage, * as homeModule from "./page";
 import { TOPIC_STEP_MS } from "./RotatingTopic";
 
@@ -35,8 +34,13 @@ const CARDS = [
 ];
 const FREE_HREF = `/lessons/${FREE_CHAPTER_LESSON_SLUG}`;
 
+/** Synthetic inventory counts for rendering tests: not the real library's numbers, on purpose. */
+const COUNTS = { problem: 12, lesson: 34, knowledge: 5 };
+const COUNT_CARDS = testimonialCards(COUNTS);
+const BEHAVIOR_ONLY_CARDS = testimonialCards(null);
+
 function renderHome(props: Partial<ComponentProps<typeof HomeContent>> = {}) {
-    return render(<HomeContent tracks={{ status: "ok", cards: CARDS }} freeChapterHref={FREE_HREF} {...props} />);
+    return render(<HomeContent tracks={{ status: "ok", cards: CARDS }} freeChapterHref={FREE_HREF} libraryCounts={COUNTS} {...props} />);
 }
 
 const NESTED_INTERACTIVE = "a a, a button, button a, button button";
@@ -51,14 +55,17 @@ const tracks = () => section(TRACKS.heading);
 const knowledge = () => section(KNOWLEDGE.heading);
 const testimonials = () => section(TESTIMONIALS_SECTION.heading);
 const pricing = () => section(PRICING.heading);
+const statsBand = () => screen.getByText(STATS_DISCLOSURE.text).nextElementSibling as HTMLElement;
 
 beforeEach(() => {
     linkStatus.pending = false;
+    vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "true");
     stubMotion(false);
 });
 afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
 });
 
 describe("structure", () => {
@@ -96,11 +103,21 @@ describe("structure", () => {
     it("puts the Tracks directly after the hero, ahead of the statistics band, and Knowledge after the band", () => {
         renderHome();
         const hero = screen.getByRole("region", { name: new RegExp(HERO.tail) });
-        const band = screen.getByText(STATS[0].value).closest("ul")!;
+        const band = statsBand();
         expect(hero.nextElementSibling).toBe(tracks());
         expect(tracks().compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(band.compareDocumentPosition(knowledge()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(within(tracks()).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(CARDS.map(({ href }) => href));
+    });
+
+    it("places the signed-in next-practice island immediately after the hero, before the continue card and Tracks", () => {
+        renderHome({ nextUp: <div data-testid="s7-next-up" />, continueCard: <div data-testid="continue-card" /> });
+        const hero = screen.getByRole("region", { name: new RegExp(HERO.tail) });
+        const nextUp = screen.getByTestId("s7-next-up");
+        const continueCard = screen.getByTestId("continue-card");
+        expect(hero.nextElementSibling).toBe(nextUp);
+        expect(nextUp.nextElementSibling).toBe(continueCard);
+        expect(continueCard.nextElementSibling).toBe(tracks());
     });
 
     it("marks the page for the pre-P0 palette scope", () => {
@@ -308,7 +325,7 @@ describe("stats band", () => {
     it("follows the Tracks and comes before Knowledge, as a plain list outside the named sections", () => {
         renderHome();
         const hero = screen.getByRole("region", { name: new RegExp(HERO.tail) });
-        const band = screen.getByText(STATS[0].value).closest("ul")!;
+        const band = statsBand();
         expect(hero.contains(band)).toBe(false);
         expect(band.closest("[role='region'], section")).toBeNull();
         expect(hero.compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -317,19 +334,29 @@ describe("stats band", () => {
         for (const item of within(band).getAllByRole("listitem")) expect(item.querySelector("a, button")).toBeNull();
     });
 
-    it("shows the restored pre-P0 stats exactly as they were", () => {
+    it("shows the scanned inventory counts, not learner or outcome statistics, and no fixed inventory number", () => {
         renderHome();
-        const band = screen.getByText(STATS[0].value).closest("ul")!;
-        for (const [value, label] of [["80+", "Design Modules"], ["5K+", "Engineers"], ["90%", "Offer Rate"], ["6", "Tracks"]]) {
+        const band = statsBand();
+        for (const [value, label] of [["12", "Worked Design Problems"], ["34", "Lessons"], ["5", "Knowledge Topics"]]) {
             expect(within(band).getByText(value).closest("li")).toHaveTextContent(label);
         }
-        expect(STATS).toHaveLength(4);
+        expect(STATS).toHaveLength(3);
+        expect(STATS.map(({ key }) => key)).toEqual(["problem", "lesson", "knowledge"]);
+        expect(band.textContent).not.toMatch(/flashcards|quiz|interactions/i);
+        expect(band.textContent).not.toMatch(/engineers|offer rate|customers?|users?/i);
+    });
+
+    it("leaves no band and no number when the scan never answered", () => {
+        renderHome({ libraryCounts: null });
+        expect(screen.queryByText(STATS_DISCLOSURE.text)).toBeNull();
+        for (const { key } of STATS) expect(screen.queryByText(String(COUNTS[key]))).toBeNull();
     });
 
     it("counts the digits up with CSS only: each figure's final value is stable text for assistive technology and the animated part is hidden", () => {
         renderHome();
-        const band = screen.getByText(STATS[0].value).closest("ul")!;
-        for (const { value } of STATS) {
+        const band = statsBand();
+        for (const { key } of STATS) {
+            const value = String(COUNTS[key]);
             const figure = within(band).getByText(value);
             expect(figure).toHaveClass("sr-only");
             const visual = figure.nextElementSibling!;
@@ -340,32 +367,26 @@ describe("stats band", () => {
         }
     });
 
-    it("says in view of the figures that they are samples, not verified results", () => {
+    it("says in view of the figures that they are library counts, not learner or outcome statistics", () => {
         renderHome();
-        const band = screen.getByText(STATS[0].value).closest("ul")!;
+        const band = statsBand();
         const note = screen.getByText(STATS_DISCLOSURE.text);
-        expect(STATS_DISCLOSURE.text).toMatch(/sample statistics.*illustrative.*not verified results/i);
+        expect(STATS_DISCLOSURE.text).toMatch(/published library.*not learner or outcome statistics/i);
         expect(note.compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(note).toHaveTextContent(STATS_DISCLOSURE.label);
         expect(note).toBe(band.previousElementSibling);
-        expect(screen.getByRole("main").textContent).not.toMatch(/verified (results|outcomes)(?!\.)|independently (confirmed|verified)/i);
+        expect(screen.getByRole("main").textContent).not.toMatch(/offer rate|verified results|independently (confirmed|verified)/i);
     });
 });
 
 describe("historical provenance", () => {
-    // The pre-P0 source is 51b99f3:src/app/HomeContent.tsx. This hash is of its eight testimonials as written there.
-    it("keeps all eight testimonials word for word as in the pre-P0 source", () => {
-        const fields = TESTIMONIALS.map(({ name, role, company, quote, initials }) => ({ name, role, company, quote, initials }));
-        expect(fields).toHaveLength(8);
-        expect(createHash("sha256").update(JSON.stringify(fields)).digest("hex")).toBe("e4e9271f3ddb6e701868b51dabbc4fcdf548c532c97d279bc13e3f2eebeb9ce6");
-    });
-
-    it("keeps the four stats as in the pre-P0 source", () => {
-        expect(STATS.map(({ value, label }) => `${value} ${label}`)).toEqual(["80+ Design Modules", "5K+ Engineers", "90% Offer Rate", "6 Tracks"]);
+    it("keeps the approved hero copy while removing unsupported pre-P0 claims", () => {
         expect(HERO.eyebrow).toBe("Your complete interview prep");
         expect(`${HERO.intro.before}${HERO.intro.emphasis}${HERO.intro.after}`).toBe(
             "One platform for ML System Design, LLM Platforms & GenAI interviews. Everything you need to land your dream ML/AI offer.",
         );
+        expect(STATS.map(({ label }) => label)).not.toEqual(["80+ Design Modules", "5K+ Engineers", "90% Offer Rate", "6 Tracks"]);
+        expect(COUNT_CARDS.map((card) => card.name)).not.toContain("Priya S.");
     });
 });
 
@@ -563,61 +584,118 @@ describe("knowledge", () => {
 });
 
 describe("testimonials", () => {
-    it("presents the quotes as labelled samples, never as customer endorsements", () => {
+    it("presents the cards as product facts, never as customer endorsements", () => {
         renderHome();
-        expect(TESTIMONIALS_SECTION.heading).toBe("Sample Testimonials");
-        expect(TESTIMONIALS_SECTION.lead).toMatch(/not real customer testimonials/i);
+        expect(TESTIMONIALS_SECTION.heading).toBe("What the Library Contains");
+        expect(TESTIMONIALS_SECTION.lead).toMatch(/not customer endorsements or outcome claims/i);
         expect(`${TESTIMONIALS_SECTION.heading} ${TESTIMONIALS_SECTION.lead}`).not.toMatch(/trusted|landed offers/i);
         expect(within(testimonials()).getByText(TESTIMONIALS_SECTION.lead)).toBeInTheDocument();
         for (const figure of within(testimonials()).getAllByRole("figure")) expect(figure).toHaveTextContent(TESTIMONIALS_SECTION.cardLabel);
     });
 
-    it("shows all eight testimonials word for word, Emily C. included, in two rows of four", () => {
+    it("shows the three scanned-count cards and two behavior cards across two rows, with no invented person or employer", () => {
         renderHome();
-        expect(TESTIMONIALS).toHaveLength(8);
+        expect(COUNT_CARDS).toHaveLength(TESTIMONIAL_COUNT_CARDS.length + TESTIMONIAL_BEHAVIOR_CARDS.length);
         const rows = within(testimonials()).getAllByRole("list");
-        expect(rows.map((row) => within(row).getAllByRole("figure").length)).toEqual([4, 4]);
+        expect(rows.map((row) => within(row).getAllByRole("figure").length)).toEqual([3, 2]);
         const figures = within(testimonials()).getAllByRole("figure"); // the aria-hidden loop copies are not exposed
-        expect(figures).toHaveLength(TESTIMONIALS.length);
-        TESTIMONIALS.forEach(({ name, quote, role, company }, i) => {
+        expect(figures).toHaveLength(COUNT_CARDS.length);
+        COUNT_CARDS.forEach(({ name, quote, role, company }, i) => {
             expect(figures[i]).toHaveTextContent(quote);
-            expect(figures[i]).toHaveTextContent(`${name}${role} at ${company}`);
+            expect(figures[i]).toHaveTextContent(`${name}${role} · ${company}`);
         });
-        const emily = figures.find((figure) => figure.textContent?.includes("Emily C."))!;
-        expect(emily).toHaveTextContent(TESTIMONIALS.find(({ name }) => name === "Emily C.")!.quote);
-        expect(emily).toHaveTextContent(TESTIMONIALS_SECTION.cardLabel);
+        expect(testimonials().textContent).not.toMatch(/Priya S\.|Marcus T\.|Ananya R\.|Jake L\.|Sarah K\.|Ravi M\.|Emily C\.|David W\.|Google|Meta|Amazon|Netflix|Microsoft|Apple/);
     });
 
-    it("keeps every card visibly a sample and adds no logo or image implying an endorsement", () => {
+    it("carries the scanned counts in the count cards, and no card for a type without a public count", () => {
+        renderHome();
+        const figures = within(testimonials()).getAllByRole("figure");
+        expect(figures[0]).toHaveTextContent("Problems12 · worked designs");
+        expect(figures[1]).toHaveTextContent("Lessons34 · lessons");
+        expect(figures[2]).toHaveTextContent("Knowledge5 · topics");
+        expect(testimonials().textContent).not.toMatch(/flashcards|quiz questions|interactive artifacts/i);
+    });
+
+    it("leaves the count cards out and keeps the behavior cards when the scan never answered", () => {
+        renderHome({ libraryCounts: null });
+        const figures = within(testimonials()).getAllByRole("figure");
+        expect(figures).toHaveLength(BEHAVIOR_ONLY_CARDS.length);
+        expect(testimonials().textContent).not.toMatch(/worked designs/);
+        expect(testimonials().textContent).toMatch(/Premium material is labelled/);
+    });
+
+    it("omits the Practice card when the practice switch is off", () => {
+        vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "false");
+        renderHome();
+        const rows = within(testimonials()).getAllByRole("list");
+        expect(rows.map((row) => within(row).getAllByRole("figure").length)).toEqual([2, 2]);
+        const figures = within(testimonials()).getAllByRole("figure");
+        expect(figures).toHaveLength(COUNT_CARDS.length - 1);
+        expect(figures.map((figure) => figure.textContent).join("\n")).not.toContain("Practice includes a diagram workspace");
+    });
+
+    it("keeps the card copy free of fixed inventory numbers and efficacy claims", () => {
+        const quotes = COUNT_CARDS.map(({ quote }) => quote).join("\n");
+        expect(quotes).not.toMatch(/\d/);
+        expect(quotes).not.toMatch(/needed|proven|trusted|satisfaction|offer rate|outcome/i);
+    });
+
+    it("keeps every card visibly a product fact and adds no logo or image implying an endorsement", () => {
         const { container } = renderHome();
-        expect(TESTIMONIALS_SECTION.cardLabel).toMatch(/^Sample\b/);
+        expect(TESTIMONIALS_SECTION.cardLabel).toBe("Product fact");
         for (const li of container.querySelectorAll("section[aria-labelledby='home-testimonials-heading'] li")) {
             expect(li).toHaveTextContent(TESTIMONIALS_SECTION.cardLabel);
         }
         expect(testimonials().querySelector("img, svg:not([aria-hidden='true']), picture")).toBeNull();
-        expect(testimonials().textContent).not.toMatch(/trusted by|landed offers|verified/i);
+        expect(testimonials().textContent).not.toMatch(/trusted by|landed offers|verified|offer rate/i);
     });
 
-    it("duplicates each row for a seamless loop, hidden from assistive technology", () => {
+    it("repeats each row's cards inside both identical loop halves, keeping exactly one readable copy of each card", () => {
         const { container } = renderHome();
+        const rows = within(testimonials()).getAllByRole("list");
+        expect(rows).toHaveLength(2);
+        for (const row of rows) {
+            const items = Array.from(row.querySelectorAll(":scope > li"));
+            // two identical halves, each wide enough that a wide window never shows the loop's edge
+            expect(items.length % 2).toBe(0);
+            expect(items.length).toBeGreaterThanOrEqual(12);
+            const half = items.length / 2;
+            const figures = (li: Element) => li.querySelector("figure")!.outerHTML;
+            expect(items.slice(0, half).map(figures)).toEqual(items.slice(half).map(figures));
+            // exactly one readable copy of each card, however often the loop repeats it
+            const readableFigures = within(row as HTMLElement).getAllByRole("figure");
+            const uniqueNames = new Set(readableFigures.map((figure) => figure.textContent));
+            expect(readableFigures).toHaveLength(uniqueNames.size);
+        }
         const hidden = container.querySelectorAll("section li[aria-hidden='true']");
-        expect(hidden).toHaveLength(TESTIMONIALS.length);
+        expect(hidden.length).toBeGreaterThan(COUNT_CARDS.length);
         for (const copy of hidden) expect(copy.querySelector("a, button")).toBeNull();
+        for (const copy of hidden) expect(copy).toHaveClass("motion-reduce:hidden");
+    });
+
+    it("renders no empty row when the scan never answered and practice is off", () => {
+        vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "false");
+        renderHome({ libraryCounts: null });
+        // one card remains (Access): it must not be split into a second, empty labelled row
+        const rows = within(testimonials()).getAllByRole("list");
+        expect(rows).toHaveLength(1);
+        expect(within(rows[0]).getAllByRole("figure")).toHaveLength(1);
+        for (const row of rows) expect(row.querySelectorAll(":scope > li").length).toBeGreaterThan(0);
     });
 
     it("pauses and resumes the drift from a labelled button", () => {
         renderHome();
-        const button = within(testimonials()).getByRole("button", { name: "Pause testimonials" });
+        const button = within(testimonials()).getByRole("button", { name: "Pause library facts" });
         fireEvent.click(button);
         expect(testimonials()).toHaveAttribute("data-paused", "true");
-        fireEvent.click(within(testimonials()).getByRole("button", { name: "Play testimonials" }));
+        fireEvent.click(within(testimonials()).getByRole("button", { name: "Play library facts" }));
         expect(testimonials()).toHaveAttribute("data-paused", "false");
     });
 
     it("hides the pause button and the looped copies when the reader prefers reduced motion", () => {
         stubMotion(true);
         const { container } = renderHome();
-        expect(within(testimonials()).getByRole("button", { name: "Pause testimonials" }).parentElement).toHaveClass("motion-reduce:hidden");
+        expect(within(testimonials()).getByRole("button", { name: "Pause library facts" }).parentElement).toHaveClass("motion-reduce:hidden");
         for (const copy of container.querySelectorAll("section li[aria-hidden='true']")) expect(copy).toHaveClass("motion-reduce:hidden");
         for (const row of within(testimonials()).getAllByRole("list")) expect(row.parentElement).toHaveClass("motion-reduce:overflow-x-auto");
     });

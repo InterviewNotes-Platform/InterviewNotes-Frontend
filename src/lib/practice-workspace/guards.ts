@@ -9,6 +9,7 @@ import type {
    AssumptionOut,
    AttemptDetailOut,
    AttemptListItem,
+   AttemptComparisonOut,
    AttemptListPage,
    AttemptOut,
    ChallengeOut,
@@ -78,6 +79,30 @@ export function isStageWork(body: unknown): body is StageWorkOut {
 
 const isStageStatusOut = (value: unknown): value is StageStatusOut => isRec(value) && isPosition(value.position) && oneOf(STAGE_STATUSES)(value.status) && isNum(value.version);
 
+const isPracticeFormat = (value: unknown): value is "guided" | "interview" => value === "guided" || value === "interview";
+
+/** The additive interview timer, validated when present: an older backend revision serves no timer fields at all. */
+const isInterviewTimer = (value: unknown): boolean =>
+   isRec(value) &&
+   isNum(value.time_limit_minutes) &&
+   isStr(value.started_at) &&
+   isStr(value.expires_at) &&
+   isNum(value.remaining_ms) &&
+   typeof value.expired === "boolean" &&
+   typeof value.finished_over_time === "boolean" &&
+   typeof value.paused === "boolean" &&
+   isNum(value.paused_ms);
+
+const isChangedConstraint = (value: unknown): boolean => isRec(value) && (value.state === "pending" || value.state === "released" || value.state === "unavailable") && isNum(value.release_after_ms);
+
+/** The additive format/timer members are optional on the wire only because an older backend revision omits them; when present they must be whole. */
+function formatMembers(body: Record<string, unknown>): boolean {
+   if (body.practice_format !== undefined && !isPracticeFormat(body.practice_format)) return false;
+   if (body.timer !== undefined && body.timer !== null && !isInterviewTimer(body.timer)) return false;
+   if (body.changed_constraint !== undefined && body.changed_constraint !== null && !isChangedConstraint(body.changed_constraint)) return false;
+   return true;
+}
+
 export function isAttempt(body: unknown): body is AttemptOut {
    return (
       isRec(body) &&
@@ -92,7 +117,8 @@ export function isAttempt(body: unknown): body is AttemptOut {
       isNum(body.diagram_version) &&
       isNum(body.version) &&
       isStr(body.created_at) &&
-      isStr(body.updated_at)
+      isStr(body.updated_at) &&
+      formatMembers(body)
    );
 }
 
@@ -137,7 +163,9 @@ const isListItem = (value: unknown): value is AttemptListItem =>
    isNum(value.stages_done) &&
    isNum(value.stages_total) &&
    isStr(value.updated_at) &&
-   isNullable(isStr)(value.submitted_at);
+   (value.practice_format === undefined || isPracticeFormat(value.practice_format)) &&
+   isNullable(isStr)(value.submitted_at) &&
+   (value.rubric_version === undefined || isNullable(isStr)(value.rubric_version));
 
 export function isAttemptListPage(body: unknown): body is AttemptListPage {
    return isRec(body) && arrayOf(isListItem)(body.items) && isNullable(isStr)(body.next_cursor);
@@ -190,6 +218,13 @@ export function isDiagram(body: unknown): body is DiagramOut {
       Array.isArray(body.structure_findings) &&
       arrayOf(isTombstone)(body.tombstones)
    );
+}
+
+/** `GET .../changed-constraint/baseline` (screen 7): the frozen pre-release drawing and stage words. */
+export function isChangedConstraintBaseline(body: unknown): body is import("./types").ChangedConstraintBaselineOut {
+   if (!isRec(body)) return false;
+   if (!isGraphShape(body.graph) || !isStr(body.graph_hash) || !isStr(body.topology_hash) || !isRec(body.stage_fields)) return false;
+   return Object.values(body.stage_fields).every((fields) => isRec(fields) && Object.values(fields).every((field) => typeof field === "string"));
 }
 
 // --- T15: submit, reference comparison and self-review ---------------------------------------------------------------
@@ -300,6 +335,7 @@ const isEvaluationDimension = (value: unknown): value is EvaluationResultOut["di
    arrayOf(isEvaluationEvidence)(value.evidence) &&
    arrayOf(isStr)(value.open_questions) &&
    isStr(value.comment) &&
+   (value.support === undefined || oneOf(["not_shown", "no_help_used", "before_help", "after_help", "both", "not_known"] as const)(value.support)) &&
    (value.display_label === undefined || isNullable(isStr)(value.display_label)) &&
    (value.dimension === undefined || isNullable(isStr)(value.dimension));
 
@@ -326,6 +362,14 @@ export function isEvaluationHistory(body: unknown): body is import("./types").Ev
    return isRec(body) && Array.isArray(body.items) && body.items.every(isEvaluationHistoryItem);
 }
 
+function isEvaluationAssistance(body: unknown): boolean {
+   return isRec(body) && isNum(body.authored_hints) && isNum(body.model_nudges) && isNum(body.interviewer_replies) && isNum(body.stage_checks) && isNum(body.clarification_reveals) && isNum(body.adaptive_followups);
+}
+
+function isEvaluationProvenance(body: unknown): boolean {
+   return isRec(body) && arrayOf(isStr)(body.learner_sources) && arrayOf(isStr)(body.excluded_assistance_sources) && arrayOf(isStr)(body.excluded_non_evidence_sources) && arrayOf(isStr)(body.clarification_answers);
+}
+
 function isAdditiveResultFields(body: Record<string, unknown>): boolean {
    return (
       (body.created_at === undefined || isStr(body.created_at)) &&
@@ -334,7 +378,10 @@ function isAdditiveResultFields(body: Record<string, unknown>): boolean {
       (body.level_counts === undefined || (isRec(body.level_counts) && isNum(body.level_counts.clearly_shown) && isNum(body.level_counts.partly_shown) && isNum(body.level_counts.not_yet_shown) && isNum(body.level_counts.ambiguous) && isNum(body.level_counts.unassessable))) &&
       (body.seniority_expectation === undefined || body.seniority_expectation === null || (isRec(body.seniority_expectation) && isStr(body.seniority_expectation.seniority) && (body.seniority_expectation.presentation_label === null || isStr(body.seniority_expectation.presentation_label)) && isStr(body.seniority_expectation.text))) &&
       (body.read_next === undefined || (Array.isArray(body.read_next) && body.read_next.every(isEvaluationReference))) &&
-      (body.practice_next === undefined || (Array.isArray(body.practice_next) && body.practice_next.every(isEvaluationReference)))
+      (body.practice_next === undefined || (Array.isArray(body.practice_next) && body.practice_next.every(isEvaluationReference))) &&
+      (body.assistance === undefined || isEvaluationAssistance(body.assistance)) &&
+      (body.evidence_provenance === undefined || isEvaluationProvenance(body.evidence_provenance)) &&
+      (body.finished_over_time === undefined || isBool(body.finished_over_time))
    );
 }
 
@@ -405,4 +452,99 @@ export function isTranscript(body: unknown): body is TranscriptOut {
 
 export function isSubmit(body: unknown): body is SubmitOut {
    return isRec(body) && (body.status === "submitted" || body.status === "evaluating") && isStr(body.submission_snapshot_id) && (body.evaluation === null || isEvaluation(body.evaluation));
+}
+
+
+/* A-19/B1 comparison: hidden material is absent by shape, and one malformed row rejects the whole comparison. */
+const cmpTransitions = ["stronger", "same", "weaker", "unclear", "not_comparable"] as const;
+const cmpStates = ["stronger", "same", "weaker", "unclear", "not_comparable", "mixed"] as const;
+const cmpSupport = ["not_shown", "no_help_used", "before_help", "after_help", "both", "not_known"] as const;
+
+function isCmpCounts(body: unknown): boolean {
+   return isRec(body) && isNum(body.stronger) && isNum(body.same) && isNum(body.weaker) && isNum(body.unclear) && isNum(body.not_comparable);
+}
+
+function isCmpFinalSide(body: unknown): boolean {
+   return isRec(body) && oneOf(["assessed", "ambiguous", "unassessable", "missing"] as const)(body.status) && isNullable(isEvaluationLevel)(body.level) && oneOf(cmpSupport)(body.support);
+}
+
+function isCmpSelfSide(body: unknown): boolean {
+   return isRec(body) && (body.mark === null || oneOf(["met", "partly", "not_yet"] as const)(body.mark)) && isBool(body.present);
+}
+
+function isCmpFinalFamily(body: unknown): boolean {
+   return (
+      isRec(body) &&
+      oneOf(cmpStates)(body.state) &&
+      (body.reason === null || body.reason === "evaluator_changed") &&
+      isCmpCounts(body.counts) &&
+      arrayOf(
+         (unit): unit is import("./types").ComparisonFinalUnitOut =>
+            isRec(unit) &&
+            isStr(unit.dimension_id) &&
+            isStr(unit.display_label) &&
+            isCmpFinalSide(unit.earlier) &&
+            isCmpFinalSide(unit.later) &&
+            oneOf(cmpTransitions)(unit.transition)
+      )(body.units)
+   );
+}
+
+function isCmpSelfFamily(body: unknown): boolean {
+   return (
+      isRec(body) &&
+      oneOf(cmpStates)(body.state) &&
+      body.reason === null &&
+      isCmpCounts(body.counts) &&
+      arrayOf(
+         (unit): unit is import("./types").ComparisonSelfReviewUnitOut =>
+            isRec(unit) &&
+            isStr(unit.dimension_id) &&
+            isStr(unit.display_label) &&
+            isCmpSelfSide(unit.earlier) &&
+            isCmpSelfSide(unit.later) &&
+            oneOf(cmpTransitions)(unit.transition)
+      )(body.units)
+   );
+}
+
+function isCmpEvaluationContext(body: unknown): boolean {
+   return isRec(body) && isStr(body.feedback_id) && isNum(body.generation) && oneOf(["complete", "partial"] as const)(body.completeness) && isStr(body.created_at) && isEvaluationAssistance(body.assistance);
+}
+
+function isCmpAttemptContext(body: unknown): boolean {
+   return (
+      isRec(body) &&
+      isStr(body.id) &&
+      isStr(body.content_id) &&
+      isNullable(isStr)(body.problem_title) &&
+      oneOf(["system_design", "ml_system_design", "low_level_design"] as const)(body.category) &&
+      oneOf(["self", "ai"] as const)(body.mode) &&
+      oneOf(["guided", "interview"] as const)(body.practice_format) &&
+      oneOf(ATTEMPT_STATUSES)(body.status) &&
+      isStr(body.created_at) &&
+      isNullable(isStr)(body.submitted_at) &&
+      isBool(body.finished_over_time) &&
+      (body.final_evaluation === null || isCmpEvaluationContext(body.final_evaluation)) &&
+      isNullable(isStr)(body.self_review_updated_at)
+   );
+}
+
+export function isAttemptComparison(body: unknown): body is AttemptComparisonOut {
+   return (
+      isRec(body) &&
+      body.schema === "in.practice-attempt-comparison/1" &&
+      oneOf(SENIORITIES)(body.target_seniority) &&
+      isStr(body.rubric_version) &&
+      isCmpAttemptContext(body.earlier_attempt) &&
+      isCmpAttemptContext(body.later_attempt) &&
+      isBool(body.prior_exposure_recorded) &&
+      arrayOf(
+         (skill): skill is import("./types").ComparisonSkillOut =>
+            isRec(skill) &&
+            isStr(skill.skill_label) &&
+            (skill.final_evaluation === null || isCmpFinalFamily(skill.final_evaluation)) &&
+            (skill.self_review === null || isCmpSelfFamily(skill.self_review))
+      )(body.skills)
+   );
 }

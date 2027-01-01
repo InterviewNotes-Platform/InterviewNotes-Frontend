@@ -13,11 +13,10 @@ import type { NodeType } from "@/lib/practice-workspace/types";
 import { cn } from "@/lib/utils";
 import { CanvasView } from "./CanvasView";
 import { Silhouette } from "./shapes";
-import { ConnectPicker } from "./ConnectPicker";
 import { DiagramTrouble } from "./DiagramTrouble";
 import { Inspector } from "./Inspector";
 import { Outline } from "./Outline";
-import { useGraphEditor } from "./useGraphEditor";
+import { useGraphEditor, type GraphEditor } from "./useGraphEditor";
 
 export interface DiagramEditorProps {
    engine: DiagramEngine;
@@ -47,14 +46,38 @@ const isTyping = (el: Element | null) => !!el && (el.matches("input, textarea, s
 
 type Focus = { kind: "node" | "edge"; id: string } | { kind: "field"; name: "label" | "explanation" } | { kind: "canvas" } | null;
 
-function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEditorProps) {
+/** The full-screen bar's zoom controls, filled by the editor while it is mounted: the bar itself lives outside the canvas. */
+export interface ZoomBridge {
+   smaller: () => void;
+   fit: () => void;
+   bigger: () => void;
+}
+
+export interface DiagramEditorViewProps extends Omit<DiagramEditorProps, "engine" | "readOnly"> {
+   /** The shared editor state, hoisted by the caller so the margin and the canvas never diverge. */
+   editor: GraphEditor;
+   /** The margin owns every writing surface: no Inspector or Outline panel inside the editor. */
+   hideSide?: boolean;
+   /** A toolbar or keyboard add asks for naming in the margin (contract §5.2): the board unfolds and shows its note. */
+   onNamingAdd?: (id: string) => void;
+   /** In margin arrangements the Outline lives in the margin, not this editor: "/" delegates there. */
+   onOutlineRequest?: () => void;
+   /** Extra controls at the end of the tools row — the margin board's Full screen button. */
+   toolbarEnd?: ReactNode;
+   /** Filled with the canvas's zoom controls while the editor is mounted, so a bar outside it can reach them. */
+   zoomRef?: { current: ZoomBridge | null };
+   /** The looking glass is for looking (contract §5.1): the canvas reads in the phone's full screen whatever the width. */
+   canvasViewOnly?: boolean;
+}
+
+function Editor({ editor, refusal, variant, canvasOverlay, hideSide, onNamingAdd, onOutlineRequest, toolbarEnd, zoomRef, canvasViewOnly }: DiagramEditorViewProps) {
    const ids = useId();
-   const editor = useGraphEditor(engine, readOnly);
    const flow = useReactFlow();
    const narrow = useNarrow();
    const [panel, setPanel] = useState<"inspector" | "outline">("inspector");
    const [phoneView, setPhoneView] = useState<"canvas" | "outline">("canvas");
-   const [picker, setPicker] = useState<string | null>(null);
+   // The connect gesture (contract §5.2): null = no gesture; source null asks where the arrow starts; a source id asks where it goes.
+   const [connect, setConnect] = useState<{ source: string | null } | null>(null);
    const [focus, setFocus] = useState<Focus>(null);
    const canvasRef = useRef<HTMLElement>(null);
    const sideRef = useRef<HTMLDivElement>(null);
@@ -70,7 +93,10 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
       const attempt = () => {
          let el: HTMLElement | null = null;
          if (focus.kind === "canvas") el = canvasRef.current;
-         else if (focus.kind === "field") el = sideRef.current?.querySelector<HTMLElement>(`[data-fields] [name="${focus.name}"]`) ?? null;
+         else if (focus.kind === "field")
+            el = hideSide
+               ? document.querySelector<HTMLElement>(`[data-margin-note] [name="${focus.name}"]`) ?? null
+               : sideRef.current?.querySelector<HTMLElement>(`[data-fields] [name="${focus.name}"]`) ?? null;
          else el = canvasRef.current?.querySelector<HTMLElement>(`.react-flow__${focus.kind}[data-id="${CSS.escape(focus.id)}"]`) ?? null;
          if (el) {
             el.focus();
@@ -80,25 +106,41 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
       };
       raf = requestAnimationFrame(attempt);
       return () => cancelAnimationFrame(raf);
-   }, [focus]);
+   }, [focus, hideSide]);
 
    const confirmLargeDelete = useCallback(
       (count: number) => window.confirm(`Deleting this component also deletes ${count - 1} connections. That is more than the ${LIMITS.max_tombstoned_elements} elements the server can keep for restoring, so once it is saved it cannot be undone. Delete it?`),
       [],
    );
 
+   // The full-screen bar lives outside the canvas but acts on its view: while the editor is mounted it lends the bar
+   // the zoom controls. Fit keeps the canvas's own padding; the wider cap is the full-screen design's (§5.1).
+   useEffect(() => {
+      if (!zoomRef) return;
+      zoomRef.current = {
+         smaller: () => void flow.zoomOut({ duration: 160 }),
+         bigger: () => void flow.zoomIn({ duration: 160 }),
+         fit: () => void flow.fitView({ padding: 0.2, maxZoom: 1.9, duration: 160 }),
+      };
+      return () => {
+         zoomRef.current = null;
+      };
+   }, [flow, zoomRef]);
+
    const addAtCenter = useCallback(
       (type: NodeType) => {
          const rect = canvasRef.current?.getBoundingClientRect();
          const center = rect ? flow.screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }) : { x: 0, y: 0 };
          const at = freeSpot(framesOf(editor.draft).values(), center, NODE_TYPE[type]);
-         const result = editor.apply((d) => addNode(d, type, { at }), { select: (r) => ({ kind: "node", id: r.id }), announce: `Added ${withArticle(type)}. Name it in the Inspector.` });
+         const result = editor.apply((d) => addNode(d, type, { at }), { select: (r) => ({ kind: "node", id: r.id }), announce: `Added ${withArticle(type)}. Name it in the ${hideSide ? "margin" : "Inspector"}.` });
          if (result.ok) {
             setPanel("inspector");
             setFocus({ kind: "field", name: "label" });
+            const added = (result as { id?: string }).id;
+            if (added) onNamingAdd?.(added);
          }
       },
-      [editor, flow],
+      [editor, flow, hideSide, onNamingAdd],
    );
 
    const removeSelection = useCallback(() => {
@@ -114,20 +156,61 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
       else editor.apply((d) => deleteBoundary(d, selection.id), { select: () => null, announce: `Deleted the boundary ${name}. Undo brings it back.` });
    }, [confirmLargeDelete, editor, selection]);
 
-   const pick = (target: string) => {
-      const source = picker!;
-      setPicker(null);
-      const result = editor.apply((d) => addEdge(d, source, target), {
-         select: (r) => ({ kind: "edge", id: r.id }),
-         announce: (r) => (r.existing ? `${editor.describe("node", source)} already connects to ${editor.describe("node", target)}.` : `Connected ${editor.describe("node", source)} to ${editor.describe("node", target)}. Request, not yet explained.`),
-      });
-      if (result.ok) setFocus({ kind: "edge", id: result.id });
-   };
+   // Completes the gesture: the connection exists only once both ends attach to nodes (contract §5.2).
+   const completeConnect = useCallback(
+      (source: string, target: string) => {
+         setConnect(null);
+         const result = editor.apply((d) => addEdge(d, source, target), {
+            select: (r) => ({ kind: "edge", id: r.id }),
+            announce: (r) => (r.existing ? `${editor.describe("node", source)} already connects to ${editor.describe("node", target)}.` : `Connected ${editor.describe("node", source)} to ${editor.describe("node", target)}. Request, not yet explained.`),
+         });
+         if (result.ok) setFocus({ kind: "edge", id: result.id });
+      },
+      [editor],
+   );
+
+   // Connect is never greyed out (contract §5.2): with a part picked the gesture starts there, otherwise it asks where the arrow starts.
+   const startConnect = useCallback(() => {
+      if (locked || narrow) return;
+      if (connect) {
+         setConnect(null);
+         return;
+      }
+      setConnect({ source: selection?.kind === "node" ? selection.id : null });
+   }, [connect, locked, narrow, selection]);
+
+   // The connect gesture advances on any node selection, wherever it comes from — a canvas tap, Enter on a focused
+   // part, or its note in the margin (contract §5.2). A re-selection of the same part is not an answer, and neither is the
+   // selection of a part that did not exist before this render: adding or duplicating selects the new part so the learner can
+   // name it — that selection is the creation's side effect, not the learner picking where the arrow goes.
+   const prevSelection = useRef(selection);
+   const knownNodeIds = useRef<ReadonlySet<string>>(new Set(editor.draft.graph.nodes.map((node) => node.id)));
+   useEffect(() => {
+      const prev = prevSelection.current;
+      const known = knownNodeIds.current;
+      prevSelection.current = selection;
+      knownNodeIds.current = new Set(editor.draft.graph.nodes.map((node) => node.id));
+      if (!connect || selection?.kind !== "node") return;
+      if (prev?.kind === "node" && prev.id === selection.id) return;
+      if (!known.has(selection.id)) return;
+      /* eslint-disable react-hooks/set-state-in-effect -- the gesture state machine advances in reply to the external selection
+         store's change: the documented subscribe-and-setState pattern, which this rule cannot recognize because the subscription
+         is the hook's useSyncExternalStore rather than a literal subscription in this effect */
+      if (connect.source === null) {
+         setConnect({ source: selection.id });
+         editor.announce(`The arrow starts at ${editor.describe("node", selection.id)}. Now pick where it goes.`);
+      } else if (selection.id !== connect.source) {
+         completeConnect(connect.source, selection.id);
+      }
+      /* eslint-enable react-hooks/set-state-in-effect */
+   }, [connect, completeConnect, editor, selection]);
+
 
    // Canvas shortcuts (contract §10): only while focus is inside the canvas, never while typing; single keys can be turned off.
    const onCanvasKeyDown = (event: KeyboardEvent<HTMLElement>) => {
       const target = event.target as Element;
-      if (isTyping(target) || picker) return;
+      if (isTyping(target)) return;
+      if (connect && event.key !== "Escape") return;
       const mod = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
       if (mod && key === "z") {
@@ -145,6 +228,11 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
       }
       if (mod || event.altKey) return;
       if (event.key === "Escape") {
+         if (connect) {
+            event.preventDefault();
+            setConnect(null);
+            return;
+         }
          if (selection) {
             event.preventDefault();
             editor.select(null);
@@ -163,12 +251,17 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
       if (key === "c") {
          event.preventDefault();
          if (locked || narrow) return;
-         if (selection?.kind === "node") setPicker(selection.id);
-         else editor.announce("Select a component, then press C to connect it.");
+         startConnect();
          return;
       }
       if (event.key === "/") {
          event.preventDefault();
+         if (hideSide) {
+            // The Outline lives in the margin here; the search focus is the margin's own work. Never touch the side panel's
+            // state: it is not mounted, and on a phone hiding the canvas for it strands the learner with no way back.
+            onOutlineRequest?.();
+            return;
+         }
          if (narrow) setPhoneView("outline");
          else setPanel("outline");
          requestAnimationFrame(() => searchRef.current?.focus());
@@ -211,8 +304,14 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
                   <button
                      type="button"
                      className="pg-tool"
-                     disabled={selection?.kind !== "node"}
-                     onClick={() => selection?.kind === "node" && setPicker(selection.id)}
+                     aria-pressed={!!connect}
+                     onClick={() => {
+                        const starting = !connect;
+                        startConnect();
+                        // The answer to the gesture is picked on the canvas: starting it from the toolbar moves focus there, or
+                        // Escape — the gesture's own cancel — never reaches the canvas key handling while focus stays on this button.
+                        if (starting) canvasRef.current?.focus();
+                     }}
                      aria-keyshortcuts={editor.shortcuts ? "C" : undefined}
                   >
                      <Link2 aria-hidden="true" className="size-4" />
@@ -221,6 +320,7 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
                </div>
             ) : null}
             <div className="pg-toolbar-end">
+               {toolbarEnd}
                <button type="button" className="pg-icon-button" onClick={editor.undo} disabled={!editor.canUndo} aria-label="Undo" aria-keyshortcuts="Control+Z Meta+Z">
                   <Undo2 aria-hidden="true" className="size-4" />
                </button>
@@ -240,7 +340,7 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
                      </label>
                   </div>
                </details>
-               {!narrow ? (
+               {!narrow && !hideSide ? (
                   <div className="pg-tabs" role="group" aria-label="Side panel">
                      <button type="button" aria-pressed={panel === "inspector"} onClick={() => setPanel("inspector")}>
                         Inspector
@@ -275,19 +375,32 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
                      ? "View the diagram and tap to select. Build and edit it in the Outline."
                      : "Tab moves through components and connections. Enter selects. Arrow keys move a selected component. C connects, slash opens the Outline search, Delete removes, Command or Control Z undoes."}
                </p>
-               <CanvasView editor={editor} viewOnly={narrow} />
-               {picker ? <ConnectPicker editor={editor} source={picker} onPick={pick} onClose={() => (setPicker(null), setFocus({ kind: "node", id: picker }))} /> : null}
+               <CanvasView editor={editor} viewOnly={narrow || !!canvasViewOnly} />
+               {connect ? (
+                  <p className="pg-connect-status" role="status">
+                     {connect.source === null ? "Pick where the arrow starts." : "Now pick where it goes."}{" "}
+                     <button type="button" className="pg-connect-cancel" onClick={() => setConnect(null)}>
+                        Cancel
+                     </button>
+                  </p>
+               ) : selection?.kind === "node" && editor.draft.graph.edges.length === 0 && editable ? (
+                  <p className="pg-connect-tip" role="note">
+                     Drag the handle on the part&rsquo;s right edge onto another part — or press Connect, then pick the other part.
+                  </p>
+               ) : null}
             </section>
-            <div ref={sideRef} tabIndex={0} className={cn("pg-side", sheet && "is-sheet")} hidden={narrow && !showOutline && !sheet}>
-               {showOutline ? (
-                  <Outline editor={editor} searchRef={searchRef} confirmLargeDelete={confirmLargeDelete} />
-               ) : (
-                  <Inspector editor={editor} onEscape={backToCanvas} confirmLargeDelete={confirmLargeDelete} headingId={`${ids}-inspector`} onClose={narrow ? () => editor.select(null) : undefined} />
-               )}
-            </div>
+            {!hideSide ? (
+               <div ref={sideRef} tabIndex={0} className={cn("pg-side", sheet && "is-sheet")} hidden={narrow && !showOutline && !sheet}>
+                  {showOutline ? (
+                     <Outline editor={editor} searchRef={searchRef} confirmLargeDelete={confirmLargeDelete} />
+                  ) : (
+                     <Inspector editor={editor} onEscape={backToCanvas} confirmLargeDelete={confirmLargeDelete} headingId={`${ids}-inspector`} onClose={narrow ? () => editor.select(null) : undefined} />
+                  )}
+               </div>
+            ) : null}
          </div>
 
-         {narrow ? (
+         {narrow && !hideSide ? (
             <div className="pg-switch" role="group" aria-label="Diagram view">
                <button type="button" aria-pressed={phoneView === "canvas"} onClick={() => setPhoneView("canvas")}>
                   Canvas
@@ -305,11 +418,24 @@ function Editor({ engine, readOnly, refusal, variant, canvasOverlay }: DiagramEd
    );
 }
 
+function Hoisted(props: DiagramEditorProps) {
+   const editor = useGraphEditor(props.engine, props.readOnly);
+   return <Editor editor={editor} refusal={props.refusal} variant={props.variant} canvasOverlay={props.canvasOverlay} />;
+}
+
 /** The diagram editor (`P9-T14`). Loaded only through `DiagramEditorLoader`, so React Flow ships only with the attempt route. */
 export default function DiagramEditor(props: DiagramEditorProps) {
    return (
       <ReactFlowProvider>
-         <Editor {...props} />
+         <Hoisted {...props} />
       </ReactFlowProvider>
    );
+}
+
+/**
+ * The controlled editor view for the margin workspace: the caller hoists `useGraphEditor` and the `ReactFlowProvider`,
+ * so the canvas and the margin's notes share one selection, one draft and one undo history.
+ */
+export function DiagramEditorView(props: DiagramEditorViewProps) {
+   return <Editor {...props} />;
 }

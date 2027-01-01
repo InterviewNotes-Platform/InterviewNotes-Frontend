@@ -18,15 +18,15 @@ describe("coldStartGate", () => {
       vi.unstubAllGlobals();
    });
 
-   it("gates only the item and Track detail pages", () => {
-      for (const path of ["/lessons/a", "/problems/b", "/knowledge/c", "/tracks/d", "/tracks/d/", "/problems", "/problems/", "/knowledge", "/knowledge/"]) expect(isGatedCatalogRoute(path)).toBe(true);
-      for (const path of ["/", "/tracks", "/practice", "/lessons/a/b", "/prepare", "/practice/x", "/login", "/problems/x/y", "/knowledgebase"]) expect(isGatedCatalogRoute(path)).toBe(false);
+   it("gates only the two list pages: the item and Track pages are the amendment's surfaces a cold backend does not block", () => {
+      for (const path of ["/problems", "/problems/", "/knowledge", "/knowledge/"]) expect(isGatedCatalogRoute(path)).toBe(true);
+      for (const path of ["/lessons/a", "/problems/b", "/knowledge/c", "/tracks/d", "/tracks/d/", "/", "/tracks", "/practice", "/lessons/a/b", "/prepare", "/practice/x", "/login", "/problems/x/y", "/knowledgebase"]) expect(isGatedCatalogRoute(path)).toBe(false);
    });
 
    it("lets the page render when the API answers within the budget", async () => {
       const fetch = respondAfter(100);
       vi.stubGlobal("fetch", fetch);
-      const gate = coldStartGate("GET", "/lessons/a", env);
+      const gate = coldStartGate("GET", "/problems", env);
       await vi.advanceTimersByTimeAsync(100);
       expect(await gate).toBeNull();
       expect(fetch).toHaveBeenCalledWith(`${API}/content/health`, expect.objectContaining({ cache: "no-store" }));
@@ -34,7 +34,7 @@ describe("coldStartGate", () => {
 
    it("answers a temporary 503 that names nothing, is never stored or indexed, and says when to retry", async () => {
       vi.stubGlobal("fetch", respondAfter(8000));
-      const gate = coldStartGate("GET", "/problems/secret-slug", env);
+      const gate = coldStartGate("GET", "/problems", env);
       await vi.advanceTimersByTimeAsync(5000);
       const res = (await gate)!;
       expect(res.status).toBe(503);
@@ -51,18 +51,18 @@ describe("coldStartGate", () => {
    it("keeps waking the API after the budget, so the retry finds it awake without a second probe", async () => {
       const fetch = respondAfter(8000);
       vi.stubGlobal("fetch", fetch);
-      const first = coldStartGate("GET", "/lessons/a", env);
+      const first = coldStartGate("GET", "/problems", env);
       await vi.advanceTimersByTimeAsync(5000);
       expect((await first)?.status).toBe(503);
       await vi.advanceTimersByTimeAsync(3000);
-      expect(await coldStartGate("GET", "/lessons/a", env)).toBeNull();
+      expect(await coldStartGate("GET", "/problems", env)).toBeNull();
       expect(fetch).toHaveBeenCalledTimes(1);
    });
 
    it("shares one probe between concurrent requests", async () => {
       const fetch = respondAfter(8000);
       vi.stubGlobal("fetch", fetch);
-      const gates = [coldStartGate("GET", "/lessons/a", env), coldStartGate("GET", "/tracks/b", env)];
+      const gates = [coldStartGate("GET", "/problems", env), coldStartGate("GET", "/knowledge", env)];
       await vi.advanceTimersByTimeAsync(5000);
       expect((await Promise.all(gates)).map((r) => r?.status)).toEqual([503, 503]);
       expect(fetch).toHaveBeenCalledTimes(1);
@@ -70,15 +70,15 @@ describe("coldStartGate", () => {
 
    it("treats a 5xx or a failed request as not ready, and a 4xx as awake", async () => {
       vi.stubGlobal("fetch", respondAfter(10, 503));
-      const down = coldStartGate("GET", "/lessons/a", env);
+      const down = coldStartGate("GET", "/problems", env);
       await vi.advanceTimersByTimeAsync(10);
       expect((await down)?.status).toBe(503);
 
       vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("fetch failed"))));
-      expect((await coldStartGate("GET", "/lessons/a", env))?.status).toBe(503);
+      expect((await coldStartGate("GET", "/problems", env))?.status).toBe(503);
 
       vi.stubGlobal("fetch", respondAfter(10, 404));
-      const awake = coldStartGate("GET", "/lessons/a", env);
+      const awake = coldStartGate("GET", "/problems", env);
       await vi.advanceTimersByTimeAsync(10);
       expect(await awake).toBeNull();
    });
@@ -86,11 +86,11 @@ describe("coldStartGate", () => {
    it("re-probes once the last answer is older than the fresh window", async () => {
       const fetch = respondAfter(10);
       vi.stubGlobal("fetch", fetch);
-      const first = coldStartGate("GET", "/lessons/a", env);
+      const first = coldStartGate("GET", "/problems", env);
       await vi.advanceTimersByTimeAsync(10);
       await first;
       await vi.advanceTimersByTimeAsync(60_000);
-      const second = coldStartGate("GET", "/lessons/a", env);
+      const second = coldStartGate("GET", "/problems", env);
       await vi.advanceTimersByTimeAsync(10);
       await second;
       expect(fetch).toHaveBeenCalledTimes(2);
@@ -98,7 +98,7 @@ describe("coldStartGate", () => {
 
    it("answers HEAD without a body", async () => {
       vi.stubGlobal("fetch", respondAfter(8000));
-      const gate = coldStartGate("HEAD", "/lessons/a", env);
+      const gate = coldStartGate("HEAD", "/problems", env);
       await vi.advanceTimersByTimeAsync(5000);
       const res = (await gate)!;
       expect(res.status).toBe(503);

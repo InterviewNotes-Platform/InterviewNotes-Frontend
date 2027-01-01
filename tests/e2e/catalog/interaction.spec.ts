@@ -71,7 +71,7 @@ test.describe("flow diagram in the reader", () => {
       await gotoCore(page, route);
       await expect(page.getByText("Step 1 of 2", { exact: true })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Synthetic request admitted" })).toBeVisible();
-      await expect(page.getByText("The synthetic alpha client sends a request the beta admission accepts.")).toBeVisible();
+      await expect(page.locator("[aria-live=\"polite\"]").getByText("The synthetic alpha client sends a request the beta admission accepts.")).toBeVisible();
    });
 
    test("requirement rows carry highlight targets that toggle and keep their pressed state honest", async ({ page }) => {
@@ -217,6 +217,44 @@ for (const width of [1440, 1280, 1024, 390] as const) {
    });
 }
 }
+
+test("a lit node's label stays inside the outline at weight 600: the wide fixture line is capped, never crossing (FE-render-1)", async ({ page }) => {
+   await page.setViewportSize({ width: 1440, height: 900 });
+   await gotoCore(page, "/problems/catalog-e2e-flowscale");
+   const frame = page.locator("[data-flow-frame]");
+   await frame.scrollIntoViewIfNeeded();
+   await page.getByRole("button", { name: "Show all parts" }).click();
+   // The widened synthetic fixture line: 147 px at the weight-500 calibration, 154 px at weight 600 —
+   // before the cap its lit render crossed the outline. Clicking the part lights exactly it.
+   const wide = frame.getByRole("button", { name: /SCALE4-PART-999-XXX/ });
+   await expect(wide).toHaveCount(1);
+   // The frame scrolls inside itself: bring the part into its window first so the click lands on the part.
+   await wide.evaluate((el) => el.scrollIntoView({ inline: "center", block: "nearest" }));
+   await wide.click();
+   await expect(page.getByText(/It connects to/)).toBeVisible();
+   const measure = await frame.locator("[data-flow-box][data-lit]", { hasText: "SCALE4-PART-999-XXX" }).evaluate((g) => {
+      const text = g.querySelector("text");
+      const path = g.querySelector("path");
+      if (!text || !path) return null;
+      const textBox = (text as SVGGraphicsElement).getBBox();
+      const pathBox = (path as SVGGraphicsElement).getBBox();
+      return {
+         textWidth: textBox.width,
+         textX: textBox.x,
+         pathX: pathBox.x,
+         pathWidth: pathBox.width,
+         weight: getComputedStyle(text).fontWeight,
+         caps: [...text.querySelectorAll("tspan")].map((t) => t.getAttribute("textLength")),
+      };
+   });
+   expect(measure, "the lit wide part renders its label").not.toBeNull();
+   expect(measure!.weight, "the lit label renders at weight 600 — the width the cap exists for").toBe("600");
+   expect(measure!.caps.some((cap) => cap !== null), "the wide line carries its cap").toBe(true);
+   expect(measure!.textWidth, "the label never crosses the outline").toBeLessThanOrEqual(measure!.pathWidth - 7);
+   const leftSlack = measure!.textX - measure!.pathX;
+   const rightSlack = measure!.pathX + measure!.pathWidth - (measure!.textX + measure!.textWidth);
+   expect(Math.abs(leftSlack - rightSlack), "the line stays centred").toBeLessThan(1.5);
+});
 
 test("the frame scrolls itself — never the page — so a step's lit parts become visible", async ({ page }) => {
    // At 1024: since the broad escape the frame legitimately takes the whole area, and at 1440 that is

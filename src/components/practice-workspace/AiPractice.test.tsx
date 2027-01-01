@@ -15,11 +15,18 @@ vi.mock("next/link", async () => {
    const { createElement } = await import("react");
    return { default: ({ prefetch, ...props }: ComponentProps<"a"> & { prefetch?: boolean }) => createElement("a", { "data-prefetch": String(prefetch), ...props }) };
 });
-vi.mock("@/components/practice-graph/DiagramEditorLoader", async () => {
+// The canvas view (React Flow) is stubbed at the editor module; the margin under it is the production one,
+// and the loader is swapped for the synchronous board because next/dynamic never resolves outside the Next runtime.
+vi.mock("@/components/practice-graph/DiagramEditor", async () => {
    const { createElement } = await import("react");
    return {
-      DiagramEditorLoader: (props: { canvasOverlay?: ReactNode }) => createElement("div", null, props.canvasOverlay, createElement("div", { "data-diagram-stub": "true" })),
+      DiagramEditorView: (props: { canvasOverlay?: ReactNode }) => createElement("div", null, props.canvasOverlay, createElement("div", { "data-diagram-stub": "true" })),
+      default: () => null,
    };
+});
+vi.mock("@/components/practice-workspace/MarginBoardLoader", async () => {
+   const { MarginBoard } = await import("@/components/practice-workspace/MarginBoard");
+   return { MarginBoardLoader: MarginBoard };
 });
 
 import { AttemptRoute } from "./AttemptRoute";
@@ -55,6 +62,17 @@ async function seedAi(ai: Partial<AiOptions> = {}) {
    const rig = apiRig(ai);
    const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => rig.token, fetch: rig.api.fetch });
    const created = await client.createAttempt({ content_id: CONTENT, mode: "ai", target_seniority: "senior" }, "ai-seed-key-aaaaaaaa");
+   if (created.status !== "ok") throw new Error(`seed failed: ${created.status}`);
+   return { ...rig, id: created.data.id };
+}
+
+async function seedAiInterview(timeLimitMinutes = 45) {
+   const rig = apiRig();
+   const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => rig.token, fetch: rig.api.fetch });
+   const created = await client.createAttempt(
+      { content_id: CONTENT, mode: "ai", target_seniority: "senior", practice_format: "interview", time_limit_minutes: timeLimitMinutes },
+      "ai-interview-seed-key-aaaa"
+   );
    if (created.status !== "ok") throw new Error(`seed failed: ${created.status}`);
    return { ...rig, id: created.data.id };
 }
@@ -199,7 +217,8 @@ describe("the active AI interviewer", () => {
       await renderAttempt(rig, { openAi: false });
       const open = screen.getByRole("button", { name: "Check board (AI)" });
       const overlay = open.parentElement as HTMLElement;
-      expect(overlay).toHaveClass("w-fit", "max-h-[calc(100%_-_1.5rem)]");
+      expect(overlay).toHaveClass("z-20", "w-fit", "max-h-[calc(100%_-_1.5rem)]");
+      expect(overlay).not.toHaveClass("z-40");
       expect(overlay).not.toHaveClass("overflow-hidden");
       expect(open).toHaveClass("shrink-0");
       fireEvent.click(open);
@@ -1125,6 +1144,106 @@ describe("submitting and the evaluation lifecycle", () => {
       expect(record.attempt.status).toBe("submitted");
       expect(record.attempt.evaluation_waived).toBe(true);
    });
+});
+
+describe("the AI interviewer in an interview-format attempt", () => {
+   it("never offers a nudge: the button is absent and the intro does not mention one", async () => {
+      const rig = await seedAiInterview();
+      await renderAttempt(rig);
+      await screen.findByRole("textbox", { name: "Your answer or question" });
+      expect(screen.queryByRole("button", { name: "Nudge me" })).not.toBeInTheDocument();
+      expect(screen.getByText(/Ask a question aloud in writing, or check this stage/)).toBeInTheDocument();
+      expect(screen.queryByText(/request a nudge/i)).not.toBeInTheDocument();
+      // Turns and checks still work: the interview closes the nudge, not the interviewer.
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Who consumes the result?" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByText(/Synthetic interviewer/)).toBeInTheDocument();
+   });
+
+   it("follows the server's pause: the clock freezes while paused and counts down again once it resumes", async () => {
+      const rig = await seedAiInterview();
+      await renderAttempt(rig);
+      await screen.findByRole("textbox", { name: "Your answer or question" });
+      const clock = screen.getByRole("timer");
+      expect(clock).toHaveTextContent(/4[45] min left/);
+      // The platform's AI opens a pause while it works; the answer to the settled turn's re-read carries it.
+      rig.store.setInterviewPause(rig.id, true);
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "First question" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      await screen.findByText(/Synthetic interviewer/);
+      await vi.waitFor(() => expect(clock).toHaveTextContent("Clock paused"), { timeout: 4000 });
+      // The pause ends; the next settled action's re-read carries the resumed clock, and it has lost no time.
+      rig.store.setInterviewPause(rig.id, false);
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Second question" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      await screen.findByText(/what evidence/, undefined, { timeout: 4000 });
+      await vi.waitFor(() => expect(clock).toHaveTextContent(/4[0-9] min left/), { timeout: 4000 });
+   });
+
+   it("closes the interviewer when time is up with a plain line, while writing stays open", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const rig = await seedAiInterview(5);
+      await renderAttempt(rig);
+      await screen.findByRole("textbox", { name: "Your answer or question" });
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "A question in time" } });
+      expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+      // The deadline passes; the workspace's own tick brings the remainder to zero.
+      vi.setSystemTime(Date.now() + 6 * 60_000);
+      await vi.waitFor(() => expect(screen.getByRole("timer")).toHaveTextContent("Time is up"), { timeout: 8000 });
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeDisabled(), { timeout: 8000 });
+      expect(screen.getByRole("button", { name: "Check this stage" })).toBeDisabled();
+      expect(screen.getByRole("textbox", { name: "Your answer or question" })).toBeDisabled();
+      expect(screen.getByText(/the interviewer has stopped/)).toBeInTheDocument();
+      vi.useRealTimers();
+   }, 20000);
+
+   it("corrects a false time-up when the re-read finds the clock paused for in-flight work", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const rig = await seedAiInterview(5);
+      await renderAttempt(rig);
+      await screen.findByRole("textbox", { name: "Your answer or question" });
+      // The platform opened a pause for its own work, but the page's last read predates it — the countdown hits zero.
+      rig.store.setInterviewPause(rig.id, true);
+      const readsBefore = rig.store.calls("get_attempt").length;
+      vi.setSystemTime(Date.now() + 6 * 60_000);
+      // Time up may flash, but the flip triggers exactly one re-read, and the paused answer clears it again.
+      await vi.waitFor(() => expect(screen.getByRole("timer")).toHaveTextContent("Clock paused"), { timeout: 8000 });
+      expect(screen.queryByText(/the interviewer has stopped/)).not.toBeInTheDocument();
+      // The expired tick recomputes against the paused read within a second and the controls open again.
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "Still time to ask" } });
+      await vi.waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled(), { timeout: 8000 });
+      // The pause is open, so the four-second polling resumes the watch — the flip re-read itself fired once.
+      expect(rig.store.calls("get_attempt").length).toBeGreaterThan(readsBefore);
+      vi.useRealTimers();
+   }, 20000);
+
+   it("withdraws Try again once the clock confirms time is up", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const rig = await seedAiInterview(5);
+      await renderAttempt(rig);
+      await screen.findByRole("textbox", { name: "Your answer or question" });
+      rig.api.failNext("network");
+      fireEvent.change(screen.getByRole("textbox", { name: "Your answer or question" }), { target: { value: "A question in time" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
+      vi.setSystemTime(Date.now() + 6 * 60_000);
+      await vi.waitFor(() => expect(screen.getByRole("timer")).toHaveTextContent("Time is up"), { timeout: 8000 });
+      expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+      // The message itself stays: what happened is still explained.
+      expect(screen.getByText(/could not confirm/)).toBeInTheDocument();
+      vi.useRealTimers();
+   }, 20000);
+
+   it("announces the time-up note to a screen reader", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const rig = await seedAiInterview(5);
+      await renderAttempt(rig);
+      await screen.findByRole("textbox", { name: "Your answer or question" });
+      vi.setSystemTime(Date.now() + 6 * 60_000);
+      const note = await screen.findByText(/Nothing is lost/, undefined, { timeout: 8000 });
+      expect(note).toHaveAttribute("role", "status");
+      vi.useRealTimers();
+   }, 20000);
 });
 
 describe("the final-evaluation wire additions (contract baseline §§6/7)", () => {

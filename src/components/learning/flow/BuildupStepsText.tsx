@@ -10,11 +10,11 @@ import type { BuildupModel } from "@/lib/learning/buildup";
 export function BuildupStepsText({ model, labels }: { model: BuildupModel; labels: ReadonlyMap<string, string> }) {
    return (
       <div>
-         <ol className="m-0 list-none space-y-3 p-0">
+         <ol role="list" className="m-0 list-none space-y-3 p-0">
             {model.steps.map((step) => {
                const adds = step.newNodeIds.map((id) => labels.get(id) ?? id).join(", ");
                return (
-                  <li key={step.index} className="text-body-sm">
+                  <li key={step.index} role="listitem" className="text-body-sm">
                      <span className="font-semibold">
                         {step.requirementId && step.title !== step.requirementId ? `${step.requirementId}, ` : ""}
                         {step.title}.

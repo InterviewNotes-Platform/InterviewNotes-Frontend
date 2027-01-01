@@ -39,10 +39,10 @@ export function readFailure(result: Exclude<PrepResult<unknown>, { status: "ok" 
    }
 }
 
-export function SignIn({ doing, to }: { doing: string; to: string }) {
+export function SignIn({ doing, to, keep }: { doing: string; to: string; keep?: string }) {
    return (
       <div role="alert" className="space-y-3">
-         <p className="text-body text-foreground">Your session has ended. Sign in again to {doing}.</p>
+         <p className="text-body text-foreground">Your session has ended. Sign in again to {doing}.{keep ? ` ${keep}` : ""}</p>
          <Button asChild variant="outline">
             <Link href={`/login?redirect=${encodeURIComponent(to)}`}>Sign in</Link>
          </Button>

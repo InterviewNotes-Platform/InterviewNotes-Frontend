@@ -1,4 +1,10 @@
 import "@testing-library/jest-dom/vitest";
+
+// jsdom is 1024 px wide; the practice workspace's margin starts folded in the strip range of 768 to 1279 px (contract §5.1),
+// which would fold it in every component test. Tests of the margin run at a desktop width unless they say otherwise.
+if (typeof window !== "undefined" && window.innerWidth < 1280) {
+   Object.defineProperty(window, "innerWidth", { value: 1440, writable: true, configurable: true });
+}
 import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 import { forgetCompletions } from "@/components/track/completionCache";
@@ -26,7 +32,10 @@ afterEach(async () => {
       // A file that mocks the client wholesale may not define the seam; nothing is stored there anyway.
       const mod: unknown = await import("@/lib/catalog/client");
       if (mod && typeof (mod as Record<string, unknown>).forgetLastGoodPublicCopies === "function") {
-         ((mod as Record<string, unknown>).forgetLastGoodPublicCopies as () => void)();
+         // Awaited inside the try: the seam reads the snapshot store, and a file that mocks the snapshot module
+         // partially lets the import above succeed — the seam exists — while the store underneath it does not.
+         // Unawaited, that rejection lands outside every test and fails the run for nothing stored.
+         await ((mod as Record<string, unknown>).forgetLastGoodPublicCopies as () => Promise<void>)();
       }
    } catch {
       // No seam, nothing to forget.

@@ -14,20 +14,25 @@ import type { PreparationRepository } from "@/lib/preparation/repository";
  * fix: the state is `unauthenticated` and the surface shows its sign-in state instead.
  *
  * The state settles only asynchronously: nothing is written synchronously in the effect body, so a fresh
- * attempt reads as "loading" simply because nothing has settled for it yet.
+ * attempt reads as "loading" simply because nothing has settled for it yet. A caller that is holding write
+ * state open may opt into the last ready answer during the re-read; failure and unauthenticated still replace it.
  */
-export type ReadState<T> = { kind: "loading" } | { kind: "failed" } | { kind: "unauthenticated" } | { kind: "ready"; value: T };
+export type ReadState<T> = { kind: "loading" } | { kind: "failed"; featureOff?: boolean } | { kind: "unauthenticated" } | { kind: "ready"; value: T };
+
+function preparationFeatureOff(error: unknown): boolean {
+   return error instanceof PreparationReadError && (error.code === "preparation_feature_disabled" || error.code === "skill_evidence_disabled");
+}
 
 type Settled<T> = { attempt: number; state: Exclude<ReadState<T>, { kind: "loading" }> };
 
-export function usePreparationRead<T>(repository: PreparationRepository | null, read: (repository: PreparationRepository) => Promise<T>, attempt: number): ReadState<T> {
+export function usePreparationRead<T>(repository: PreparationRepository | null, read: (repository: PreparationRepository) => Promise<T>, attempt: number, retainReadyWhileLoading = false): ReadState<T> {
    const [settled, setSettled] = useState<Settled<T> | null>(null);
    useEffect(() => {
       if (!repository) return;
       let current = true;
       read(repository).then(
          (value) => current && setSettled({ attempt, state: { kind: "ready", value } }),
-         (error) => current && setSettled({ attempt, state: error instanceof PreparationReadError && error.unauthenticated ? { kind: "unauthenticated" } : { kind: "failed" } })
+         (error) => current && setSettled({ attempt, state: error instanceof PreparationReadError && error.unauthenticated ? { kind: "unauthenticated" } : { kind: "failed", featureOff: error instanceof PreparationReadError && preparationFeatureOff(error) } })
       );
       return () => {
          current = false;
@@ -37,7 +42,10 @@ export function usePreparationRead<T>(repository: PreparationRepository | null, 
       // decides whether a settlement still counts as current.
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [repository, attempt]);
-   if (!repository || !settled || settled.attempt !== attempt) return { kind: "loading" };
+   if (!repository || !settled || settled.attempt !== attempt) {
+      if (retainReadyWhileLoading && settled?.state.kind === "ready") return settled.state;
+      return { kind: "loading" };
+   }
    return settled.state;
 }
 
@@ -49,31 +57,27 @@ export type Signin = "checking" | "signed-in" | "signed-out" | "check-failed";
  * app — a construction that throws in an unconfigured build and a network-failed refresh both read as
  * "check-failed", an ended session as cleanly signed out.
  */
-export function useSignin(): Signin {
-   const [signin, setSignin] = useState<Signin>("checking");
+/**
+ * The signed-in owner's id, for keying device-local state (drafts) to the account that wrote it:
+ * null until the session resolves and whenever it has not. Same getSession chain as useSignin.
+ */
+export function useOwnerId(): string | null {
+   const [owner, setOwner] = useState<string | null>(null);
    useEffect(() => {
       let live = true;
       let unsubscribe: (() => void) | undefined;
       Promise.resolve()
          .then(() => createClient().auth.getSession())
-         .then(({ data, error }) => {
-            if (!live) return;
-            if (data.session) setSignin("signed-in");
-            else if (error) setSignin("check-failed");
-            else setSignin("signed-out");
+         .then(({ data }) => {
+            if (live) setOwner(data.session?.user?.id ?? null);
          })
-         .catch(() => {
-            if (live) setSignin("check-failed");
-         });
-      // A learner's private rows must not survive sign-out (Devin Review SEC finding): follow the same
-      // auth changes the header follows. In an unconfigured build the construction throws and the chain
-      // quietly does nothing — the getSession chain above already reads as check-failed there.
+         .catch(() => {});
+      // An account switch in any tab replaces the owner: device-local drafts keyed to the old
+      // account must stop being read or written the moment the session changes.
       Promise.resolve()
          .then(() =>
-            createClient().auth.onAuthStateChange((event) => {
-               if (!live) return;
-               if (event === "SIGNED_OUT") setSignin("signed-out");
-               else if (event === "SIGNED_IN") setSignin("signed-in");
+            createClient().auth.onAuthStateChange((_event, session) => {
+               if (live) setOwner(session?.user?.id ?? null);
             })
          )
          .then((result) => {
@@ -91,7 +95,61 @@ export function useSignin(): Signin {
          unsubscribe?.();
       };
    }, []);
-   return signin;
+   return owner;
+}
+
+export function useSignin(): Signin {
+   return useSigninIdentity().signin;
+}
+
+/**
+ * The sign-in check with the session's user identity attached. Surfaces holding a learner's private rows key
+ * on the identity: an account switch in another tab is a SIGNED_IN event with no signed-out in between, and
+ * without the identity nothing would ever change — the previous account's rows would stay on screen.
+ */
+export function useSigninIdentity(): { signin: Signin; userId: string | null } {
+   const [state, setState] = useState<{ signin: Signin; userId: string | null }>({ signin: "checking", userId: null });
+   useEffect(() => {
+      let live = true;
+      let unsubscribe: (() => void) | undefined;
+      Promise.resolve()
+         .then(() => createClient().auth.getSession())
+         .then(({ data, error }) => {
+            if (!live) return;
+            if (data.session) setState({ signin: "signed-in", userId: data.session.user?.id ?? null });
+            else if (error) setState({ signin: "check-failed", userId: null });
+            else setState({ signin: "signed-out", userId: null });
+         })
+         .catch(() => {
+            if (live) setState({ signin: "check-failed", userId: null });
+         });
+      // A learner's private rows must not survive sign-out (Devin Review SEC finding): follow the same
+      // auth changes the header follows. In an unconfigured build the construction throws and the chain
+      // quietly does nothing — the getSession chain above already reads as check-failed there.
+      Promise.resolve()
+         .then(() =>
+            createClient().auth.onAuthStateChange((event, session) => {
+               if (!live) return;
+               if (event === "SIGNED_OUT") setState({ signin: "signed-out", userId: null });
+               else if (event === "SIGNED_IN") setState({ signin: "signed-in", userId: session?.user?.id ?? null });
+            })
+         )
+         .then((result) => {
+            if (!result) return;
+            const subscription = result.data.subscription;
+            if (!live) {
+               subscription.unsubscribe();
+               return;
+            }
+            unsubscribe = () => subscription.unsubscribe();
+         })
+         .catch(() => {});
+      return () => {
+         live = false;
+         unsubscribe?.();
+      };
+   }, []);
+   return state;
 }
 
 /**
@@ -143,7 +201,7 @@ export function SectionFailed({ label, onRetry }: { label: string; onRetry: () =
  */
 export type PagedState<T, TList = unknown> =
    | { kind: "loading" }
-   | { kind: "failed" }
+   | { kind: "failed"; featureOff?: boolean; status?: number | null; code?: string | null }
    | { kind: "unauthenticated" }
    /** `firstPage` keeps the whole first response: list reads can carry siblings of the rows (the mock list's
        per-category options) that the appending pages never need to re-read. */
@@ -157,7 +215,7 @@ export function usePaginatedRead<TList extends { items: unknown[]; total: number
    repository: PreparationRepository | null,
    readPage: (repository: PreparationRepository, offset: number) => Promise<TList>,
    attempt: number
-): [PagedState<ItemOf<TList>, TList>, () => void] {
+): [PagedState<ItemOf<TList>, TList>, () => void, (gone: (item: ItemOf<TList>) => boolean) => void] {
    const [settled, setSettled] = useState<PagedSettled<ItemOf<TList>, TList> | null>(null);
 
    useEffect(() => {
@@ -165,7 +223,20 @@ export function usePaginatedRead<TList extends { items: unknown[]; total: number
       let current = true;
       readPage(repository, 0).then(
          (list) => current && setSettled({ attempt, state: { kind: "ready", items: list.items as ItemOf<TList>[], total: list.total, more: "idle", firstPage: list } }),
-         (error) => current && setSettled({ attempt, state: error instanceof PreparationReadError && error.unauthenticated ? { kind: "unauthenticated" } : { kind: "failed" } })
+         (error) =>
+            current &&
+            setSettled({
+               attempt,
+               state:
+                  error instanceof PreparationReadError && error.unauthenticated
+                     ? { kind: "unauthenticated" }
+                     : {
+                          kind: "failed",
+                          featureOff: error instanceof PreparationReadError && preparationFeatureOff(error),
+                          status: error instanceof PreparationReadError ? error.status : null,
+                          code: error instanceof PreparationReadError ? error.code : null,
+                       },
+            })
       );
       return () => {
          current = false;
@@ -196,8 +267,20 @@ export function usePaginatedRead<TList extends { items: unknown[]; total: number
       );
    };
 
+   /* Rows deleted from inside the list must leave the loaded window, not just the screen: the next page is
+      read at the loaded count as its offset, and the server has already shifted the remaining rows up by the
+      same count, so keeping a ghost row here would skip exactly one row per deletion. */
+   const removeItems = (gone: (item: ItemOf<TList>) => boolean) =>
+      setSettled((current) => {
+         if (!current || current.attempt !== attempt || current.state.kind !== "ready") return current;
+         const kept = current.state.items.filter((item) => !gone(item));
+         const removed = current.state.items.length - kept.length;
+         if (removed === 0) return current;
+         return { ...current, state: { ...current.state, items: kept, total: Math.max(current.state.total - removed, 0) } };
+      });
+
    const state: PagedState<ItemOf<TList>, TList> = !repository || !settled || settled.attempt !== attempt ? { kind: "loading" } : settled.state;
-   return [state, showMore];
+   return [state, showMore, removeItems];
 }
 
 /** The list footer every paginated preparation list shares: the honest count and the way to read on. */

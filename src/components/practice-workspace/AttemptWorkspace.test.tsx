@@ -14,16 +14,25 @@ vi.mock("next/link", async () => {
    return { default: ({ prefetch, ...props }: ComponentProps<"a"> & { prefetch?: boolean }) => createElement("a", { "data-prefetch": String(prefetch), ...props }) };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
-// The real editor (React Flow) is covered by its own tests and the browser smoke; here only the workspace's wiring of the one diagram is.
-const shown: { engine: unknown; variant: string; readOnly: boolean }[] = [];
-vi.mock("@/components/practice-graph/DiagramEditorLoader", async () => {
+// The real canvas view (React Flow) is covered by its own tests and the browser smoke; here the workspace's wiring of the
+// one diagram is. The margin itself is NOT stubbed: it is the writing surface these tests exercise.
+const shown: { engine: unknown; readOnly: boolean }[] = [];
+vi.mock("@/components/practice-graph/DiagramEditor", async () => {
    const { createElement } = await import("react");
    return {
-      DiagramEditorLoader: (props: { engine: unknown; variant: string; readOnly: boolean; canvasOverlay?: ReactNode }) => {
-         shown.push(props);
-         return createElement("div", null, props.canvasOverlay, createElement("div", { "data-diagram-stub": props.variant }));
+      DiagramEditorView: (props: { editor: { engine: unknown }; readOnly: boolean; canvasOverlay?: ReactNode }) => {
+         shown.push({ engine: props.editor.engine, readOnly: props.readOnly } as never);
+         return createElement("div", null, props.canvasOverlay, createElement("div", { "data-diagram-stub": "design" }));
       },
+      default: () => null,
    };
+});
+
+// next/dynamic never resolves outside the Next runtime, so the loader is swapped for the real board synchronously;
+// the canvas view inside it is the stub above, and the margin under test is the production one.
+vi.mock("@/components/practice-workspace/MarginBoardLoader", async () => {
+   const { MarginBoard } = await import("@/components/practice-workspace/MarginBoard");
+   return { MarginBoardLoader: MarginBoard };
 });
 
 import { AttemptRoute } from "./AttemptRoute";
@@ -36,12 +45,21 @@ const DEBOUNCE = 1500;
 
 type Rig = { api: ReturnType<typeof createFakePracticeApi>; store: FakeAttempts; id: string; token: string; view: ReturnType<typeof render> };
 
-async function seed(contentId: string, options: { signedInAs?: string } = {}) {
+async function seed(contentId: string, options: { signedInAs?: string; interview?: { minutes?: number } } = {}) {
    const api = createFakePracticeApi();
    const store = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
    const token = api.signIn(options.signedInAs ?? "ada");
    const client = createPracticeClient({ baseUrl: API, getAccessToken: async () => token, fetch: api.fetch });
-   const created = await client.createAttempt({ content_id: contentId, mode: "self", target_seniority: contentId === ML ? "mid" : "senior" }, "seed-key-aaaaaaaaaaaa");
+   const interview = options.interview;
+   const created = await client.createAttempt(
+      {
+         content_id: contentId,
+         mode: "self",
+         target_seniority: contentId === ML ? "mid" : "senior",
+         ...(interview ? { practice_format: "interview" as const, time_limit_minutes: interview.minutes ?? 45 } : {}),
+      },
+      "seed-key-aaaaaaaaaaaa",
+   );
    if (created.status !== "ok") throw new Error("seed failed");
    return { api, store, id: created.data.id, token };
 }
@@ -54,8 +72,8 @@ function tree(rig: { api: Rig["api"]; id: string }, token: string, owner: string
    );
 }
 
-async function open(contentId = SD): Promise<Rig> {
-   const seeded = await seed(contentId);
+async function open(contentId = SD, options: Parameters<typeof seed>[1] = {}): Promise<Rig> {
+   const seeded = await seed(contentId, options);
    const view = render(tree(seeded, seeded.token, "ada"));
    await screen.findByRole("heading", { level: 1 });
    return { ...seeded, view };
@@ -63,7 +81,21 @@ async function open(contentId = SD): Promise<Rig> {
 
 const stageNav = () => screen.getByRole("navigation", { name: "Interview stages" });
 const heading = () => screen.getByRole("heading", { level: 1 });
-const field = (name: RegExp | string) => screen.getByRole("textbox", { name }) as HTMLTextAreaElement;
+// The margin is a single-open accordion: a written field's textbox exists only while its entry is open.
+// Opening an entry never loses text — the engine holds it, not the DOM.
+const openEntry = (name: string) => {
+   const label = screen.queryAllByText(name, { selector: "b" })[0];
+   if (label) {
+      const button = label.closest("button");
+      if (button && button.getAttribute("aria-expanded") === "false") fireEvent.click(button);
+   }
+};
+const field = (name: RegExp | string) => {
+   if (typeof name === "string") openEntry(name);
+   return screen.getByRole("textbox", { name }) as HTMLTextAreaElement;
+};
+// Hints, clarifications and the strong-candidate comparison live in the margin's guide entry (the approved screen-6 arrangement).
+const openGuide = () => openEntry("Hints and guidance");
 const saveStatus = () => document.querySelector("[data-slot=save-status]") as HTMLElement;
 const goTo = (label: string) => fireEvent.click(within(stageNav()).getByRole("button", { name: new RegExp(`^${label.replace(/[&-]/g, "\\$&")}`) }));
 
@@ -141,12 +173,18 @@ describe("the stage engine's order and navigation", () => {
    it("keeps the Problem brief reachable from every stage", async () => {
       await open(SD);
       goTo("Requirements");
-      fireEvent.click(screen.getByRole("button", { name: "Brief" }));
-      const dialog = await screen.findByRole("dialog", { name: /Synthetic Problem/ });
-      expect(within(dialog).getByText(/A synthetic given/)).toBeInTheDocument();
-      expect(within(dialog).getByText("A synthetic prompt for", { exact: false })).toBeInTheDocument();
-      fireEvent.click(within(dialog).getByRole("button", { name: "Back to the workspace" }));
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      // The brief is a folding section of the page (the approved screen-6 arrangement), never a pop-up.
+      const toggle = screen.getByRole("button", { name: /^The brief/ });
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+      const brief = screen.getByRole("region", { name: "The brief" });
+      expect(within(brief).getByText(/A synthetic given/)).toBeInTheDocument();
+      expect(within(brief).getByText("A synthetic prompt for", { exact: false })).toBeInTheDocument();
+      fireEvent.click(toggle);
+      expect(screen.getByText(/A synthetic given/)).not.toBeVisible();
+      goTo("Design");
+      expect(screen.getByRole("button", { name: /^The brief/ })).toBeInTheDocument();
    });
 
    it("adds no AI interviewer placeholder and no reference or self-review stage before submission", async () => {
@@ -164,14 +202,14 @@ describe("stage text and its character counts", () => {
       expect(restate).toHaveAccessibleDescription(/0 of 6,000 characters/);
       type("Restate the task", "hello");
       expect(field("Restate the task")).toHaveAccessibleDescription(/5 of 6,000 characters/);
-      expect(screen.getByRole("textbox", { name: "Clarifying questions" })).toBeInTheDocument();
-      expect(screen.getByRole("textbox", { name: "Assumptions" })).toBeInTheDocument();
+      expect(field("Clarifying questions")).toBeInTheDocument();
+      expect(field("Assumptions")).toBeInTheDocument();
    });
 
    it("shows the requirements fields of Design D", async () => {
       await open(SD);
       goTo("Requirements");
-      for (const name of ["Functional", "Non-functional", "Constraints", "Estimates"]) expect(screen.getByRole("textbox", { name })).toBeInTheDocument();
+      for (const name of ["Functional", "Non-functional", "Constraints", "Estimates"]) expect(field(name)).toBeInTheDocument();
    });
 
    it("is the same workspace for both Problems: nothing here belongs to one of them", async () => {
@@ -201,6 +239,7 @@ describe("successor contract fields (A-02, A-03)", () => {
       record.hintsGiven.set("frame", 2);
       render(tree(seeded, seeded.token, "ada"));
       await screen.findByRole("heading", { level: 1 });
+      openGuide();
       expect(screen.getByText("2 of 2 shown")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "No more hints" })).toBeDisabled();
    });
@@ -479,6 +518,7 @@ describe("hints and clarifications", () => {
    it("says when a stage has no authored hint and names the stages that have some, without any hint text", async () => {
       const { store } = await open(SD);
       goTo("Design");
+      openGuide();
       const guide = screen.getByRole("complementary", { name: "Stage guide" });
       expect(within(guide).getByText("No hints are written for this stage. This Problem has hints in: Frame, Requirements.")).toBeInTheDocument();
       expect(within(guide).queryByRole("button", { name: /hint/ })).not.toBeInTheDocument();
@@ -489,6 +529,7 @@ describe("hints and clarifications", () => {
 
    it("tells the learner in Frame how many strong-candidate questions wait behind their own", async () => {
       await open(SD);
+      openGuide();
       expect(screen.getByText(/3 questions from a strong candidate, with their answers, are ready/)).toBeInTheDocument();
       expect(document.body.textContent).not.toMatch(/Synthetic answer/);
    });
@@ -496,15 +537,18 @@ describe("hints and clarifications", () => {
    it("explains how to practice follow-ups in self-guided mode, and asks for the question, the answer and its effect", async () => {
       await open(ML);
       goTo("Follow-ups");
+      openGuide();
       const guide = screen.getByRole("complementary", { name: "Stage guide" });
       expect(within(guide).getByRole("heading", { name: "Practicing follow-ups" })).toBeInTheDocument();
       expect(within(guide).getByText(/What it changes in your design or assumptions/)).toBeInTheDocument();
-      expect(screen.getByText(/For each probe you expect: the question, your answer/)).toBeInTheDocument();
       expect(within(guide).getByText("No hints are written for this stage. This Problem has hints in: Frame, ML Reasoning.")).toBeInTheDocument();
+      // The field's own guidance sits in its margin entry, open one at a time.
+      expect(field("Your answers to the follow-ups")).toHaveAccessibleDescription(/For each probe you expect: the question, your answer/);
    });
 
    it("shows authored hints one at a time, in the authored order, from the server", async () => {
       const { store } = await open(SD);
+      openGuide();
       expect(screen.queryByText(/Synthetic hint 1/)).not.toBeInTheDocument();
       expect(screen.getByText("0 of 2 shown")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Show a hint" }));
@@ -523,6 +567,7 @@ describe("hints and clarifications", () => {
       const { store, id } = await open(SD);
       // No answer text is in the first payload.
       expect(document.body.textContent).not.toMatch(/Synthetic answer/);
+      openGuide();
       expect(screen.queryByRole("button", { name: /Compare with a strong candidate/ })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Skip my questions" })).toBeInTheDocument();
       type("Clarifying questions", "How big is it?");
@@ -530,6 +575,7 @@ describe("hints and clarifications", () => {
          await new Promise((resolve) => setTimeout(resolve, DEBOUNCE + 50));
       });
       expect(store.stage(id, "frame").fields.clarifying_questions).toBe("How big is it?");
+      openGuide();
       fireEvent.click(screen.getByRole("button", { name: /Compare with a strong candidate/ }));
       expect(screen.getByText("How large is the batch?")).toBeInTheDocument();
       expect(document.body.textContent).not.toMatch(/Synthetic answer/);
@@ -543,6 +589,7 @@ describe("hints and clarifications", () => {
    it("shows each revealed answer once, however often the server repeats it", async () => {
       const { store, id, api, token } = await open(SD);
       void id;
+      openGuide();
       fireEvent.click(screen.getByRole("button", { name: "Skip my questions" }));
       fireEvent.click(screen.getByRole("button", { name: /Compare with a strong candidate/ }));
       const reveal = screen.getByRole("button", { name: "Reveal the answer: Which errors matter most?" });
@@ -563,6 +610,7 @@ describe("hints and clarifications", () => {
       await client.stageHint(seeded.id, "frame");
       render(tree(seeded, seeded.token, "ada"));
       await screen.findByRole("heading", { level: 1 });
+      openGuide();
       expect(screen.getByText("Synthetic hint 1: what is the unit of work?")).toBeInTheDocument();
       expect(screen.getByText("1 of 2 shown")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Skip my questions" }));
@@ -573,6 +621,7 @@ describe("hints and clarifications", () => {
 
    it("records an assumption as the learner's own text, never a generated one", async () => {
       const { store } = await open(SD);
+      openGuide();
       fireEvent.click(screen.getByRole("button", { name: "Skip my questions" }));
       fireEvent.click(screen.getByRole("button", { name: /Compare with a strong candidate/ }));
       fireEvent.change(screen.getByRole("textbox", { name: "Proceed with an assumption" }), { target: { value: "Ten thousand records an hour." } });
@@ -584,6 +633,7 @@ describe("hints and clarifications", () => {
 
    it("says so when a hint cannot be loaded, and offers another try", async () => {
       const { api } = await open(SD);
+      openGuide();
       api.failNext("network");
       fireEvent.click(screen.getByRole("button", { name: "Show a hint" }));
       await screen.findByText("We could not load the hint. Try again.");
@@ -647,26 +697,28 @@ describe("the attempt's one diagram (T14)", () => {
    }
    const lastEngine = () => shown.at(-1)!.engine as DiagramEngine;
 
-   it("opens the Design stage canvas-first, with the written notes beneath it", async () => {
+   it("opens the Design stage with the drawing taking the page and the written work in the margin beside it", async () => {
       shown.length = 0;
       await openWithDiagram();
       goTo("Design");
       expect(heading()).toHaveTextContent("Design");
       expect(await screen.findByText("", { selector: "[data-diagram-stub=design]" })).toBeInTheDocument();
-      expect(screen.getByRole("heading", { level: 2, name: "Written notes" })).toBeInTheDocument();
+      expect(screen.getByRole("complementary", { name: "Notes in the margin" })).toBeInTheDocument();
       expect(field("Core entities")).toBeInTheDocument();
+      // There is no notes sheet under the drawing any more (the approved screen-6 arrangement supersedes it).
+      expect(screen.queryByRole("button", { name: /notes sheet/ })).not.toBeInTheDocument();
    });
 
-   it("collapses and reopens the written notes sheet without losing the stage fields", async () => {
+   it("folds and reopens the margin without losing the stage fields", async () => {
       await openWithDiagram();
       goTo("Design");
-      const toggle = screen.getByRole("button", { name: "Hide notes sheet" });
+      const toggle = screen.getByRole("button", { name: "Fold the margin" });
       expect(toggle).toHaveAttribute("aria-expanded", "true");
       expect(field("Core entities")).toBeInTheDocument();
       fireEvent.click(toggle);
-      expect(screen.getByRole("button", { name: "Open notes sheet" })).toHaveAttribute("aria-expanded", "false");
+      expect(screen.getByRole("button", { name: "Open the margin" })).toHaveAttribute("aria-expanded", "false");
       expect(screen.queryByRole("textbox", { name: "Core entities" })).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Open notes sheet" }));
+      fireEvent.click(screen.getByRole("button", { name: "Open the margin" }));
       expect(field("Core entities")).toBeInTheDocument();
    });
 
@@ -831,5 +883,45 @@ describe("the tab bar exception (owner decision 2026-12-27)", () => {
       await vi.waitFor(() => expect(document.documentElement.hasAttribute("data-tab-bar-suppressed")).toBe(true));
       rig.view.unmount();
       expect(document.documentElement.hasAttribute("data-tab-bar-suppressed")).toBe(false);
+   });
+});
+
+describe("the interview format (screen 7)", () => {
+   it("names the interview and runs its clock in the header, server-derived deadline ticking down", async () => {
+      await open(SD, { interview: { minutes: 45 } });
+      expect(screen.getByText("Interview", { selector: "[data-slot=badge], span" })).toBeInTheDocument();
+      const clock = screen.getByRole("timer");
+      expect(clock).toHaveTextContent(/min left/);
+   });
+
+   it("shows no time-up note while time remains", async () => {
+      await open(SD, { interview: { minutes: 45 } });
+      expect(screen.queryByText(/Nothing is lost/)).not.toBeInTheDocument();
+   });
+
+   it("keeps the hints closed in an interview instead of offering them", async () => {
+      await open(SD, { interview: {} });
+      fireEvent.click(screen.getByRole("button", { name: /Hints and guidance/ }));
+      expect(screen.getByText("In an interview the hints stay closed, exactly as they would with a real interviewer watching the clock.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Show a hint|Show the next hint/ })).not.toBeInTheDocument();
+   });
+
+   it("keeps the clarification answers closed in an interview while the assumption recorder stays open as learner work", async () => {
+      await open(SD, { interview: {} });
+      fireEvent.click(screen.getByRole("button", { name: /Hints and guidance/ }));
+      expect(screen.getByText("In an interview the answers stay closed.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Reveal the answer/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Compare with a strong candidate/ })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Record this assumption" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Your questions and assumptions" })).toBeInTheDocument();
+   });
+
+   it("offers the hints in a guided attempt exactly as before", async () => {
+      await open(SD);
+      fireEvent.click(screen.getByRole("button", { name: /Hints and guidance/ }));
+      expect(screen.getByRole("button", { name: /Show a hint/ })).toBeInTheDocument();
+      expect(screen.queryByText(/In an interview the hints stay closed/)).not.toBeInTheDocument();
+      expect(screen.queryByText("Interview", { selector: "span" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("timer")).not.toBeInTheDocument();
    });
 });

@@ -78,12 +78,17 @@ interface Record_ {
    attempt: AttemptOut;
    stage: Map<Position, StageWorkOut>;
    history: HistoryEventOut[];
-   transcript: { id: string; speaker: "learner" | "interviewer" | "check"; text: string; position: Position; check?: CheckOut; created_at: string }[];
+   transcript: { id: string; speaker: "learner" | "interviewer" | "check"; text: string; position: Position; check?: CheckOut; created_at: string; followupPosed?: boolean }[];
    revealed: RevealedClarificationOut[];
    hintsGiven: Map<Position, number>;
    problem: FakeProblem;
    allowanceConsumed: boolean;
    evaluationResult: EvaluationResultOut | null;
+   /** Interview clock bookkeeping, as the server's pause rows: closed pause time plus at most one open pause. */
+   pausedTotalMs: number;
+   pauseOpen: { startedRealMs: number; maximumEndRealMs: number } | null;
+   /** The one changed constraint's release row, as the server's: absent means nothing was ever offered for this attempt. */
+   changedConstraint: { releasable: boolean; releasedAtMs: number | null; followupTitle: string | null; baselineStageFields: Partial<Record<Position, Record<string, string>>> | null; baselineGraph: unknown } | null;
 }
 
 interface AiConsent {
@@ -105,6 +110,8 @@ export interface FakeAttemptsOptions {
       evaluation?: "complete" | "partial" | "failed";
    monthlyExhausted?: boolean;
    };
+   /** The one changed constraint of an interview attempt: unreleasable means "there is no change this time". */
+   changedConstraint?: { releasable?: boolean };
 }
 
 const NOW = "2026-11-24T10:00:00Z";
@@ -113,6 +120,8 @@ const userOf = (request: FakeRequest) => request.token?.replace(/^fake-token-/, 
 export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsOptions = {}) {
    const problems = options.problems ?? FAKE_PROBLEMS;
    const records = new Map<string, Record_>();
+   // The diagram fake registers its store here, so the release can freeze the drawing as the server's snapshot does.
+   let captureGraph: (attemptId: string) => unknown = () => null;
    const keys = new Map<string, { body: string; id: string }>();
    let sequence = 0;
    let clock = 0;
@@ -138,8 +147,62 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
    const notFound = (): FakeReply => failure("not_found", 404);
    const active = (record: Record_) => record.attempt.status === "active";
 
+   // The interview timer is recomputed at every read exactly as the server does: active time is wall clock minus the
+   // counted pause overlap, the open pause counts only up to its cap, and the projected deadline moves while it is open.
+   const liveTimer = (record: Record_) => {
+      const seed = record.attempt.timer;
+      if (!seed) return null;
+      const nowMs = Date.now();
+      const startedMs = Date.parse(seed.started_at);
+      const openContribution = record.pauseOpen ? Math.max(0, Math.min(nowMs, record.pauseOpen.maximumEndRealMs) - record.pauseOpen.startedRealMs) : 0;
+      const pausedMs = record.pausedTotalMs + openContribution;
+      const activeElapsed = Math.max(0, nowMs - startedMs - pausedMs);
+      const budgetMs = seed.time_limit_minutes * 60_000;
+      const remaining = Math.max(0, budgetMs - activeElapsed);
+      const openNow = record.pauseOpen !== null && nowMs < record.pauseOpen.maximumEndRealMs;
+      return {
+         ...seed,
+         expires_at: new Date(nowMs + remaining).toISOString(),
+         remaining_ms: remaining,
+         expired: seed.expired || remaining === 0,
+         paused: openNow,
+         pause_started_at: openNow ? new Date(record.pauseOpen!.startedRealMs).toISOString() : null,
+         pause_maximum_end_at: openNow ? new Date(record.pauseOpen!.maximumEndRealMs).toISOString() : null,
+         paused_ms: pausedMs,
+      };
+   };
+
+   // Active time is wall time minus the counted pause overlap — the same arithmetic the timer lives by, and the
+   // clock the changed constraint's release waits on (the release is due in ACTIVE time, never wall time).
+   const activeElapsedMs = (record: Record_, nowMs = Date.now()): number => {
+      const seed = record.attempt.timer;
+      if (!seed) return nowMs - Date.parse(record.attempt.created_at);
+      const openContribution = record.pauseOpen ? Math.max(0, Math.min(nowMs, record.pauseOpen.maximumEndRealMs) - record.pauseOpen.startedRealMs) : 0;
+      return Math.max(0, nowMs - Date.parse(seed.started_at) - record.pausedTotalMs - openContribution);
+   };
+
+   const CHANGED_CONSTRAINT_TITLE = "Synthetic changed constraint: the client now needs the design to stay within one cloud region.";
+   const interviewFormat = (record: Record_) => record.attempt.practice_format === "interview" && record.attempt.timer !== null;
+   const changedConstraintOut = (record: Record_) => {
+      if (!interviewFormat(record)) return null;
+      const row = record.changedConstraint;
+      if (!row) return null;
+      const releaseAfterMs = record.attempt.timer!.time_limit_minutes * 40_000;
+      if (row.releasedAtMs !== null) {
+         const event = record.transcript.find((entry) => entry.followupPosed === true);
+         return { state: "released" as const, release_after_ms: releaseAfterMs, due_in_ms: null, released_at: new Date(row.releasedAtMs).toISOString(), event_id: event?.id ?? null };
+      }
+      if (!row.releasable || record.attempt.status !== "active") {
+         return { state: "unavailable" as const, release_after_ms: releaseAfterMs, due_in_ms: null, released_at: null, event_id: null };
+      }
+      const dueIn = Math.max(0, releaseAfterMs - activeElapsedMs(record));
+      return { state: "pending" as const, release_after_ms: releaseAfterMs, due_in_ms: dueIn, released_at: null, event_id: null };
+   };
+
    const attemptOf = (record: Record_): AttemptOut => ({
       ...record.attempt,
+      timer: liveTimer(record),
+      changed_constraint: changedConstraintOut(record),
       stages: record.attempt.spine.map((position) => {
          const stage = record.stage.get(position)!;
          return { position, status: stage.status, version: stage.version };
@@ -250,10 +313,14 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
 
    api.script("create_attempt", (request) => {
       const key = request.headers["Idempotency-Key"];
-      const body = request.body as { content_id: string; mode: "self" | "ai"; target_seniority: Seniority };
+      const body = request.body as { content_id: string; mode: "self" | "ai"; target_seniority: Seniority; practice_format?: "guided" | "interview"; time_limit_minutes?: number };
       if (!key) return failure("validation_error", 422);
       const problem = problems[body.content_id];
       if (!problem) return failure("practice_not_ready", 409);
+      // The server's timer shape rule: an interview requires the limit, a guided attempt must not carry one.
+      const format = body.practice_format ?? "guided";
+      if (format === "interview" && typeof body.time_limit_minutes !== "number") return failure("validation_error", 422, { fields: [{ field: "time_limit_minutes", reason: "interview requires time_limit_minutes" }] });
+      if (format === "guided" && body.time_limit_minutes !== undefined) return failure("validation_error", 422, { fields: [{ field: "time_limit_minutes", reason: "guided has no interview timer" }] });
       if (!consent.accepted) return failure("consent_version_stale", 409, { document_id: "practice-data", required_version: consent.requiredVersion });
       if (!problem.seniorities.includes(body.target_seniority)) return failure("validation_error", 422, { fields: [{ field: "target_seniority", reason: "not targeted" }] });
       if (body.mode === "ai") {
@@ -280,11 +347,41 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
          hintsGiven: new Map(),
          allowanceConsumed: false,
          evaluationResult: null,
+         pausedTotalMs: 0,
+         pauseOpen: null,
+         // As the server: the offer exists from creation for an interview whose Problem has an eligible follow-up;
+         // the harness can take it away with the releasable flag. Guided attempts never carry one.
+         changedConstraint:
+            format === "interview" && (options.changedConstraint?.releasable ?? true)
+               ? { releasable: true, releasedAtMs: null, followupTitle: null, baselineStageFields: null, baselineGraph: null }
+               : format === "interview"
+                 ? { releasable: false, releasedAtMs: null, followupTitle: null, baselineStageFields: null, baselineGraph: null }
+                 : null,
          attempt: {
             id,
             content_id: problem.contentId,
             category: problem.category,
             mode: body.mode,
+            practice_format: format,
+            timer:
+               format === "interview"
+                  ? {
+                       time_limit_minutes: body.time_limit_minutes!,
+                       // The display ticks against the browser's real clock, so the deadline is anchored in real time
+                       // (the transcript stamps already are); the fixed fake NOW would expire it instantly.
+                       started_at: new Date().toISOString(),
+                       expires_at: new Date(Date.now() + body.time_limit_minutes! * 60_000).toISOString(),
+                       remaining_ms: body.time_limit_minutes! * 60_000,
+                       expired: false,
+                       time_exceeded_at: null,
+                       finished_over_time: false,
+                       paused: false,
+                       pause_started_at: null,
+                       pause_maximum_end_at: null,
+                       paused_ms: 0,
+                    }
+                  : null,
+            changed_constraint: null,
             target_seniority: body.target_seniority,
             status: "active",
             spine: problem.spine,
@@ -388,6 +485,8 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       const body = request.body as { kind?: string } | undefined;
       if (body?.kind === "nudge") {
          return idempotent(request, `nudge:${position}`, body, () => {
+            // An interview has no nudges at all, whatever the interviewer otherwise offers (contract: the server refuses them there).
+            if (record.attempt.practice_format === "interview") return failure("invalid_transition", 409);
             const refused = requireAi(record);
             if (refused) return refused;
             if (record.attempt.counters.nudges_used >= 4) return failure("ai_quota_exhausted", 429, { window: "attempt" });
@@ -449,7 +548,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
             event_id: entry.id,
             seq,
             position: entry.position,
-            kind: entry.speaker === "check" ? "stage_check" : entry.speaker,
+            kind: entry.followupPosed ? "followup_posed" : entry.speaker === "check" ? "stage_check" : entry.speaker,
             text: entry.text,
             created_at: entry.created_at,
             interviewer: entry.speaker === "interviewer" ? { move: "probe", message: entry.text, refs: [], coverage: [] } : null,
@@ -467,6 +566,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       if (typeof body.text !== "string" || body.text.trim() === "" || body.text.length > 4000) return failure("validation_error", 422);
       return idempotent(request, `turn:${position}`, body, () => {
          if (record.attempt.mode === "ai") {
+            if (record.attempt.practice_format === "interview" && liveTimer(record)?.expired) return failure("attempt_time_expired", 409);
             const refused = requireAi(record);
             if (refused) return refused;
             if (record.attempt.counters.turns_used >= 20) return failure("ai_quota_exhausted", 429, { window: "attempt" });
@@ -494,6 +594,7 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       if (!active(record)) return failure("attempt_not_active", 409);
       const position = request.path.split("/")[6] as Position;
       return idempotent(request, `check:${position}`, null, () => {
+         if (record.attempt.practice_format === "interview" && liveTimer(record)?.expired) return failure("attempt_time_expired", 409);
          const refused = requireAi(record);
          if (refused) return refused;
          if (record.attempt.counters.checks_used >= 3) return failure("ai_quota_exhausted", 429, { window: "attempt" });
@@ -664,12 +765,51 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       return notFound();
    });
 
+   api.script("release_changed_constraint", (request) => {
+      const record = find(request);
+      if (!record) return notFound();
+      if (!active(record)) return failure("attempt_not_active", 409);
+      // Naturally idempotent, exactly as the server: no key, and a repeat answers the same released state.
+      const row = record.changedConstraint;
+      const out = () => ({ status: 200, body: attemptOf(record) });
+      if (!row) return failure("changed_constraint_not_available", 409);
+      if (row.releasedAtMs !== null) return out();
+      if (!row.releasable) return failure("changed_constraint_not_available", 409);
+      const releaseAfterMs = record.attempt.timer!.time_limit_minutes * 40_000;
+      const remaining = releaseAfterMs - activeElapsedMs(record);
+      if (remaining > 0) return failure("changed_constraint_not_due", 409, { retry_after_ms: remaining });
+      // The release transaction: the follow-up joins the transcript at follow_ups, and the pre-release drawing and
+      // stage words freeze into the baseline the "before" view reads.
+      row.releasedAtMs = Date.now();
+      row.followupTitle = CHANGED_CONSTRAINT_TITLE;
+      row.baselineStageFields = Object.fromEntries([...record.stage.entries()].map(([position, work]) => [position, { ...work.fields }])) as Partial<Record<Position, Record<string, string>>>;
+      row.baselineGraph = JSON.parse(JSON.stringify(captureGraph(record.attempt.id) ?? { schema: "in.arch-graph/1", nodes: [], edges: [], boundaries: [] }));
+      const id = `30000000-0000-4000-8000-${String(record.transcript.length + 1).padStart(12, "0")}`;
+      record.transcript.push({ id, speaker: "interviewer", text: CHANGED_CONSTRAINT_TITLE, position: "follow_ups", created_at: transcriptStamp(), followupPosed: true });
+      return out();
+   });
+
+   api.script("get_changed_constraint_baseline", (request) => {
+      const record = find(request);
+      if (!record) return notFound();
+      const row = record.changedConstraint;
+      // Before the release the baseline does not exist; once frozen it stays readable whatever happens after.
+      if (!row || row.releasedAtMs === null) return failure("changed_constraint_not_available", 409);
+      const graph = (row.baselineGraph ?? { schema: "in.arch-graph/1", nodes: [], edges: [], boundaries: [] }) as { schema: string };
+      return { status: 200, body: { graph, graph_hash: "synthetic-baseline-graph-hash", topology_hash: "synthetic-baseline-topology-hash", stage_fields: row.baselineStageFields ?? {} } };
+   });
+
    api.script("submit_attempt", (request) => {
       const record = find(request);
       if (!record) return notFound();
       const body = request.body as { diagram_version?: number; stage_versions?: Partial<Record<Position, number>> };
       return idempotent(request, "submit", body, () => {
          if (!active(record)) return failure("attempt_not_active", 409, { status: record.attempt.status });
+         const constraint = record.changedConstraint;
+         if (constraint && constraint.releasable && constraint.releasedAtMs === null && record.attempt.timer) {
+            const releaseAfterMs = record.attempt.timer.time_limit_minutes * 40_000;
+            if (activeElapsedMs(record) >= releaseAfterMs) return failure("changed_constraint_release_required", 409);
+         }
          if (body.diagram_version !== record.attempt.diagram_version) return failure("version_conflict", 409, { current_version: record.attempt.diagram_version });
          for (const [position, version] of Object.entries(body.stage_versions ?? {})) {
             const stage = record.stage.get(position as Position);
@@ -752,6 +892,10 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
 
    return {
       records,
+      /** The diagram fake registers its graph store here; the release freezes whatever it answers. */
+      registerGraphCapture(capture: (attemptId: string) => unknown) {
+         captureGraph = capture;
+      },
       /** Ends the attempt as the server would (reveal, submit or abandon): later writes answer `attempt_not_active`. */
       endAttempt(id: string, status: Exclude<AttemptStatus, "active"> = "abandoned") {
          records.get(id)!.attempt.status = status;
@@ -780,6 +924,34 @@ export function installFakeAttempts(api: FakePracticeApi, options: FakeAttemptsO
       },
       transcript(id: string) {
          return [...records.get(id)!.transcript];
+      },
+      /** Test control: move the attempt's start into the past, so active time is already spent — the release becomes due and the deadline approaches without waiting. */
+      ageAttempt(id: string, ms: number) {
+         const record = records.get(id)!;
+         const seed = record.attempt.timer;
+         if (seed) seed.started_at = new Date(Date.parse(seed.started_at) - ms).toISOString();
+         record.attempt.created_at = new Date(Date.parse(record.attempt.created_at) - ms).toISOString();
+      },
+      /** Test control, as the server's pause rows: open or close the interview clock's pause (turns/checks open one while the platform's AI works). */
+      setInterviewPause(id: string, open: boolean) {
+         const record = records.get(id)!;
+         if (open && !record.pauseOpen) {
+            const start = Date.now();
+            // The cap only shapes the projected end the wire carries; tests jump minutes at a time, so the double's cap is
+            // generous enough to still be open after a jump. The real cap is the server's business, not the page's.
+            record.pauseOpen = { startedRealMs: start, maximumEndRealMs: start + 30 * 60_000 };
+         } else if (!open && record.pauseOpen) {
+            record.pausedTotalMs += Math.max(0, Math.min(Date.now(), record.pauseOpen.maximumEndRealMs) - record.pauseOpen.startedRealMs);
+            record.pauseOpen = null;
+         }
+      },
+      /** Test control: push noise entries into the transcript, so paging consumers must page past them. */
+      seedTranscript(id: string, count: number) {
+         const record = records.get(id)!;
+         for (let index = 0; index < count; index += 1) {
+            const seq = record.transcript.length + 1;
+            record.transcript.push({ id: `40000000-0000-4000-8000-${String(seq).padStart(12, "0")}`, speaker: "interviewer", text: `Synthetic noise ${seq}`, position: "frame", created_at: transcriptStamp() });
+         }
       },
       /** Put a completed evaluation result into a hand-arranged terminal attempt state. */
       seedEvaluationResult(id: string) {

@@ -37,6 +37,8 @@ describe("practice foundations", () => {
    it("has code to scan", () => {
       expect(production.map(name).sort()).toEqual(
          [
+            "app/practice/attempts/[id]/compare/[other]/page.tsx",
+            "app/practice/attempts/[id]/compare/page.tsx",
             "app/practice/attempts/[id]/page.tsx",
             "app/practice/attempts/layout.tsx",
             "app/practice/history/layout.tsx",
@@ -45,18 +47,29 @@ describe("practice foundations", () => {
             "components/practice-workspace/AttemptReview.tsx",
             "components/practice-workspace/AttemptRoute.tsx",
             "components/practice-workspace/AttemptWorkspace.tsx",
-            "components/practice-workspace/BriefDialog.tsx",
+            "components/practice-workspace/BaselineCanvas.tsx",
+            "components/practice-workspace/BaselineView.tsx",
+            "components/practice-workspace/BriefSection.tsx",
+            "components/practice-workspace/ChangedConstraintSection.tsx",
             "components/practice-workspace/ConfirmDialog.tsx",
             "components/practice-workspace/EvaluationPanel.tsx",
             "components/practice-workspace/FinishDialog.tsx",
+            "components/practice-workspace/MarginBoard.tsx",
+            "components/practice-workspace/MarginBoardLoader.tsx",
+            "components/practice-workspace/MarginCanvas.tsx",
+            "components/practice-workspace/MarginPanel.tsx",
             "components/practice-workspace/PracticeDataControls.tsx",
             "components/practice-workspace/PracticeDataPrivacyControls.tsx",
             "components/practice-workspace/SelfReviewStep.tsx",
             "components/practice-workspace/reviewState.ts",
+            "components/practice-workspace/useChangedConstraint.ts",
             "components/practice-workspace/useEvaluationBudget.ts",
             "components/practice-workspace/useFinish.ts",
+            "components/practice-workspace/useFullscreenBoard.ts",
+            "components/practice-workspace/useInterviewTimer.ts",
             "components/practice-workspace/useStartPractice.ts",
             "components/practice-workspace/HistoryRoute.tsx",
+         "components/practice-workspace/InterviewClock.tsx",
             "components/practice-workspace/PracticeCard.tsx",
             "components/practice-workspace/ProblemEntryState.tsx",
             "components/practice-workspace/PracticeGate.tsx",
@@ -65,7 +78,6 @@ describe("practice foundations", () => {
             "components/practice-workspace/PastebackShowcase.tsx",
             "components/practice-workspace/PromptBlocks.tsx",
             "components/practice-workspace/SaveTrouble.tsx",
-            "components/practice-workspace/StageEditor.tsx",
             "components/practice-workspace/StageGuide.tsx",
             "components/practice-workspace/StageNav.tsx",
             "components/practice-workspace/StartPracticeDialog.tsx",
@@ -95,7 +107,6 @@ describe("practice foundations", () => {
             "lib/practice-workspace/stages.ts",
             "lib/practice-workspace/types.ts",
             "components/practice-graph/CanvasView.tsx",
-            "components/practice-graph/ConnectPicker.tsx",
             "components/practice-graph/CurvedEdge.tsx",
             "components/practice-graph/DiagramEditor.tsx",
             "components/practice-graph/DiagramEditorLoader.tsx",
@@ -104,6 +115,7 @@ describe("practice foundations", () => {
             "components/practice-graph/Inspector.tsx",
             "components/practice-graph/Outline.tsx",
             "components/practice-graph/shapes.tsx",
+            "components/practice-graph/silhouette.tsx",
             "components/practice-graph/useGraphEditor.ts",
             "lib/practice-graph/canonical.ts",
             "lib/practice-graph/diagramSave.ts",
@@ -174,10 +186,50 @@ describe("practice foundations", () => {
          .filter((path) => /from "@xyflow\/|import\("@xyflow\/|@xyflow\/react\/dist/.test(text(path)))
          .map(name)
          .sort();
-      expect(importers).toEqual(["components/practice-graph/CanvasView.tsx", "components/practice-graph/CurvedEdge.tsx", "components/practice-graph/DiagramEditor.tsx", "components/practice-graph/shapes.tsx"]);
-      const editorModules = /from "@\/components\/practice-graph\/(DiagramEditor|CanvasView|CurvedEdge|shapes|Inspector|Outline|ElementFields|ConnectPicker|DiagramTrouble|useGraphEditor)"/;
-      const outside = walk(SRC).filter((path) => /\.(ts|tsx)$/.test(path) && !path.includes("/practice-graph/") && !/\.test\.(ts|tsx)$/.test(path) && editorModules.test(text(path)));
+      expect(importers).toEqual([
+         "components/practice-graph/CanvasView.tsx",
+         "components/practice-graph/CurvedEdge.tsx",
+         "components/practice-graph/DiagramEditor.tsx",
+         "components/practice-graph/shapes.tsx",
+         "components/practice-workspace/BaselineCanvas.tsx",
+         "components/practice-workspace/MarginCanvas.tsx",
+      ]);
+      const editorModules = /from "@\/components\/practice-graph\/(DiagramEditor|CanvasView|CurvedEdge|shapes|Inspector|Outline|ElementFields|DiagramTrouble|useGraphEditor)"/;
+      // The margin cluster composes the editor surface; it is part of the lazy chunk because only MarginBoardLoader reaches it,
+      // and the loader is a dynamic import. The memory editor is likewise one lazy chunk reached only through MemoryBoard's
+      // dynamic import. Inside each board the canvas is split further: MarginCanvas alone carries React Flow, reached only by a
+      // dynamic import, so the margin's chrome loads without it. Nothing else may import the editor modules or these clusters.
+      const MARGIN_CLUSTER = ["components/practice-workspace/MarginBoard.tsx", "components/practice-workspace/MarginCanvas.tsx", "components/practice-workspace/MarginPanel.tsx"];
+      // The before view follows the same split: BaselineView is the xyflow-free shell and BaselineCanvas alone carries React Flow into its own dynamic chunk.
+      const BASELINE_CLUSTER = ["components/practice-workspace/BaselineCanvas.tsx", "components/practice-workspace/BaselineView.tsx"];
+      const MEMORY_CLUSTER = ["components/memory-diagrams/MemoryEditorInner.tsx", "components/memory-diagrams/MemoryMargin.tsx"];
+      const outside = walk(SRC).filter(
+         (path) => /\.(ts|tsx)$/.test(path) && !path.includes("/practice-graph/") && !MARGIN_CLUSTER.includes(name(path)) && !BASELINE_CLUSTER.includes(name(path)) && !MEMORY_CLUSTER.includes(name(path)) && !/\.test\.(ts|tsx)$/.test(path) && editorModules.test(text(path)),
+      );
       expect(outside.map(name)).toEqual([]);
+      const clusterImporter = /from "\.\/(MarginBoard|MarginCanvas|MarginPanel)"|practice-workspace\/(MarginBoard|MarginCanvas|MarginPanel)"/;
+      const clusterOutside = walk(SRC).filter(
+         (path) =>
+            /\.(ts|tsx)$/.test(path) &&
+            !MARGIN_CLUSTER.includes(name(path)) &&
+            !MEMORY_CLUSTER.includes(name(path)) &&
+            name(path) !== "components/practice-workspace/MarginBoardLoader.tsx" &&
+            !/\.test\.(ts|tsx)$/.test(path) &&
+            clusterImporter.test(text(path)),
+      );
+      expect(clusterOutside.map(name)).toEqual([]);
+      const memoryBoard = text(join(SRC, "components/memory-diagrams/MemoryBoard.tsx"));
+      expect(memoryBoard).toContain('dynamic(() => import("./MemoryEditorInner")');
+      expect(memoryBoard).not.toMatch(/^import (?!type)[^;]*"\.\/MemoryEditorInner"/m);
+      const marginLoader = text(join(SRC, "components/practice-workspace/MarginBoardLoader.tsx"));
+      expect(marginLoader).toContain('dynamic(() => import("./MarginBoard")');
+      expect(marginLoader).not.toMatch(/^import (?!type)[^;]*"\.\/MarginBoard"/m);
+      const baselineShell = text(join(SRC, "components/practice-workspace/BaselineView.tsx"));
+      expect(baselineShell).toContain('import("./BaselineCanvas")');
+      expect(baselineShell).not.toMatch(/^import (?!type)[^;]*"\.\/BaselineCanvas"/m);
+      const board = text(join(SRC, "components/practice-workspace/MarginBoard.tsx"));
+      expect(board).toContain('import("./MarginCanvas")');
+      expect(board).not.toMatch(/^import (?!type)[^;]*"\.\/MarginCanvas"/m);
       const loader = text(join(SRC, "components/practice-graph/DiagramEditorLoader.tsx"));
       expect(loader).toContain('dynamic(() => import("./DiagramEditor")');
       expect(loader).not.toMatch(/^import (?!type)[^;]*"\.\/DiagramEditor"/m);

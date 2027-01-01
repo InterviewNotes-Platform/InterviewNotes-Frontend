@@ -7,6 +7,7 @@ import { LinkPending } from "@/components/navigation/LinkPending";
 import { PendingLink } from "@/components/navigation/PendingLink";
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 import type { HomeTracks } from "@/lib/catalog/home";
+import type { LibraryCounts } from "@/lib/catalog/libraryCounts";
 import type { HomeRole } from "@/lib/catalog/roles";
 import { trackIdentityOfHref } from "@/lib/catalog/trackFamily";
 import { PREFETCH_PRIMARY } from "@/lib/primary-navigation";
@@ -149,8 +150,10 @@ function Figure({ value }: { value: string }) {
    );
 }
 
-/** The four existing stats, in their own band after the Tracks (spec S6-HOME-1); wording is unchanged and the band says they are samples. */
-function StatsBand() {
+/** The library-inventory stats, in their own band after the Tracks (spec S6-HOME-1), with an adjacent note that they are not
+ * learner outcomes. The figures are the published catalog's own counts: a scan that never answered leaves no band rather
+ * than a number the catalog did not say. */
+function StatsBand({ counts }: { counts: LibraryCounts }) {
    return (
       <div data-nosnippet className="bg-background pt-12 pb-6 md:pt-16">
          <PageContainer>
@@ -158,10 +161,10 @@ function StatsBand() {
                <span className="rounded-full border border-gold/60 bg-gold/15 px-2.5 py-0.5 text-xs font-bold text-foreground">{STATS_DISCLOSURE.label}</span>
                {STATS_DISCLOSURE.text}
             </p>
-            <ul className="m-0 mx-auto grid max-w-4xl list-none grid-cols-2 gap-y-8 p-0 md:grid-cols-4">
-               {STATS.map(({ key, value, label }) => (
+            <ul className="m-0 mx-auto grid max-w-4xl list-none grid-cols-3 gap-y-8 p-0">
+               {STATS.map(({ key, label }) => (
                   <li key={key} className="flex cursor-default flex-col items-center gap-1.5 py-2 text-center md:border-l md:border-home-mist md:first:border-l-0">
-                     <Figure value={value} />
+                     <Figure value={String(counts[key])} />
                      <span className="font-mono text-[11px]/3.5 tracking-[0.08em] text-muted-foreground uppercase">{label}</span>
                   </li>
                ))}
@@ -504,26 +507,33 @@ export function HomeContent({
    freeChapterPending = false,
    roles = [],
    continueCard = null,
+   nextUp = null,
+   libraryCounts = null,
 }: {
    tracks: HomeTracks;
-   /** The signed-in way back into a Lesson (FE-3 §5.2), between the hero and the Tracks. */
+   /** The signed-in way back into a Lesson (FE-3 §5.2), in the private area between the hero and the Tracks. */
    continueCard?: ReactNode;
+   /** The signed-in S7 next-practice island, immediately after the hero and before the public Tracks. */
+   nextUp?: ReactNode;
    /** Roles with at least one published item; empty hides the strip. */
    roles?: HomeRole[];
    freeChapterHref: string | null;
    /** The free-chapter read is still outstanding: its slot is held, nothing is claimed about the Lesson. */
    freeChapterPending?: boolean;
+   /** The published catalog's inventory counts; null when the scan did not answer, which omits every library number. */
+   libraryCounts?: LibraryCounts | null;
 }) {
    return (
       <>
          <main data-home className={HOME_FONT_VARIABLES}>
             <Hero freeChapterHref={freeChapterHref} freeChapterPending={freeChapterPending} refreshFreeChapter={tracks.status !== "pending"} />
+            {nextUp}
             {continueCard}
             <Tracks tracks={tracks} />
             <Roles roles={roles} />
-            <StatsBand />
+            {libraryCounts ? <StatsBand counts={libraryCounts} /> : null}
             <Knowledge />
-            <Testimonials />
+            <Testimonials libraryCounts={libraryCounts} />
             <Pricing />
             <Faq tracks={tracks} />
             <Closing />

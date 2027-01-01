@@ -16,6 +16,13 @@ describe("matchProblems", () => {
       expect(matchProblems(INDEX, "feed ads")).toEqual([]);
    });
 
+   it("never matches on the internal practice tags, which are not topics a reader can search", () => {
+      const tagged = [meta("feed-ranking", { title: "Design a Feed Ranker", tags: ["practice-ready", "practice-ai-ready", "ranking"] })];
+      expect(matchProblems(tagged, "practice ready")).toEqual([]);
+      expect(matchProblems(tagged, "practice-ai-ready")).toEqual([]);
+      expect(matchProblems(tagged, "ranking").map(({ href }) => href)).toEqual(["/problems/feed-ranking"]);
+   });
+
    it("returns the whole list for a blank term", () => {
       expect(matchProblems(INDEX, "   ")).toEqual(INDEX);
    });

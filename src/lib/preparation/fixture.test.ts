@@ -42,10 +42,10 @@ describe("the synthetic preparation fixture", () => {
 
    it("the repository hands out the fixture shapes for the active learner and the new learner's own answers for the new one", async () => {
       const repository = fixturePreparationRepository();
-      expect(await repository.readProfile()).toBe(FIXTURE_PROFILE);
-      expect(await repository.readProgress()).toBe(FIXTURE_PROGRESS);
+      expect(await repository.readProfile()).toEqual(FIXTURE_PROFILE);
+      expect(await repository.readProgress()).toEqual(FIXTURE_PROGRESS);
       const fresh = fixturePreparationRepository("new");
-      expect(await fresh.readProgress()).toBe(EMPTY_PROGRESS);
+      expect(await fresh.readProgress()).toEqual(EMPTY_PROGRESS);
       expect((await fresh.readProfile()).target_role).toBeNull();
       expect((await fresh.readPlan()).days_out[0].entries).toEqual([]);
       expect((await fresh.readNextProblems()).evidence_state).toBe("not_enough_evidence");
@@ -85,6 +85,11 @@ describe("the wire guards", () => {
          items: [{ ...FIXTURE_NEXT_PROBLEMS.items[0], reasons: [{ code: "invented_reason" }] }],
       };
       expect(isNextProblems(bad)).toBe(false);
+      const emptyWeakLabel = {
+         ...FIXTURE_NEXT_PROBLEMS,
+         items: [{ ...FIXTURE_NEXT_PROBLEMS.items[0], reasons: [{ code: "weak_dimension_evidence", label: "" }] }],
+      };
+      expect(isNextProblems(emptyWeakLabel)).toBe(false);
       const badRef = {
          ...FIXTURE_NEXT_PROBLEMS,
          items: [{ ...FIXTURE_NEXT_PROBLEMS.items[0], resource: { kind: "catalog_item", id: "x", schema_version: "in.prep-resource/2" } }],

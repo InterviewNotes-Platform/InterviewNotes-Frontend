@@ -2,7 +2,7 @@ import "server-only";
 import type { ArchitectureInteractionView, Scene, SceneEdge } from "@/components/learning/sceneTypes";
 import { placeChips, type ChipPlacement, type ChipRequest } from "./chips";
 import { computeFlowLayout, mainPathEdgeIds, type FlowEdgeRoute, type FlowLayout, type LayoutPoint } from "./layout";
-import { flowNodeKind, wrapLabel } from "./labels";
+import { estimateBoldLineWidth, flowNodeKind, lineRooms, wrapLabel } from "./labels";
 export { wrapLabel } from "./labels";
 import { routeOrthogonal } from "./router";
 
@@ -17,6 +17,13 @@ export interface FlowBoxModel {
    nodeId: string;
    label: string;
    labelLines: string[];
+   /**
+    * Per line, the width the renderer must hold the line to, or null when the line fits on its own. A lit
+    * node's label renders at weight 600 without re-wrapping, and the bolder glyphs advance wider than the
+    * weight-500 box geometry — so a line whose bold width would cross the outline carries its room here and
+    * the renderer holds the line to it. Lines that fit either way stay null and render untouched.
+    */
+   labelLineCaps: (number | null)[];
    kind: "component" | "data_store" | "actor" | "outside";
    x: number;
    y: number;
@@ -59,6 +66,9 @@ export interface FlowScenarioModel {
    title: string;
    kind: "normal_flow" | "failure_drill" | "recovery";
    steps: FlowStepModel[];
+   /** The complete authored plain-text row for each step, keyed by step ID (contract v0 §8). Optional only
+       for hand-built test models; served scenarios narrow with their exact text rows or fall back statically. */
+   textByStepId?: Record<string, string>;
 }
 
 /** One what-if question: a non-default stop, with its authored exact-combination outcome row (§6c item 3). */
@@ -313,7 +323,11 @@ export async function buildFlowDiagramModel(view: ArchitectureInteractionView): 
    const boxes: FlowBoxModel[] = layout.boxes.map((box) => {
       const node = scene.nodes.find((candidate) => candidate.node_id === box.nodeId)!;
       const kind = flowNodeKind(node);
-      return { nodeId: box.nodeId, label: node.label, labelLines: wrapLabel(node.label).lines, kind, x: box.x, y: box.y, width: box.width, height: box.height };
+      const labelLines = wrapLabel(node.label).lines;
+      const geometry = { kind, x: box.x, y: box.y, width: box.width, height: box.height };
+      const rooms = lineRooms(geometry, labelLines.length);
+      const labelLineCaps = labelLines.map((line, index) => (estimateBoldLineWidth(line) > rooms[index] ? Math.floor(rooms[index]) : null));
+      return { nodeId: box.nodeId, label: node.label, labelLines, labelLineCaps, kind, x: box.x, y: box.y, width: box.width, height: box.height };
    });
    const neighboursOf = new Map<string, Set<string>>();
    for (const edge of scene.edges) {
@@ -354,12 +368,14 @@ export async function buildFlowDiagramModel(view: ArchitectureInteractionView): 
    })();
    // §6c: every normal-flow scenario becomes a How-it-works item, every drill and recovery a breaks item,
    // in authored order; the default render rides the first normal-flow scenario exactly as before.
+   const textByStepIdFor = (scenarioId: string) =>
+      Object.fromEntries((view.text_equivalent ?? []).filter((row) => row.scenario_id === scenarioId).map((row) => [row.step_id, row.body]));
    const howItWorks: FlowScenarioModel[] = (view.scenarios ?? [])
       .filter((candidate) => candidate.kind === "normal_flow")
-      .map((candidate) => ({ scenarioId: candidate.scenario_id, title: candidate.title, kind: candidate.kind, steps: stepModelsFor(candidate, edgeModels, layout.boxes, sceneEdgesById) }));
+      .map((candidate) => ({ scenarioId: candidate.scenario_id, title: candidate.title, kind: candidate.kind, steps: stepModelsFor(candidate, edgeModels, layout.boxes, sceneEdgesById), textByStepId: textByStepIdFor(candidate.scenario_id) }));
    const breaks: FlowScenarioModel[] = (view.scenarios ?? [])
       .filter((candidate) => candidate.kind === "failure_drill" || candidate.kind === "recovery")
-      .map((candidate) => ({ scenarioId: candidate.scenario_id, title: candidate.title, kind: candidate.kind, steps: stepModelsFor(candidate, edgeModels, layout.boxes, sceneEdgesById) }));
+      .map((candidate) => ({ scenarioId: candidate.scenario_id, title: candidate.title, kind: candidate.kind, steps: stepModelsFor(candidate, edgeModels, layout.boxes, sceneEdgesById), textByStepId: textByStepIdFor(candidate.scenario_id) }));
    // The default render reuses the scenario arrays themselves — never a fresh stepModelsFor copy — so
    // every chip object in the model is exactly one object: the canvas normalization below measures and
    // shifts each chip once, and a second scenario's or a drill's chips cannot drift out of the canvas

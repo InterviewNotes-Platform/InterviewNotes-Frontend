@@ -55,7 +55,7 @@ async function loadFakes() {
    const out = mkdtempSync(join(tmpdir(), "p9-t13-fakes-"));
    const file = join(out, "fakes.mjs");
    await build({
-      stdin: { contents: `export * from "./src/lib/practice-workspace/fakeApi"; export * from "./src/lib/practice-workspace/fakeAttempts"; export { PRACTICE_TERMS_VERSION } from "./src/lib/practice-terms";`, resolveDir: ROOT, loader: "ts" },
+      stdin: { contents: `export * from "./src/lib/practice-workspace/fakeApi"; export * from "./src/lib/practice-workspace/fakeAttempts"; export * from "./src/lib/practice-graph/fakeDiagram"; export { PRACTICE_TERMS_VERSION, PRACTICE_AI_TERMS_VERSION } from "./src/lib/practice-terms";`, resolveDir: ROOT, loader: "ts" },
       bundle: true,
       format: "esm",
       platform: "node",
@@ -80,7 +80,8 @@ function makeServer(fakes, options = {}) {
    const api = fakes.createFakePracticeApi();
    const own = api.signIn("learner");
    const problems = { ...fakes.FAKE_PROBLEMS, [READER]: { ...fakes.FAKE_PROBLEMS[SD], contentId: READER, seniorities: ["senior", "staff"] } };
-   const store = fakes.installFakeAttempts(api, { problems, consent: options.consent ?? { requiredVersion: fakes.PRACTICE_TERMS_VERSION, accepted: false } });
+   const { consent, ...attemptOptions } = options;
+   const store = fakes.installFakeAttempts(api, { ...attemptOptions, problems, consent: consent ?? { requiredVersion: fakes.PRACTICE_TERMS_VERSION, accepted: false } });
    const log = [];
    const state = { offline: false };
    async function handle(route) {
@@ -97,8 +98,8 @@ function makeServer(fakes, options = {}) {
       return route.fulfill({ status: response.status, headers: { ...CORS, "content-type": "application/json" }, body: await response.text() });
    }
    /** Make an attempt directly in the service, as the learner. */
-   async function seed(contentId, seniority, key) {
-      const response = await api.fetch(`${API}/me/practice/attempts`, { method: "POST", headers: { Authorization: `Bearer ${own}`, "Idempotency-Key": key }, body: JSON.stringify({ content_id: contentId, mode: "self", target_seniority: seniority }) });
+   async function seed(contentId, seniority, key, extra = {}) {
+      const response = await api.fetch(`${API}/me/practice/attempts`, { method: "POST", headers: { Authorization: `Bearer ${own}`, "Idempotency-Key": key }, body: JSON.stringify({ content_id: contentId, mode: "self", target_seniority: seniority, ...extra }) });
       return (await response.json()).id;
    }
    return { api, store, log, state, handle, seed };
@@ -217,13 +218,15 @@ async function audit(page, label, viewport) {
    check(`${label}: no horizontal page overflow`, !(await overflows(page)));
    const violations = await axeScan(page);
    check(`${label}: axe finds no WCAG A/AA violation`, violations.length === 0, violations.join(", "));
-   // Touch targets: every visible practice control is at least 44 px tall. Links flowing inline in prose are excepted
+   // Touch targets: every visible practice control is at least 44 px tall. Visually-hidden-until-focused skip links
+   // (the sr-only clip) are not touch targets at all in that state — excluded by their clip, their focused size is what
+   // the learner meets. Links flowing inline in prose are excepted
    // (the WCAG inline-text exception); the contract names 44 px targets in the Outline, not every prose link. React Flow's
    // library chrome (zoom buttons, the licence-required attribution link) is not a practice control — the same exclusion
    // practice-graph.smoke.mjs already measures by.
    const small = await page.evaluate(() =>
       [...document.querySelectorAll("[data-practice-workspace] :is(button, select, a[href], summary), [data-practice-card] :is(button, a[href]), [role=dialog] :is(button, a[href], label)")]
-         .filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== "hidden" && !(el.tagName === "A" && el.closest("p") && getComputedStyle(el).display === "inline") && !el.closest("header[class*=sticky]")?.hasAttribute("data-site-header") && !el.closest("[data-site-nav], nav[aria-label=Primary], footer") && !el.closest(".react-flow__controls, .react-flow__attribution"))
+         .filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== "hidden" && getComputedStyle(el).clip === "auto" && getComputedStyle(el).clipPath === "none" && !(el.tagName === "A" && el.closest("p") && getComputedStyle(el).display === "inline") && !el.closest("header[class*=sticky]")?.hasAttribute("data-site-header") && !el.closest("[data-site-nav], nav[aria-label=Primary], footer") && !el.closest(".react-flow__controls, .react-flow__attribution"))
          .map((el) => ({ name: (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 30), h: Math.round(el.getBoundingClientRect().height) }))
          .filter((item) => item.h < 44)
    );
@@ -273,6 +276,17 @@ async function entryFlow(browser, fakes, viewport, scheme) {
 }
 
 // --- scenario 2: the workspace at one width ---
+// In the strip range of 768 to 1279 px the margin starts folded (contract §5.1) on every fresh load: open it as the learner would.
+// The board is a lazy chunk — wait for the margin aside itself before judging the fold state, otherwise the
+// strip does not exist yet and the open click never happens.
+async function openTheMargin(page) {
+   await page.locator("aside[aria-label='Notes in the margin']").first().waitFor({ timeout: 30000 });
+   const opener = page.getByRole("button", { name: "Open the margin" });
+   if ((await opener.count()) === 0) return false;
+   await opener.first().click();
+   return true;
+}
+
 async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
    const label = `workspace ${viewport.width} ${scheme}`;
    const { server, context, page, problems } = await newPage(browser, fakes, viewport, scheme, { consent: { requiredVersion: fakes.PRACTICE_TERMS_VERSION, accepted: true } });
@@ -283,6 +297,11 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
    await page.getByRole("heading", { level: 1, name: "Frame" }).waitFor({ timeout: 60000 });
    check(`${label}: the page really is ${scheme}`, (await page.evaluate(() => document.documentElement.classList.contains("dark"))) === (scheme === "dark"));
 
+   // In the strip range the margin starts folded (contract §5.1): open it once, as the learner would.
+   if (await openTheMargin(page)) {
+      check(`${label}: the folded margin opens and keeps its strip open state`, (await page.getByRole("button", { name: "Fold the margin" }).count()) === 1);
+   }
+
    // Typing saves and the status says so only afterwards.
    const restate = page.getByRole("textbox", { name: "Restate the task" });
    await restate.fill("A batch pipeline that extracts attributes from listings.");
@@ -290,6 +309,17 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
    await page.getByText("Saved", { exact: true }).waitFor({ timeout: 8000 });
    check(`${label}: after 1.5 s the text is saved on the server`, server.store.stage(sd, "frame").fields.restate_task === "A batch pipeline that extracts attributes from listings.");
    check(`${label}: nothing the learner typed is in the URL, storage or cookies`, await page.evaluate(() => !location.href.includes("batch") && !JSON.stringify({ ...localStorage, ...sessionStorage }).includes("batch") && !document.cookie.includes("batch")));
+
+   // A long unbroken written line must never stretch the margin's Notes list past the panel: the textarea the learner types
+   // into stays inside it. (Regression: the untemplated grid let the truncated preview lines size the column to max-content.)
+   await restate.fill(`x${"ab".repeat(600)}`);
+   const geometry = await page.evaluate(() => {
+      const panel = document.querySelector("[data-margin-panel]")?.getBoundingClientRect();
+      const area = document.querySelector("[data-margin-panel] textarea")?.getBoundingClientRect();
+      return panel && area ? { panelRight: panel.right, areaRight: area.right, areaWidth: area.width, panelWidth: panel.width } : null;
+   });
+   check(`${label}: a long written line never stretches the textarea past the margin panel`, geometry !== null && geometry.areaRight <= geometry.panelRight + 1 && geometry.areaWidth <= geometry.panelWidth, JSON.stringify(geometry));
+   await restate.fill("A batch pipeline that extracts attributes from listings.");
    if (viewport.width === 1280 && scheme === "light") await shot(page, "P9-T13-workspace-frame-light-1280");
    if (viewport.width === 1280 && scheme === "dark") await shot(page, "P9-T13-workspace-frame-dark-1280");
    if (viewport.width === 320 && scheme === "light") await shot(page, "P9-T13-workspace-phone-light-320");
@@ -302,24 +332,32 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
    check(`${label}: any stage opens at any time and the heading takes focus`, await page.getByRole("heading", { level: 1, name: "Design" }).evaluate((el) => el === document.activeElement));
    await audit(page, `${label} (Design)`, viewport);
 
-   // The brief, from this stage.
-   await page.getByRole("button", { name: "Brief" }).click();
-   const brief = page.getByRole("dialog");
+   // The brief, from this stage: a folding section of the page, not a dialog.
+   const briefToggle = page.getByRole("button", { name: /^The brief/ });
+   await briefToggle.click();
+   const brief = page.getByRole("region", { name: "The brief" });
    await brief.waitFor();
+   check(`${label}: the brief opens as a folding section`, (await briefToggle.getAttribute("aria-expanded")) === "true");
    await audit(page, `${label} (Brief)`, viewport);
-   await page.keyboard.press("Escape");
-   await brief.waitFor({ state: "detached" });
-   await page.waitForTimeout(200);
-   check(`${label}: Escape closes the brief and focus returns to it`, await page.getByRole("button", { name: "Brief" }).evaluate((el) => el === document.activeElement));
+   await briefToggle.click();
+   check(`${label}: the brief folds again and the toggle keeps focus`, (await briefToggle.getAttribute("aria-expanded")) === "false" && (await briefToggle.evaluate((el) => el === document.activeElement)));
 
    if (deep) {
       // Keyboard: Tab reaches the stage navigation and the fields in a sensible order, with a visible focus ring.
       await page.goto(`${APP}/practice/attempts/${sd}`);
       await page.getByRole("heading", { level: 1 }).waitFor();
+      await openTheMargin(page);
+      // Start the walk from the document top: clicking the margin opener leaves the browser's sequential
+      // focus navigation point inside the margin, where tabbing would resume. Focus the first focusable
+      // element instead, then walk forward — what a keyboard user who starts at the page top meets.
+      await page.evaluate(() => {
+         const first = [...document.querySelectorAll("button, a[href], input, select, textarea, summary, [tabindex]")].find((el) => !el.matches("[tabindex='-1']") && el.getBoundingClientRect().width >= 0 && getComputedStyle(el).visibility !== "hidden");
+         first?.focus();
+      });
       const order = [];
       const ringless = [];
       let controlsFocused = 0;
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 64; i++) {
          await page.keyboard.press("Tab");
          const focused = await page.evaluate(() => {
             const el = document.activeElement;
@@ -339,16 +377,18 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
          }
       }
       // The shared header has different numbers of visible controls at mobile and desktop widths. Keep the order assertion
-      // independent of that count: the brief control comes before the stage navigation, which comes before the first field.
-      const briefIndex = order.findIndex((name) => /Brief/.test(name));
+      // independent of that count. In the approved margin arrangement the stage navigation comes before the folding brief
+      // section, which comes before the first field's entry in the margin.
+      const briefIndex = order.findIndex((name) => /brief/i.test(name));
       const stageIndex = order.findIndex((name) => /Frame|Requirements|Design/.test(name));
       const fieldIndex = order.findIndex((name) => /batch pipeline/i.test(name));
-      check(`${label}: Tab walks the header, stage navigation and fields`, briefIndex >= 0 && stageIndex > briefIndex && fieldIndex > stageIndex, order.join(" > "));
+      check(`${label}: Tab walks the header, stage navigation and fields`, briefIndex >= 0 && stageIndex >= 0 && stageIndex < briefIndex && fieldIndex > briefIndex, order.join(" > "));
       check(`${label}: every focused control shows a focus ring`, controlsFocused >= 3 && ringless.length === 0, ringless.join(" | "));
 
       // ML Reasoning right after Design for an ML Problem.
       await page.goto(`${APP}/practice/attempts/${ml}`);
       await page.getByRole("heading", { level: 1, name: "Frame" }).waitFor();
+      await openTheMargin(page);
       const narrow = viewport.width < 768;
       const stages = narrow
          ? await page.locator("#practice-stage-select option").evaluateAll((options) => options.map((option) => option.textContent.replace(/^\d+ of \d+ · /, "").replace(/ \(.*$/, "")))
@@ -365,6 +405,8 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
       // Hints and clarifications in Frame.
       await page.goto(`${APP}/practice/attempts/${sd}`);
       await page.getByRole("heading", { level: 1, name: "Frame" }).waitFor();
+      await openTheMargin(page);
+      await page.getByRole("button", { name: /^Hints and guidance/ }).click();
       await page.getByRole("button", { name: "Show a hint" }).click();
       await page.getByText("Synthetic hint 1: what is the unit of work?").waitFor();
       check(`${label}: a hint appears only on request and the next one stays hidden`, (await page.getByText("Synthetic hint 2").count()) === 0);
@@ -372,6 +414,7 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
 
       // A conflict, offline and the ended attempt.
       server.store.writeElsewhere(sd, "frame", { restate_task: "Another device wrote this." });
+      await page.getByRole("button", { name: /^Restate the task/ }).click();
       await page.getByRole("textbox", { name: "Restate the task" }).fill("The learner's own version.");
       const conflict = page.getByRole("group", { name: "This stage was changed somewhere else" });
       await conflict.waitFor({ timeout: 10000 });
@@ -383,6 +426,8 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
       check(`${label}: Combine kept both versions on the server`, /^The learner's own version\.\n\nAnother device wrote this\./.test(server.store.stage(sd, "frame").fields.restate_task));
 
       server.state.offline = true;
+      // The margin keeps one entry open at a time: open the field's entry before writing in it.
+      await page.getByRole("button", { name: /^Assumptions/ }).click();
       await page.getByRole("textbox", { name: "Assumptions" }).fill("Ten thousand listings an hour.");
       await page.locator("[data-slot=save-status]").getByText(/Not saved/).waitFor({ timeout: 8000 });
       check(`${label}: offline the text stays and the status says Not saved`, (await page.getByRole("textbox", { name: "Assumptions" }).inputValue()) === "Ten thousand listings an hour." && (await page.getByRole("button", { name: "Retry saving" }).count()) === 1);
@@ -401,10 +446,28 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
       await audit(page, `${label} (history)`, viewport);
       await page.getByRole("link", { name: /Resume/ }).click();
       await page.getByRole("heading", { level: 1 }).waitFor();
+      await openTheMargin(page);
       check(`${label}: Resume opens the saved attempt with its saved text`, (await page.getByRole("textbox", { name: "Restate the task" }).inputValue()).includes("The learner's own version."));
 
       // An ended attempt opens read-only.
       await page.goto(`${APP}/practice/attempts/${ml}`);
+      await page.getByRole("heading", { level: 1, name: "After this attempt" }).waitFor();
+      const pre051Drafts = viewport.width === 320 && scheme === "dark";
+      if (pre051Drafts) await fetch(`${API}/__preparation?drafts=pre051`, { method: "PUT" });
+      await page.getByRole("button", { name: "Fairly" }).click();
+      await page.getByText("Saved. Tap another to change it.", { exact: true }).waitFor();
+      await page.getByLabel(/What went wrong/).fill("Harness mistake after reveal");
+      await page.getByLabel(/^Topics/).fill("failures");
+      await page.getByLabel(/Next time I will/).fill("Harness next step.");
+      if (pre051Drafts) {
+         await page.waitForTimeout(850);
+         check(`${label}: a server without mistake drafts keeps the typed text`, (await page.getByLabel(/What went wrong/).inputValue()) === "Harness mistake after reveal");
+      }
+      await page.getByRole("button", { name: "Save mistake" }).click();
+      await page.getByText("Back tomorrow", { exact: true }).waitFor();
+      if (pre051Drafts) await fetch(`${API}/__preparation?drafts=current`, { method: "PUT" });
+      check(`${label}: the after-attempt reflection saves confidence and one linked mistake`, true);
+      await page.getByRole("button", { name: "Your work and the reference" }).click();
       await page.getByRole("heading", { level: 1, name: "Your work and the reference" }).waitFor();
       check(`${label}: an ended attempt opens its read-only review`, (await page.getByText("Ended by revealing the reference", { exact: true }).count()) === 1 && (await page.getByRole("textbox").count()) === 0);
       await page.getByRole("button", { name: "Summary", exact: true }).click();
@@ -451,6 +514,156 @@ async function workspaceFlow(browser, fakes, viewport, scheme, deep) {
    check(`${label}: no console error, warning or uncaught error`, problems.length === 0, problems.join(" | "));
 }
 
+// --- scenario: the interview format (screen 7) ---
+// The card offers the choice, the wire carries it exactly as the contract has it, and the workspace runs the
+// server-derived clock with the authored aids closed — end to end in a browser, once per width.
+async function interviewFlow(browser, fakes, viewport) {
+   const label = `interview ${viewport.width}`;
+   const { server, context, page, problems } = await newPage(browser, fakes, viewport, "light");
+   await page.goto(`${APP}/problems/p4-sd-complete`);
+   const card = page.locator("[data-practice-card]");
+   await card.waitFor({ timeout: 60000 });
+   await card.getByRole("radio", { name: "Senior" }).check();
+   await card.getByRole("button", { name: /Interview/ }).click();
+   check(`${label}: the interview length choice appears only with the format`, (await card.getByRole("group", { name: "Choose the interview length in minutes" }).count()) === 1);
+   await card.getByRole("button", { name: "45 min" }).click();
+   // The start control is inert until the open-attempt read answers — a click before then is correctly swallowed.
+   const interviewStart = card.getByRole("button", { name: "Start practice" });
+   await page.waitForFunction(() => !document.querySelector("[data-practice-card] button[aria-disabled='true']"), null, { timeout: 30000 });
+   await interviewStart.click();
+   await card.getByRole("button", { name: "Accept and start" }).click();
+   await page.waitForURL(/\/practice\/attempts\/[0-9a-f-]{36}$/, { timeout: 30000 });
+   const posts = server.log.filter((entry) => entry === "POST /me/practice/attempts");
+   check(`${label}: exactly one attempt is created`, posts.length === 1);
+   await page.getByRole("heading", { level: 1, name: "Frame" }).waitFor({ timeout: 60000 });
+   const clock = page.getByRole("timer");
+   await clock.waitFor();
+   const firstRead = await clock.textContent();
+   check(`${label}: the clock counts whole minutes down from the chosen length`, /^(45|44) min left$/.test(firstRead ?? ""), firstRead ?? "");
+   check(`${label}: the header names the interview`, (await page.getByText("Interview", { exact: true }).count()) >= 1);
+   check(`${label}: no time-up note while time remains`, (await page.getByText(/Nothing is lost/).count()) === 0);
+   check(`${label}: the quiet line warns that the task may change`, (await page.getByText("The task may change part-way. You get no extra time.").count()) === 1);
+   // The aids stay closed: opening the margin's guide entry must show the closed lines, never a hint or reveal control.
+   await openTheMargin(page);
+   await page.getByRole("button", { name: /Hints and guidance/ }).click();
+   await page.getByText("In an interview the hints stay closed, exactly as they would with a real interviewer watching the clock.").waitFor();
+   check(`${label}: no hint-taking control exists in an interview`, (await page.getByRole("button", { name: /Show a hint|Show the next hint/ }).count()) === 0);
+   check(`${label}: no answer reveal exists in an interview`, (await page.getByRole("button", { name: /Reveal the answer/ }).count()) === 0);
+   check(`${label}: the assumption recorder stays open as learner work`, (await page.getByRole("button", { name: "Record this assumption" }).count()) === 1);
+   if (viewport.width === 1280) await shot(page, "P9-interview-workspace-light-1280");
+   if (viewport.width === 320) await shot(page, "P9-interview-workspace-light-320");
+   await audit(page, `${label} (interview workspace)`, viewport);
+   await context.close();
+   check(`${label}: no console error, warning or uncaught error`, problems.length === 0, problems.join(" | "));
+}
+
+
+// --- scenario: the open AI panel stays underneath the sticky stage bar while the page scrolls ---
+async function aiOverlayFlow(browser, fakes, viewport) {
+   const label = `ai overlay ${viewport.width}`;
+   const { server, context, page, problems } = await newPage(browser, fakes, viewport, "light", {
+      consent: { requiredVersion: fakes.PRACTICE_TERMS_VERSION, accepted: true },
+      ai: { available: true, consentRequiredVersion: fakes.PRACTICE_AI_TERMS_VERSION, consentAccepted: true },
+   });
+   const id = await server.seed(READER, "senior", `ai-overlay-${viewport.width}`, { mode: "ai" });
+   await page.goto(`${APP}/practice/attempts/${id}`);
+   await page.getByRole("heading", { level: 1, name: "Frame" }).waitFor({ timeout: 60000 });
+   await page.getByRole("button", { name: "Check board (AI)" }).click();
+   await page.locator("#ai-critique-panel").waitFor({ timeout: 30000 });
+   const max = await page.evaluate(() => {
+      const scroller = document.scrollingElement || document.documentElement;
+      return Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+   });
+   const overlap = [];
+   const covered = [];
+   const disjoint = [];
+   for (let step = 0; step <= 24; step += 1) {
+      const target = Math.round((max * step) / 24);
+      const hit = await page.evaluate(async (scrollTarget) => {
+         const header = document.querySelector("[data-practice-workspace] header");
+         const panel = document.getElementById("ai-critique-panel");
+         const scroller = document.scrollingElement || document.documentElement;
+         scroller.scrollTop = scrollTarget;
+         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+         if (!header || !panel) return { missing: true, scroll: scroller.scrollTop };
+         const hb = header.getBoundingClientRect();
+         const pb = panel.getBoundingClientRect();
+         const left = Math.max(hb.left, pb.left);
+         const right = Math.min(hb.right, pb.right);
+         const top = Math.max(hb.top, pb.top);
+         const bottom = Math.min(hb.bottom, pb.bottom);
+         if (right - left < 4 || bottom - top < 4) return { missing: false, disjoint: true, scroll: scroller.scrollTop, panelTop: pb.top, panelBottom: pb.bottom, headerTop: hb.top, headerBottom: hb.bottom };
+         const x = left + (right - left) / 2;
+         const y = top + (bottom - top) / 2;
+         const at = document.elementFromPoint(x, y);
+         return { missing: false, disjoint: false, scroll: scroller.scrollTop, x: Math.round(x), y: Math.round(y), panel: panel.contains(at), header: header.contains(at), cover: (at?.textContent || at?.tagName || "nothing").trim().slice(0, 50), panelTop: pb.top, panelBottom: pb.bottom, headerTop: hb.top, headerBottom: hb.bottom };
+      }, target);
+      if (hit.disjoint) {
+         disjoint.push(hit);
+         continue;
+      }
+      overlap.push(hit);
+      if (hit.panel) covered.push(hit);
+   }
+   const layering = { max, overlap, covered, disjoint: disjoint.slice(0, 3), missing: overlap.some((hit) => hit.missing) };
+   check(`${label}: the scroll sweep crosses the sticky stage bar`, layering.max > 0 && layering.overlap.length > 0, JSON.stringify({ max: layering.max, overlap: layering.overlap.length, disjoint: layering.disjoint }));
+   check(`${label}: the open AI panel never paints over the stage bar`, layering.covered.length === 0, JSON.stringify(layering.covered.slice(0, 3)));
+   if (viewport.width === 1280) await shot(page, "P9-ai-overlay-stage-bar-light-1280");
+   await context.close();
+   check(`${label}: no console error, warning or uncaught error`, problems.length === 0, problems.join(" | "));
+}
+
+// --- scenario: the changed constraint (screen 7) ---
+// A seeded interview is aged server-side past the release point before the page ever opens: the driver's first read
+// already owes the release, and the browser shows what the learner sees — the row, the bar, the before view, the
+// finish-stop — without any harness-only fast-forward inside the page.
+async function changedConstraintFlow(browser, fakes, viewport) {
+   const label = `changed constraint ${viewport.width}`;
+   const { server, context, page, problems } = await newPage(browser, fakes, viewport, "light", { consent: { requiredVersion: fakes.PRACTICE_TERMS_VERSION, accepted: true } });
+   const id = await server.seed(READER, "senior", `cc-${viewport.width}`, { practice_format: "interview", time_limit_minutes: 30 });
+   // A small drawing and a frame word, both written before the change lands, so the before view has frozen work to show.
+   fakes.installFakeDiagram(server.api, server.store).writeElsewhere(id, () => ({
+      schema: "in.arch-graph/1",
+      nodes: [
+         { id: "n_00000000000000000000000000", type: "service", label: "API" },
+         { id: "n_00000000000000000000000001", type: "queue", label: "Queue" },
+      ],
+      edges: [{ id: "e_00000000000000000000000000", from: "n_00000000000000000000000000", to: "n_00000000000000000000000001", kind: "async_message" }],
+      boundaries: [],
+   }));
+   await server.api.fetch(`${API}/me/practice/attempts/${id}/stages/frame`, { method: "PATCH", headers: { Authorization: "Bearer fake-token-learner" }, body: JSON.stringify({ set_fields: { task: "Design the search ranking service." }, version: 1 }) });
+   // Twenty-one minutes of active time gone in a thirty-minute interview: the release was due at twenty.
+   server.store.ageAttempt(id, 21 * 60_000);
+   await page.goto(`${APP}/practice/attempts/${id}`);
+   await page.getByRole("heading", { level: 1, name: "Frame" }).waitFor({ timeout: 60000 });
+   const question = page.getByText(/Synthetic changed constraint/);
+   await question.first().waitFor({ timeout: 30000 });
+   check(`${label}: the release fired exactly once`, server.log.filter((entry) => entry === "POST /me/practice/attempts/" + id + "/changed-constraint/release").length === 1, server.log.filter((entry) => entry.includes("changed-constraint")).join(" | "));
+   check(`${label}: the change row carries the whole question under the brief`, (await question.count()) >= 1);
+   check(`${label}: the arrival bar is up with Got it`, (await page.getByRole("button", { name: "Got it" }).count()) >= 1);
+   if (viewport.width === 1280) await shot(page, "P9-changed-constraint-arrival-light-1280");
+   if (viewport.width === 320) await shot(page, "P9-changed-constraint-arrival-light-320");
+   await page.getByRole("button", { name: "Got it" }).first().click();
+   await page.waitForTimeout(300);
+   check(`${label}: Got it puts the bar away calmly`, (await page.getByRole("button", { name: "Got it" }).count()) === 0);
+   // The before view: read-only, with the frozen words, and Back to now returns.
+   await page.getByRole("button", { name: "See before" }).first().click();
+   await page.getByText("From before the change. You can look, not edit.").waitFor({ timeout: 30000 });
+   await page.locator(".react-flow").first().waitFor({ timeout: 60000 });
+   check(`${label}: the before view shows the frozen words`, (await page.getByText("Design the search ranking service.").count()) >= 1);
+   check(`${label}: the before view draws the frozen parts`, (await page.locator(".react-flow__node").count()) >= 2, `nodes: ${await page.locator(".react-flow__node").count()}`);
+   check(`${label}: the live workspace is not inside the before view`, (await page.getByRole("heading", { level: 1, name: "Frame" }).count()) === 0);
+   if (viewport.width === 1280) await shot(page, "P9-changed-constraint-before-light-1280");
+   if (viewport.width === 320) await shot(page, "P9-changed-constraint-before-light-320");
+   await audit(page, `${label} (before view)`, viewport);
+   await page.getByRole("button", { name: "Back to now" }).first().click();
+   await page.getByRole("heading", { level: 1, name: "Frame" }).waitFor({ timeout: 30000 });
+   check(`${label}: Back to now returns to the live workspace`, true);
+   await audit(page, `${label} (workspace after release)`, viewport);
+   await context.close();
+   check(`${label}: no console error, warning or uncaught error`, problems.length === 0, problems.join(" | "));
+}
+
 async function run() {
    const fakes = await loadFakes();
    start("node", ["tests/e2e/catalog/fake-api.mjs", String(API_PORT), String(AUTH_PORT)], {});
@@ -468,12 +681,29 @@ async function run() {
    await Promise.all([waitFor(`${API}/health`), waitFor(`${APP}/login`)]);
 
    const browser = await chromium.launch();
+   // Each scenario is independent: a harness death in one is recorded with its name and the rest still run, so a
+   // failure in one flow can never mask the evidence of every later one.
+   const scenarios = [
+      ["entry 1280 light", () => entryFlow(browser, fakes, { width: 1280, height: 900 }, "light")],
+      ["entry 320 light", () => entryFlow(browser, fakes, { width: 320, height: 700 }, "light")],
+      ...WIDTHS.map((width) => [`workspace ${width} light`, () => workspaceFlow(browser, fakes, { width, height: width === 320 ? 700 : 900 }, "light", true)]),
+      ["workspace 1280 dark", () => workspaceFlow(browser, fakes, { width: 1280, height: 900 }, "dark", true)],
+      ["workspace 320 dark", () => workspaceFlow(browser, fakes, { width: 320, height: 700 }, "dark", false)],
+      ["interview 1280 light", () => interviewFlow(browser, fakes, { width: 1280, height: 900 })],
+      ["interview 320 light", () => interviewFlow(browser, fakes, { width: 320, height: 700 })],
+      ["ai overlay 1280 light", () => aiOverlayFlow(browser, fakes, { width: 1280, height: 640 })],
+      ["changed constraint 1280 light", () => changedConstraintFlow(browser, fakes, { width: 1280, height: 900 })],
+      ["changed constraint 320 light", () => changedConstraintFlow(browser, fakes, { width: 320, height: 700 })],
+   ];
    try {
-      await entryFlow(browser, fakes, { width: 1280, height: 900 }, "light");
-      await entryFlow(browser, fakes, { width: 320, height: 700 }, "light");
-      for (const width of WIDTHS) await workspaceFlow(browser, fakes, { width, height: width === 320 ? 700 : 900 }, "light", true);
-      await workspaceFlow(browser, fakes, { width: 1280, height: 900 }, "dark", true);
-      await workspaceFlow(browser, fakes, { width: 320, height: 700 }, "dark", false);
+      for (const [name, scenario] of scenarios.filter(([name]) => !process.env.SMOKE_ONLY || process.env.SMOKE_ONLY.split(",").some((part) => name.includes(part)))) {
+         try {
+            await scenario();
+         } catch (error) {
+            console.log(`FAIL ${name} — harness: ${error.message}`);
+            failures.push(`${name} harness`);
+         }
+      }
    } finally {
       await browser.close();
    }

@@ -29,6 +29,39 @@ export interface CreateAttemptIn {
    content_id: string;
    mode: "self" | "ai";
    target_seniority: Seniority;
+   /** Omission means `guided`; after creation it never changes, because the allowed aids differ. */
+   practice_format?: PracticeFormat;
+   /** Required for interview, must be absent for guided; server bounds 5–240 minutes. */
+   time_limit_minutes?: number;
+   /** Mock-round activation: the round wrapper this attempt activates inside the same create transaction. */
+   preparation_mock_session_id?: string;
+}
+
+export type PracticeFormat = "guided" | "interview";
+
+/** The additive interview timer of an interview-format attempt, server time authoritative. Null on guided attempts. */
+export interface InterviewTimerOut {
+   time_limit_minutes: number;
+   started_at: string;
+   expires_at: string;
+   remaining_ms: number;
+   expired: boolean;
+   time_exceeded_at: string | null;
+   finished_over_time: boolean;
+   paused: boolean;
+   pause_started_at: string | null;
+   pause_maximum_end_at: string | null;
+   paused_ms: number;
+}
+
+
+/** Operational release timing of the one changed constraint; never the unreleased follow-up identity or count. */
+export interface ChangedConstraintOut {
+   state: "pending" | "released" | "unavailable";
+   release_after_ms: number;
+   due_in_ms: number | null;
+   released_at: string | null;
+   event_id: string | null;
 }
 
 export interface StageStatusOut {
@@ -127,6 +160,8 @@ export interface EvaluationEvidenceOut {
    show_in_answer?: ShowInAnswerLocator | null;
 }
 
+export type EvaluationSupport = "not_shown" | "no_help_used" | "before_help" | "after_help" | "both" | "not_known";
+
 /** M2: the learner-visible validated result of one rubric dimension. */
 export interface EvaluationDimensionOut {
    dimension_id: string;
@@ -134,6 +169,8 @@ export interface EvaluationDimensionOut {
    level: EvaluationLevel | null;
    reasoning: EvaluationReasoningOut;
    evidence: EvaluationEvidenceOut[];
+   /** Additive B1 support timing; absent only while an older backend revision is serving. */
+   support?: EvaluationSupport;
    open_questions: string[];
    comment: string;
    /** Additive §6.4: the pinned rubric unit's authored title; null when the pinned unit is missing,
@@ -182,6 +219,24 @@ export interface LevelCountsOut {
    unassessable: number;
 }
 
+/** Server-derived immutable assistance-event accounting for one evaluated attempt. Counts only. */
+export interface EvaluationAssistanceOut {
+   authored_hints: number;
+   model_nudges: number;
+   interviewer_replies: number;
+   stage_checks: number;
+   clarification_reveals: number;
+   adaptive_followups: number;
+}
+
+/** Fixed machine-readable evidence-family separation. Presentation may use the fact, never invent hidden material. */
+export interface EvaluationEvidenceProvenanceOut {
+   learner_sources: string[];
+   excluded_assistance_sources: string[];
+   excluded_non_evidence_sources: string[];
+   clarification_answers: string[];
+}
+
 /** M2: the current final-evaluation result body frozen by technical-practice decisions.md section 6.39,
     with the §6.60/§6.4 additive presentation fields. Each additive field is absent while an older backend
     revision is serving; the interface degrades to exactly the M2 surface then. */
@@ -206,6 +261,10 @@ export interface EvaluationResultOut {
    read_next?: EvaluationReferenceOut[];
    /** Additive §6.1: deterministic related-Problem practice recommendations; never model output. */
    practice_next?: EvaluationReferenceOut[];
+   /** Additive B1 facts; absent only while an older backend revision is serving. */
+   assistance?: EvaluationAssistanceOut;
+   evidence_provenance?: EvaluationEvidenceProvenanceOut;
+   finished_over_time?: boolean;
 }
 
 /** §7: one immutable generation in the owner-scoped evaluation history, newest first. */
@@ -228,6 +287,10 @@ export interface AttemptOut {
    content_id: string;
    category: "system_design" | "ml_system_design" | "low_level_design";
    mode: "self" | "ai";
+   /** Additive format and interview state; absent only while an older backend revision is serving, which serves guided-only. */
+   practice_format?: PracticeFormat;
+   timer?: InterviewTimerOut | null;
+   changed_constraint?: ChangedConstraintOut | null;
    target_seniority: Seniority;
    status: AttemptStatus;
    spine: Position[];
@@ -248,12 +311,18 @@ export interface AttemptListItem {
    id: string;
    content_id: string;
    mode: "self" | "ai";
+   /** Additive; absent only while an older backend revision is serving. */
+   practice_format?: PracticeFormat;
+   timer_expired?: boolean;
+   finished_over_time?: boolean;
    target_seniority: Seniority;
    status: AttemptStatus;
    stages_done: number;
    stages_total: number;
    updated_at: string;
    submitted_at: string | null;
+   /** Additive A-19 comparison metadata; absent only while an older backend revision is serving. */
+   rubric_version?: string | null;
 }
 
 export interface AttemptListPage {
@@ -696,9 +765,19 @@ export interface DiagramOut {
    tombstones: TombstoneOut[];
 }
 
+/** The frozen pre-release baseline (changed-constraint-baseline-read amendment): the drawing and the stage words
+    exactly as the release transaction captured them. Read-only learner data; immutable by construction. As with the
+    live read, the workspace only ever writes v1 graphs, so the baseline it ever meets is v1. */
+export interface ChangedConstraintBaselineOut {
+   graph: ArchGraph;
+   graph_hash: string;
+   topology_hash: string;
+   stage_fields: Partial<Record<Position, Record<string, string>>>;
+}
+
 // --- Export lines (G-09): `{type, data}` per NDJSON line; each `data` is an allowlist of the learner's own data ---
 
-export type ExportRecordType = "attempt" | "stage_work" | "diagram" | "diagram_snapshot" | "inventory_snapshot" | "submission_snapshot" | "event" | "feedback" | "self_review" | "preference" | "consent";
+export type ExportRecordType = "attempt" | "stage_work" | "diagram" | "diagram_snapshot" | "inventory_snapshot" | "submission_snapshot" | "event" | "feedback" | "self_review" | "preference" | "consent" | "timer_pause" | "practice_changed_constraint";
 export type EventKind = "interviewer" | "learner" | "clarification" | "clarification_reveal" | "assumption_declared" | "self_question" | "hint_authored" | "hint_model" | "stage_check" | "followup_posed" | "reveal" | "summary";
 
 /** The number of lines of each record type; the header announces them and the trailer repeats them. */
@@ -805,6 +884,25 @@ export interface ExportSelfReviewData extends SelfReviewOut {
    attempt_id: string;
 }
 
+export interface ExportTimerPauseData {
+   id: string;
+   attempt_id: string;
+   action: "interviewer_turn" | "stage_check";
+   started_at: string;
+   ended_at: string | null;
+   end_reason: "completed" | "failed" | "timed_out" | "cancelled" | "interrupted" | null;
+   maximum_end_at: string;
+   created_at: string;
+}
+
+export interface ExportChangedConstraintData {
+   attempt_id: string;
+   released_at: string | null;
+   followup_id: string | null;
+   created_at: string;
+   updated_at: string;
+}
+
 export type ExportLine =
    | { type: "header"; data: ExportHeaderData }
    | { type: "attempt"; data: ExportAttemptData }
@@ -818,4 +916,99 @@ export type ExportLine =
    | { type: "self_review"; data: ExportSelfReviewData }
    | { type: "preference"; data: PreferenceOut }
    | { type: "consent"; data: ConsentOut }
+   | { type: "timer_pause"; data: ExportTimerPauseData }
+   | { type: "practice_changed_constraint"; data: ExportChangedConstraintData }
    | { type: "trailer"; data: ExportTrailerData };
+
+
+/* Repeat-attempt comparison (A-19/B1 read 3): deterministic evidence families, never a score or mastery scale. */
+export type ComparisonTransition = "stronger" | "same" | "weaker" | "unclear" | "not_comparable";
+export type ComparisonSkillState = "stronger" | "same" | "weaker" | "unclear" | "not_comparable" | "mixed";
+
+export interface ComparisonCountsOut {
+   stronger: number;
+   same: number;
+   weaker: number;
+   unclear: number;
+   not_comparable: number;
+}
+
+export interface ComparisonFinalSideOut {
+   status: "assessed" | "ambiguous" | "unassessable" | "missing";
+   level: EvaluationLevel | null;
+   support: EvaluationSupport;
+}
+
+export interface ComparisonSelfReviewSideOut {
+   mark: Mark | null;
+   present: boolean;
+}
+
+export interface ComparisonFinalUnitOut {
+   dimension_id: string;
+   display_label: string;
+   earlier: ComparisonFinalSideOut;
+   later: ComparisonFinalSideOut;
+   transition: ComparisonTransition;
+}
+
+export interface ComparisonSelfReviewUnitOut {
+   dimension_id: string;
+   display_label: string;
+   earlier: ComparisonSelfReviewSideOut;
+   later: ComparisonSelfReviewSideOut;
+   transition: ComparisonTransition;
+}
+
+export interface ComparisonFinalFamilyOut {
+   state: ComparisonSkillState;
+   reason: "evaluator_changed" | null;
+   counts: ComparisonCountsOut;
+   units: ComparisonFinalUnitOut[];
+}
+
+export interface ComparisonSelfReviewFamilyOut {
+   state: ComparisonSkillState;
+   reason: null;
+   counts: ComparisonCountsOut;
+   units: ComparisonSelfReviewUnitOut[];
+}
+
+export interface ComparisonSkillOut {
+   skill_label: string;
+   final_evaluation: ComparisonFinalFamilyOut | null;
+   self_review: ComparisonSelfReviewFamilyOut | null;
+}
+
+export interface ComparisonEvaluationContextOut {
+   feedback_id: string;
+   generation: number;
+   completeness: "complete" | "partial";
+   created_at: string;
+   assistance: EvaluationAssistanceOut;
+}
+
+export interface ComparisonAttemptContextOut {
+   id: string;
+   content_id: string;
+   problem_title: string | null;
+   category: "system_design" | "ml_system_design" | "low_level_design";
+   mode: "self" | "ai";
+   practice_format: "guided" | "interview";
+   status: AttemptStatus;
+   created_at: string;
+   submitted_at: string | null;
+   finished_over_time: boolean;
+   final_evaluation: ComparisonEvaluationContextOut | null;
+   self_review_updated_at: string | null;
+}
+
+export interface AttemptComparisonOut {
+   schema: "in.practice-attempt-comparison/1";
+   target_seniority: Seniority;
+   rubric_version: string;
+   earlier_attempt: ComparisonAttemptContextOut;
+   later_attempt: ComparisonAttemptContextOut;
+   prior_exposure_recorded: boolean;
+   skills: ComparisonSkillOut[];
+}

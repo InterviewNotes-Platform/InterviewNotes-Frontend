@@ -11,6 +11,9 @@ import {
     FAULT_API_ORIGIN,
     FAULT_API_PORT,
     FAULT_ORIGIN,
+    INVALIDATION_API_ORIGIN,
+    INVALIDATION_API_PORT,
+    INVALIDATION_PORT,
     FAULT_PORT,
     FAKE_API_ORIGIN,
     FAKE_API_PORT,
@@ -34,6 +37,7 @@ import {
     LESSON_PREVIEW_PORT,
     LESSON_PREVIEW_TOKEN,
     PREVIEW_API_ORIGIN,
+    PURGE_SECRET,
     PREVIEW_API_PORT,
     PREVIEW_DIST,
     PREVIEW_ORIGIN,
@@ -51,6 +55,9 @@ import {
     READER_DIST,
     READER_ORIGIN,
     READER_PORT,
+    B1_DIST,
+    B1_ORIGIN,
+    B1_PORT,
     REJECTED_ORIGIN,
     REJECTED_PORT,
     STARTING_API_ORIGIN,
@@ -101,6 +108,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -121,6 +129,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -140,6 +149,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -161,6 +171,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -181,6 +192,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -203,6 +215,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -217,6 +230,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -231,6 +245,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -250,6 +265,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -264,6 +280,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -291,6 +308,7 @@ export default defineConfig({
                 NEXT_PUBLIC_PREP_ENABLED: "true",
                 NEXT_PUBLIC_PREPARATION_EXPERIENCE_ENABLED: "true",
                 NEXT_PUBLIC_PREPARATION_FLASHCARDS_ENABLED: "true",
+                NEXT_PUBLIC_DSA_CURRICULUM_ENABLED: "true",
                 NEXT_PUBLIC_BEHAVIORAL_V2_ENABLED: "true",
                 NEXT_PUBLIC_BEHAVIORAL_V2_IMPORT_ENABLED: "true",
                 NEXT_PUBLIC_BEHAVIORAL_V2_JD_FIT_ENABLED: "true",
@@ -301,6 +319,39 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
+            },
+        },
+        {
+            // The B1 practice-comparison build: the same preparation-capable reader configuration plus the compile-time
+            // practice flag. Keeping it out of the ordinary reader build preserves the reader's practice-off traffic invariant.
+            command: `rm -rf ${B1_DIST}/cache/fetch-cache && npx next build && npx next start -p ${B1_PORT}`,
+            url: `${B1_ORIGIN}/login`,
+            reuseExistingServer: !process.env.CI,
+            timeout: 300_000,
+            env: {
+                NEXT_DIST_DIR: B1_DIST,
+                API_URL: READER_CATALOG_ORIGIN,
+                NEXT_PUBLIC_API_URL: ITEM_API_ORIGIN,
+                NEXT_PUBLIC_PREP_ENABLED: "true",
+                NEXT_PUBLIC_PREPARATION_EXPERIENCE_ENABLED: "true",
+                NEXT_PUBLIC_PREPARATION_FLASHCARDS_ENABLED: "true",
+                NEXT_PUBLIC_PREPARATION_MEMORY_DIAGRAM_ENABLED: "true",
+                NEXT_PUBLIC_PRACTICE_ENABLED: "true",
+                NEXT_PUBLIC_BEHAVIORAL_V2_ENABLED: "true",
+                NEXT_PUBLIC_BEHAVIORAL_V2_IMPORT_ENABLED: "true",
+                NEXT_PUBLIC_BEHAVIORAL_V2_JD_FIT_ENABLED: "true",
+                NEXT_PUBLIC_BEHAVIORAL_V2_MISSIONS_ENABLED: "true",
+                NEXT_PUBLIC_BEHAVIORAL_V2_RECALL_ENABLED: "true",
+                NEXT_PUBLIC_BEHAVIORAL_V2_TEXT_MOCK_ENABLED: "true",
+                // Mock rounds activate only against the API-backed surface; the reader keeps the fake default because
+                // the Prepare behavioral journey shares its compiled bundle and reads the in-browser fake there.
+                NEXT_PUBLIC_BEHAVIORAL_V2_SOURCE: "api",
+                CATALOG_PREVIEW_TOKEN: "",
+                NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
+                NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
+                NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -323,6 +374,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -352,6 +404,7 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
         {
@@ -376,6 +429,29 @@ export default defineConfig({
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
                 NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
+            },
+        },
+        {
+            // A private fault-injectable double for the cache-invalidation pins: no other test reads it, so its
+            // Data Cache, its copies and its faults belong to cacheInvalidation.spec.ts alone.
+            command: `node tests/e2e/catalog/fake-api.mjs ${INVALIDATION_API_PORT}`,
+            url: `${INVALIDATION_API_ORIGIN}/health`,
+            reuseExistingServer: !process.env.CI,
+        },
+        {
+            // The production build above, served again with `API_URL` at that double. Production, not preview:
+            // the shareable reads are cached exactly as the live site caches them.
+            command: `npx next start -p ${INVALIDATION_PORT}`,
+            url: `http://localhost:${INVALIDATION_PORT}/login`,
+            reuseExistingServer: !process.env.CI,
+            env: {
+                API_URL: INVALIDATION_API_ORIGIN,
+                CATALOG_PREVIEW_TOKEN: "",
+                NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
+                NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
+                NEXT_TELEMETRY_DISABLED: "1",
+                SNAPSHOT_PURGE_SECRET: PURGE_SECRET,
             },
         },
     ],

@@ -94,6 +94,47 @@ describe("buildFlowDiagramModel", () => {
       expect(new Set(model!.parts.b.neighbours)).toEqual(new Set(["a", "c"]));
    });
 
+   it("carries each scenario's served complete text rows with its steps", async () => {
+      const model = await buildFlowDiagramModel(
+         makeView({
+            text_equivalent: [
+               { scenario_id: "s1", step_id: "st1", title: "Request arrives", body: "The complete request row." },
+               { scenario_id: "s1", step_id: "st2", title: "Write", body: "The complete write row." },
+            ],
+         }),
+      );
+      expect(model!.howItWorks[0].textByStepId).toEqual({ st1: "The complete request row.", st2: "The complete write row." });
+   });
+
+   it("caps exactly the lines whose bold width would cross the outline, every other line uncapped", async () => {
+      const model = await buildFlowDiagramModel(
+         makeView({
+            scene: {
+               lanes: [{ lane_id: "l1", label: "Lane", order: 1 }],
+               nodes: [
+                  { node_id: "a", label: "Client", lane_id: "l1", kind: "actor", initial_state: "normal" },
+                  // 147 px at the weight-500 calibration — inside the 148 px room — but 154 px bold: the lit
+                  // render would cross the outline, so the line carries its cap.
+                  { node_id: "b", label: "SCALE4-PART-999-XXX", lane_id: "l1", kind: "component", initial_state: "normal" },
+                  { node_id: "c", label: "Store", lane_id: "l1", kind: "data_store", initial_state: "normal" },
+               ],
+               edges: [
+                  { edge_id: "e-ab", source: "a", target: "b", direction: "forward", semantics: "data", label: "sends requests" },
+                  { edge_id: "e-bc", source: "b", target: "c", direction: "forward", semantics: "data", label: "writes rows" },
+               ],
+            },
+         }),
+      );
+      const wide = model!.boxes.find((box) => box.nodeId === "b")!;
+      expect(wide.labelLines).toEqual(["SCALE4-PART-999-XXX"]);
+      expect(wide.labelLineCaps[0]).not.toBeNull();
+      expect(wide.labelLineCaps[0]).toBeLessThanOrEqual(wide.width - 8);
+      // Lines that fit at either weight carry no cap and render untouched.
+      for (const box of model!.boxes.filter((candidate) => candidate.nodeId !== "b")) {
+         expect(box.labelLineCaps.every((cap) => cap === null)).toBe(true);
+      }
+   });
+
 
    it("an edge the router drops still appears in What moves, and rides unroutedEdgeIds", async () => {
       const view = makeView();

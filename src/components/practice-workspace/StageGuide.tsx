@@ -36,9 +36,11 @@ const HEADING = "m-0 text-supporting font-semibold tracking-wide text-muted-fore
  * is written here. No interviewer or model appears in self-guided practice.
  */
 export function StageGuide({ position, challenge, guide, readOnly, ownQuestionsSaved }: Props) {
-   const [skipped, setSkipped] = useState(false);
+   const skipped = guide.assumptionSkipped.has(position);
+   const setSkipped = () => guide.skipAssumptionQuestions(position);
    const [open, setOpen] = useState(false);
-   const [assumption, setAssumption] = useState("");
+   const assumption = guide.assumptionDrafts.get(position) ?? "";
+   const setAssumption = (text: string) => guide.setAssumptionDraft(position, text);
 
    const stage = challenge?.stages.find((entry) => entry.position === position);
    const shown = guide.hints.filter((hint) => hint.position === position);
@@ -57,6 +59,38 @@ export function StageGuide({ position, challenge, guide, readOnly, ownQuestionsS
 
    if (challenge === null) return null;
 
+   // The assumption recorder is learner work, open in every format — in an interview it is the only place clarifying
+   // judgement goes, so it stands alone there instead of sitting behind the compare gate.
+   const assumptionRecorder = (
+      <div className="mt-4 grid gap-2">
+         <Field label="Proceed with an assumption" description={`When you would rather not ask, record what you will assume. ${assumption.length.toLocaleString("en-US")} of ${MAX_EVENT_TEXT.toLocaleString("en-US")} characters.`}>
+            <Textarea value={assumption} maxLength={MAX_EVENT_TEXT} readOnly={readOnly} onChange={(event) => setAssumption(event.target.value)} className="min-h-20" />
+         </Field>
+         <div>
+            <Button
+               type="button"
+               variant="outline"
+               className="min-h-11"
+               disabled={readOnly || assumption.trim() === ""}
+               aria-busy={guide.busy.has("assumption") || undefined}
+               onClick={async () => {
+                  if (await guide.declare(position, assumption)) setAssumption("");
+               }}
+            >
+               Record this assumption
+            </Button>
+         </div>
+         <Notice guide={guide} scope="assumption" />
+         {mine.length > 0 ? (
+            <ul className="m-0 list-disc space-y-1 pl-5 text-muted-foreground">
+               {mine.map((entry) => (
+                  <li key={entry.id}>{entry.text}</li>
+               ))}
+            </ul>
+         ) : null}
+      </div>
+   );
+
    return (
       <aside aria-label="Stage guide" className="grid gap-6 text-body">
          {position === "follow_ups" ? (
@@ -74,7 +108,14 @@ export function StageGuide({ position, challenge, guide, readOnly, ownQuestionsS
             </section>
          ) : null}
 
-         {available === 0 && shown.length === 0 ? (
+         {guide.interview ? (
+            <section aria-labelledby={`hints-${position}`}>
+               <h2 id={`hints-${position}`} className={HEADING}>
+                  Hints
+               </h2>
+               <p className="m-0 mt-2 text-muted-foreground">In an interview the hints stay closed, exactly as they would with a real interviewer watching the clock.</p>
+            </section>
+         ) : available === 0 && shown.length === 0 ? (
             <section aria-labelledby={`hints-${position}`}>
                <h2 id={`hints-${position}`} className={HEADING}>
                   Hints
@@ -109,7 +150,7 @@ export function StageGuide({ position, challenge, guide, readOnly, ownQuestionsS
             </section>
          )}
 
-         {clarificationsElsewhere ? (
+         {clarificationsElsewhere && !guide.interview ? (
             <section aria-labelledby={`clarifications-elsewhere-${position}`}>
                <h2 id={`clarifications-elsewhere-${position}`} className={HEADING}>
                   Questions to compare with
@@ -118,7 +159,14 @@ export function StageGuide({ position, challenge, guide, readOnly, ownQuestionsS
             </section>
          ) : null}
 
-         {clarifications.length > 0 ? (
+         {clarifications.length > 0 && guide.interview ? (
+            <section aria-labelledby="clarifications-title">
+               <h2 id="clarifications-title" className={HEADING}>
+                  Questions to compare with
+               </h2>
+               <p className="m-0 mt-2 text-muted-foreground">In an interview the answers stay closed.</p>
+            </section>
+         ) : clarifications.length > 0 ? (
             <section aria-labelledby="clarifications-title">
                <h2 id="clarifications-title" className={HEADING}>
                   Questions to compare with
@@ -129,7 +177,7 @@ export function StageGuide({ position, challenge, guide, readOnly, ownQuestionsS
                         {clarifications.length === 1 ? "1 question" : `${clarifications.length} questions`} from a strong candidate, with their answers, are ready. Write your own clarifying questions first; once one is saved, you can compare.
                      </p>
                      <div className="mt-2">
-                        <Button type="button" variant="ghost" className="min-h-11" onClick={() => setSkipped(true)}>
+                        <Button type="button" variant="ghost" className="min-h-11" onClick={() => setSkipped()}>
                            Skip my questions
                         </Button>
                      </div>
@@ -169,35 +217,21 @@ export function StageGuide({ position, challenge, guide, readOnly, ownQuestionsS
                      })}
                   </ul>
                )}
-               {comparable ? (
-                  <div className="mt-4 grid gap-2">
-                     <Field label="Proceed with an assumption" description={`When you would rather not ask, record what you will assume. ${assumption.length.toLocaleString("en-US")} of ${MAX_EVENT_TEXT.toLocaleString("en-US")} characters.`}>
-                        <Textarea value={assumption} maxLength={MAX_EVENT_TEXT} readOnly={readOnly} onChange={(event) => setAssumption(event.target.value)} className="min-h-20" />
-                     </Field>
-                     <div>
-                        <Button
-                           type="button"
-                           variant="outline"
-                           className="min-h-11"
-                           disabled={readOnly || assumption.trim() === ""}
-                           aria-busy={guide.busy.has("assumption") || undefined}
-                           onClick={async () => {
-                              if (await guide.declare(position, assumption)) setAssumption("");
-                           }}
-                        >
-                           Record this assumption
-                        </Button>
-                     </div>
-                     <Notice guide={guide} scope="assumption" />
-                     {mine.length > 0 ? (
-                        <ul className="m-0 list-disc space-y-1 pl-5 text-muted-foreground">
-                           {mine.map((entry) => (
-                              <li key={entry.id}>{entry.text}</li>
-                           ))}
-                        </ul>
-                     ) : null}
-                  </div>
-               ) : null}
+               {comparable && !guide.interview ? assumptionRecorder : null}
+            </section>
+         ) : null}
+
+         {guide.interview && position === "frame" ? (
+            <section aria-labelledby="assumptions-title">
+               <h2 id="assumptions-title" className={HEADING}>
+                  Your questions and assumptions
+               </h2>
+               <p className="m-0 mt-2 text-muted-foreground">
+                  {guide.aiMode
+                     ? "Ask your clarifying questions of the interviewer in a turn, and record what you will assume here."
+                     : "Write your clarifying questions in the stage notes as your own work, and record what you will assume here."}
+               </p>
+               {assumptionRecorder}
             </section>
          ) : null}
       </aside>

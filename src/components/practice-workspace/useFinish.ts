@@ -19,6 +19,7 @@ export type FinishState =
    | { kind: "working"; action: FinishAction }
    | { kind: "blocked"; reason: "unsaved" | "diagram_loading" | "diagram_failed" }
    | { kind: "unknown"; action: FinishAction }
+   | { kind: "release_required" }
    | { kind: "conflict" }
    | { kind: "failed"; action: FinishAction; signedOut: boolean; code: PracticeErrorCode | null };
 
@@ -50,6 +51,9 @@ export function useFinish(attemptId: string, workspace: Pick<AttemptWorkspaceSta
          }
          if (result.status === "unavailable") return setState({ kind: "unknown", action: job.action });
          pending.current = null;
+         // The changed constraint blocks the submit, never finishes it: the release happens under the same waiting
+         // rule as ever, the change shows, and the learner presses Finish again — the submit is never repeated for them.
+         if (result.status === "failed" && result.code === "changed_constraint_release_required") return setState({ kind: "release_required" });
          if (result.status === "failed" && result.code === "version_conflict") return setState({ kind: "conflict" });
          setState({ kind: "failed", action: job.action, signedOut: result.status === "unauthenticated", code: result.status === "failed" ? result.code : null });
       },

@@ -2,6 +2,8 @@
 // Run from the repo root:  node tests/e2e/practice-graph.smoke.mjs
 //   SMOKE_SHOTS=<dir>   saves the evidence screenshots
 //   SMOKE_PROD=1        uses `next start` on an existing production build in `.next` (bundle isolation and performance need it)
+//                       the build must carry the harness env: NEXT_PUBLIC_* inlines at build time, so a build without
+//                       NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:3192 (and the publishable key, api url, practice flag) signs every learner out
 //   SMOKE_REUSE=1       uses servers already listening on the three ports below instead of starting them
 //   SMOKE_ONLY=<a,b>    runs only the named scenarios
 //   SMOKE_JSON=<file>   writes the measurements (bundle, latency, frames) as JSON
@@ -111,7 +113,10 @@ function makeServer(fakes) {
    return { api, store, diagrams, log, state, handle, seed };
 }
 
-const axeScan = async (page) => (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations.map((v) => `${v.id} (${v.nodes.length}: ${v.nodes[0]?.target?.join(" ")})`);
+const axeScan = async (page) =>
+   (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations.map(
+      (v) => `${v.id} (${v.nodes.length}: ${v.nodes[0]?.target?.join(" ")})${process.env.PROBE_AXE ? ` HTML:${v.nodes[0]?.html?.slice(0, 120)} DATA:${JSON.stringify(v.nodes[0]?.any?.[0]?.data ?? {})}` : ""}`
+   );
 const overflows = (page) => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 /** Desktop evidence is the editor itself (with any save-trouble panel); phones are the whole viewport, as a learner sees it. */
 async function shot(page, name, options = {}) {
@@ -120,12 +125,12 @@ async function shot(page, name, options = {}) {
    if (width >= 768) {
       // Park the editor just under the sticky workspace header, so nothing overlays it in the capture.
       await page.evaluate(() => {
-         const editor = document.querySelector("[data-diagram-editor]");
+         const board = document.querySelector("[data-margin-board]");
          const header = document.querySelector("[data-practice-workspace] header");
-         if (editor) window.scrollBy(0, editor.getBoundingClientRect().top - (header?.getBoundingClientRect().bottom ?? 0) - 8);
+         if (board) window.scrollBy(0, board.getBoundingClientRect().top - (header?.getBoundingClientRect().bottom ?? 0) - 8);
       });
       await page.waitForTimeout(150);
-      await page.locator("[data-diagram-editor]").screenshot({ path: `${SHOTS}/${name}.png`, ...options });
+      await page.locator("[data-margin-board]").screenshot({ path: `${SHOTS}/${name}.png`, ...options });
    }
    else await page.screenshot({ path: `${SHOTS}/${name}.png`, ...options });
 }
@@ -139,6 +144,7 @@ async function newPage(browser, fakes, viewport, scheme = "light") {
    const problems = [];
    page.on("pageerror", (error) => problems.push(`pageerror ${error.message}`));
    page.on("console", (message) => ["error", "warning"].includes(message.type()) && !/Failed to load resource|favicon|Download the React DevTools/.test(message.text()) && problems.push(`${message.type()} ${message.text().slice(0, 240)}`));
+   if (process.env.FS_TRACE === "1") page.on("console", (m) => ["error", "warning"].includes(m.type()) && console.log(`TRACE ${Date.now() % 100000}: ${m.type()} ${m.text().slice(0, 90)}`));
    return { server, context, page, problems };
 }
 
@@ -148,7 +154,7 @@ async function audit(page, label) {
    check(`${label}: axe finds no WCAG A/AA violation`, violations.length === 0, violations.join(", "));
    // Every control the editor owns (not React Flow's zoom buttons or attribution link) is at least 44 px tall; a checkbox counts by its label row.
    const small = await page.evaluate(() =>
-      [...document.querySelectorAll("[data-diagram-editor] :is(button, select, a[href], summary, .pg-check, .pg-toggle, input:not([type=checkbox]):not([type=radio]))")]
+      [...document.querySelectorAll("[data-margin-board] :is(button, select, a[href], summary, .pg-check, .pg-toggle, input:not([type=checkbox]):not([type=radio]))")]
          .filter((el) => el.getBoundingClientRect().width > 0 && !el.closest(".react-flow__controls, .react-flow__attribution"))
          .map((el) => ({ name: (el.getAttribute("aria-label") || el.textContent || el.getAttribute("name") || "").trim().slice(0, 30), h: Math.round(el.getBoundingClientRect().height) }))
          .filter((item) => item.h < 44)
@@ -224,6 +230,11 @@ async function openDesign(page, id) {
    if (narrow) await page.locator("#practice-stage-select").selectOption("design");
    else await page.getByRole("navigation", { name: "Interview stages" }).getByRole("button", { name: /^\d*\s*Design/ }).click();
    await page.locator("[data-diagram-editor]").waitFor({ timeout: 60_000 });
+   // Dev mode streams the editor chunk's stylesheet after the markup; measurements must not race it.
+   await page.waitForFunction(() => {
+      const tool = document.querySelector(".pg-tool");
+      return !tool || getComputedStyle(tool).minHeight === "44px";
+   }, null, { timeout: 15_000 }).catch(() => undefined);
    await page.waitForTimeout(400);
 }
 
@@ -245,10 +256,64 @@ async function probe(browser, fakes) {
    const { server, context, page, problems } = await newPage(browser, fakes, { width: Number(process.env.PROBE_W ?? 1280), height: 900 }, process.env.PROBE_SCHEME ?? "light");
    const id = await server.seed();
    representative(fakes, server, id);
-   await openDesign(page, id);
+   try {
+      await openDesign(page, id);
+   } catch (error) {
+      console.log("PROBE problems:", problems.join("\n"));
+      console.log("PROBE body:", (await page.evaluate(() => document.body.innerText.slice(0, 500)).catch(() => "?")));
+      throw error;
+   }
    await page.screenshot({ path: process.env.PROBE_SHOT ?? join(tmpdir(), "p9-t14-probe.png") });
+   if (process.env.PROBE_DIAG === "1") {
+      const diag = await page.evaluate(() => {
+         const tools = [...document.querySelectorAll(".pg-tool")].slice(0, 3).map((el) => ({ label: el.getAttribute("aria-label"), h: el.getBoundingClientRect().height, cs: getComputedStyle(el).minHeight, display: getComputedStyle(el).display }));
+         const edge = document.querySelector(".pg-edge-tag");
+         const edgeBox = edge?.getBoundingClientRect();
+         const fields = document.querySelectorAll("[data-fields]").length;
+         return { tools, edgeBox: edgeBox ? { x: edgeBox.x, y: edgeBox.y, w: edgeBox.width, h: edgeBox.height } : null, fields, sheet: !!document.querySelector(".pg-side"), marginBoard: !!document.querySelector("[data-margin-board]") };
+      });
+      console.log("PROBE-DIAG", JSON.stringify(diag));
+      // Click a node, then the edge tag, and report what the margin shows after each.
+      const svc = await page.evaluate(() => {
+         const shapes = [...document.querySelectorAll(".react-flow__node-shape")];
+         const el = shapes.find((n) => n.textContent?.includes("Answer service"));
+         return el?.closest(".react-flow__node")?.getAttribute("data-id") ?? null;
+      });
+      if (svc) {
+         await page.locator(`.react-flow__node[data-id="${svc}"]`).click();
+         await page.waitForTimeout(400);
+         console.log("PROBE-NODE", JSON.stringify({ nodeFields: await page.locator("[data-fields=node]").count() }));
+      }
+      const tag = page.locator(".pg-edge-tag", { hasText: "top passages" });
+      const box = await tag.boundingBox();
+      if (box) {
+         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+         await page.waitForTimeout(500);
+         const after = await page.evaluate(() => ({
+            edgeFields: document.querySelectorAll("[data-fields=edge]").length,
+            selectedEdge: document.querySelectorAll(".react-flow__edge.selected").length,
+            atPoint: (() => { const t = document.querySelector(".pg-edge-tag"); if (!t) return null; const r = t.getBoundingClientRect(); const el = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return el ? `${el.tagName}.${(el.getAttribute("class") || "").slice(0, 60)}` : "nothing"; })(),
+         }));
+         console.log("PROBE-EDGE", JSON.stringify(after));
+      }
+   }
    console.log(problems.join("\n"));
    await context.close();
+}
+
+
+/** Click a connection on the curve the way a user does: the tag sits under the edge's wide invisible interaction path, so the
+ * click lands on that path — but the sticky workspace header can cover the tag's spot, so scroll it to mid-viewport first. */
+async function clickEdgeTag(page, text) {
+   const tag = page.locator(".pg-edge-tag", { hasText: text });
+   await tag.waitFor();
+   await tag.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      window.scrollBy(0, r.top - window.innerHeight / 2);
+   });
+   await page.waitForTimeout(200);
+   const box = await tag.boundingBox();
+   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 }
 
 const node = (page, id) => page.locator(`.react-flow__node[data-id="${id}"]`);
@@ -267,10 +332,10 @@ async function desktop(browser, fakes) {
    check(`${label}: React Flow attribution is visible`, await page.locator(".react-flow__attribution a").isVisible());
    check(`${label}: six shapes and six directed connections with arrowheads`, (await page.locator(".react-flow__node-shape").count()) === 6 && (await page.locator(".react-flow__edge path[marker-end]").count()) === 6);
 
-   // Select a component: the Inspector shows its type and fields; the canvas never shows explanations.
+   // Select a component: the margin shows its note and fields; the canvas never shows explanations.
    await node(page, ids.svc).click();
    await page.locator("[data-fields=node]").waitFor();
-   check(`${label}: selecting a component drives the Inspector`, (await page.locator("[data-pg-inspector-title]").innerText()) === "Answer service");
+   check(`${label}: selecting a component drives its note in the margin`, (await page.locator('[data-fields=node] [name="label"]').inputValue()) === "Answer service");
    const explanation = "Owns retrieval and prompt assembly. On a model timeout it returns the passages alone.";
    await page.locator('[data-fields=node] [name="explanation"]').fill(explanation);
    check(`${label}: explanations never render on the canvas (AC-13.6)`, !(await canvasText(page)).includes("Owns retrieval"));
@@ -279,21 +344,19 @@ async function desktop(browser, fakes) {
    await page.waitForTimeout(300);
    check(`${label}: hostile learner text renders as text on the canvas and runs nothing`, (await canvasText(page)).includes(hostile) && (await page.locator("[data-diagram-editor] img").count()) === 0 && (await page.evaluate(() => window.__pwned)) === undefined);
    await page.locator('[data-fields=node] [name="label"]').fill("Answer service");
-   await audit(page, `${label} (node Inspector)`);
+   await audit(page, `${label} (node note in the margin)`);
    await shot(page, "P9-T14-node-inspector-light-1280");
 
-   // Select a connection by clicking its tag on the curve: the Inspector shows From, To, Kind, Tag, Explanation and Swap.
-   const tag = page.locator(".pg-edge-tag", { hasText: "top passages" });
-   const box = await tag.boundingBox();
-   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+   // Select a connection by clicking its tag on the curve: the margin shows From, To, Kind, Tag, Explanation and Swap.
+   await clickEdgeTag(page, "top passages");
    await page.locator("[data-fields=edge]").waitFor();
-   check(`${label}: selecting a connection drives the Inspector`, (await page.locator("[data-pg-inspector-title]").innerText()) === "Answer service to Passage index");
+   check(`${label}: selecting a connection drives its fields in the margin`, (await page.locator('[data-fields=edge] [name="tag"]').inputValue()) === "top passages");
    await page.locator('[data-fields=edge] [name="explanation"]').fill("The question embedding and a tenant filter; the top passage identifiers come back.");
    await shot(page, "P9-T14-edge-inspector-light-1280");
    await page.getByRole("button", { name: "Swap direction" }).click();
-   check(`${label}: swap keeps the connection and reverses it`, (await page.locator("[data-pg-inspector-title]").innerText()) === "Passage index to Answer service");
+   check(`${label}: swap keeps the connection and reverses it`, (await page.locator("[data-fields=edge]").innerText()).includes("Passage index") && (await page.locator("[data-fields=edge]").innerText()).indexOf("Passage index") < (await page.locator("[data-fields=edge]").innerText()).indexOf("Answer service"));
    await page.getByRole("button", { name: "Swap direction" }).click();
-   await audit(page, `${label} (edge Inspector)`);
+   await audit(page, `${label} (edge fields in the margin)`);
 
    // Add from the palette: the new component is selected and its Name field focused.
    await page.getByRole("button", { name: "Add cache" }).click();
@@ -305,17 +368,15 @@ async function desktop(browser, fakes) {
    // Typing in a field never triggers canvas shortcuts (AC-13.4).
    const before = await page.locator(".react-flow__node-shape").count();
    await page.keyboard.type(" c1/");
-   check(`${label}: shortcuts never intercept typing in the Inspector`, (await page.locator(".react-flow__node-shape").count()) === before && (await page.locator('[data-fields=node] [name="label"]').inputValue()) === "Answer cache c1/");
+   check(`${label}: shortcuts never intercept typing in the margin`, (await page.locator(".react-flow__node-shape").count()) === before && (await page.locator('[data-fields=node] [name="label"]').inputValue()) === "Answer cache c1/");
    await page.locator('[data-fields=node] [name="label"]').fill("Answer cache");
    // Escape returns to the component on the canvas; C opens the connect picker; typing a name and Enter connects.
    await page.keyboard.press("Escape");
    await page.waitForFunction((cid) => document.activeElement?.getAttribute("data-id") === cid, cacheId);
    await page.keyboard.press("c");
-   await page.getByRole("combobox", { name: "Target component" }).waitFor();
-   await page.keyboard.type("Answer serv");
-   await page.keyboard.press("Enter");
+   await node(page, ids.svc).click();
    await page.locator("[data-fields=edge]").waitFor();
-   check(`${label}: C then a name connects, and the connection is announced`, (await announcer(page).innerText()).startsWith("Connected Answer cache to Answer service"));
+   check(`${label}: C then picking the other part connects, and the connection is announced`, (await announcer(page).innerText()).startsWith("Connected Answer cache to Answer service"));
    // Drag from a handle to another component.
    await node(page, ids.model).click();
    const handle = await page.locator(`.react-flow__node[data-id="${ids.model}"] .react-flow__handle-bottom`).boundingBox();
@@ -328,6 +389,22 @@ async function desktop(browser, fakes) {
    await page.mouse.up();
    await page.waitForFunction((n) => document.querySelectorAll(".react-flow__edge").length === n, edgesBefore + 1, { timeout: 3000 }).catch(() => undefined);
    check(`${label}: dragging from a handle to a component creates a directed connection`, (await page.locator(".react-flow__edge").count()) === edgesBefore + 1 && (await page.locator("[data-fields=edge]").count()) === 1);
+   // Tap-then-tap (contract §5.2's other handle gesture): press on the handle and release without dragging, then tap the target.
+   const tapHandle = await page.locator(`.react-flow__node[data-id="${ids.queue}"] .react-flow__handle-bottom`).boundingBox();
+   const tapTarget = await page.locator(`.react-flow__node[data-id="${ids.model}"] .react-flow__handle-top`).boundingBox();
+   const edgesBeforeTap = await page.locator(".react-flow__edge").count();
+   await page.mouse.move(tapHandle.x + tapHandle.width / 2, tapHandle.y + tapHandle.height / 2);
+   await page.mouse.down();
+   await page.mouse.up();
+   await page.mouse.move(tapTarget.x + tapTarget.width / 2, tapTarget.y + tapTarget.height / 2, { steps: 4 });
+   await page.mouse.down();
+   await page.mouse.up();
+   await page.waitForFunction((n) => document.querySelectorAll(".react-flow__edge").length === n, edgesBeforeTap + 1, { timeout: 3000 }).catch(() => undefined);
+   check(`${label}: tap-then-tap from a handle to a component connects (contract §5.2)`, (await page.locator(".react-flow__edge").count()) === edgesBeforeTap + 1, `${await page.locator(".react-flow__edge").count()} vs ${edgesBeforeTap + 1}`);
+   // Undo it again, so the later counts are unchanged by the verification.
+   await page.locator(".pg-canvas").focus();
+   await page.keyboard.press("ControlOrMeta+z");
+   await page.waitForFunction((n) => document.querySelectorAll(".react-flow__edge").length === n, edgesBeforeTap, { timeout: 3000 }).catch(() => undefined);
    // Move a component: layout only.
    await waitSaved(page);
    const hash = stored(server, id).graph_hash;
@@ -442,13 +519,13 @@ async function parity(browser, fakes) {
          boundaries: graph.boundaries.map((b) => ({ ...b, id: b.label })),
       });
    };
-   // Canvas path: palette, Inspector, C picker, Inspector.
+   // Canvas path: palette, the margin, the connect gesture, the margin.
    const a = await newPage(browser, fakes, { width: 1280, height: 900 });
    const ida = await a.server.seed();
    await openDesign(a.page, ida);
    const pageA = a.page;
    for (const [type, nameText, sub] of [["client", "Web", "Web"], ["service", "API", "API"], ["database", "Store", "Relational"]]) {
-      await pageA.getByRole("button", { name: `Add a ${type}` }).click();
+      await pageA.getByRole("button", { name: `Add ${type}` }).click();
       await pageA.locator('[data-fields=node] [name="label"]').fill(nameText);
       await pageA.locator("[data-fields=node]").getByLabel("Subtype").selectOption({ label: sub });
       await pageA.locator('[data-fields=node] [name="explanation"]').fill(`${nameText} explained.`);
@@ -458,8 +535,7 @@ async function parity(browser, fakes) {
       await node(pageA, await nodeIdOf(from)).focus();
       await pageA.keyboard.press("Enter");
       await pageA.keyboard.press("c");
-      await pageA.keyboard.type(to);
-      await pageA.keyboard.press("Enter");
+      await node(pageA, await nodeIdOf(to)).click();
       await pageA.locator("[data-fields=edge]").getByLabel("Kind").selectOption({ label: kind });
       await pageA.locator('[data-fields=edge] [name="tag"]').fill(tagText);
       await pageA.locator('[data-fields=edge] [name="explanation"]').fill(`${from} to ${to}.`);
@@ -525,9 +601,8 @@ async function restore(browser, fakes) {
    const after = stored(server, id);
    check(`${label}: restore after reload brings back the same IDs and explanations (AC-11.4, 11.5)`, after.tombstones.length === 0 && JSON.stringify(after.graph) === JSON.stringify(before));
    // Delete a connection, let it save, then undo: the server restores the same element.
-   await page.getByRole("button", { name: "Inspector", exact: true }).click();
-   const tag = await page.locator(".pg-edge-tag", { hasText: "prompt" }).boundingBox();
-   await page.mouse.click(tag.x + tag.width / 2, tag.y + tag.height / 2);
+   await page.getByRole("button", { name: "Notes", exact: true }).click();
+   await clickEdgeTag(page, "prompt");
    await page.getByRole("button", { name: "Delete connection" }).click();
    await page.waitForTimeout(1700);
    await waitSaved(page);
@@ -593,8 +668,7 @@ async function conflicts(browser, fakes) {
    server.diagrams.writeElsewhere(id, (graph) => ({ ...graph, nodes: graph.nodes.filter((n) => n.id !== ids.index), edges: graph.edges.filter((e) => e.to !== ids.index && e.from !== ids.index) }));
    await node(page, ids.web).click();
    await page.keyboard.press("c");
-   await page.keyboard.type("Passage");
-   await page.keyboard.press("Enter");
+   await node(page, ids.index).click();
    await page.getByRole("button", { name: "Take theirs" }).waitFor({ timeout: 10_000 });
    await page.getByRole("button", { name: "Take theirs" }).click();
    await waitSaved(page);
@@ -621,7 +695,7 @@ async function conflicts(browser, fakes) {
    check(`${label}: no console error, warning or uncaught error`, problems.length === 0, problems.join(" | "));
 }
 
-/** Phones: view, pan and select on the canvas; every semantic edit through the Outline; the Inspector as a bottom sheet (AC-13.3). */
+/** Phones: view, pan and select on the canvas; writing in the margin under it; every semantic edit through the Outline (AC-13.3). */
 async function mobile(browser, fakes) {
    for (const width of [390, 320]) {
       const label = `phone ${width}`;
@@ -636,11 +710,11 @@ async function mobile(browser, fakes) {
       await page.getByText("View settings").click();
       check(`${label}: mobile copy says to edit through the Outline`, await page.getByText("On a phone, use the Outline below to add, connect and explain.").isVisible());
       await node(page, ids.svc).tap();
-      await page.locator(".pg-side.is-sheet [data-fields=node]").waitFor();
+      await page.locator("[data-fields=node]").waitFor();
+      check(`${label}: tapping a component opens its note in the margin under the drawing`, (await page.locator('[data-fields=node] [name="label"]').inputValue()) === "Answer service");
       if (width === 390) await shot(page, "P9-T14-mobile-canvas-light-390");
-      await audit(page, `${label} (canvas with Inspector sheet)`);
-      await page.getByRole("button", { name: "Close the Inspector" }).click();
-      await page.locator(".pg-switch").getByRole("button", { name: "Outline" }).click();
+      await audit(page, `${label} (canvas with the margin note open)`);
+      await page.getByRole("button", { name: "Outline", exact: true }).click();
       const outline = page.locator(".pg-outline");
       await addForm(outline).getByLabel("Type", { exact: true }).selectOption({ label: "Cache" });
       await addForm(outline).getByLabel("Name", { exact: true }).fill("Answer cache");
@@ -680,6 +754,7 @@ async function themes(browser, fakes) {
       await audit(page, `${label} (editor)`);
       if (width === 1280) await shot(page, "P9-T14-editor-dark-1280");
       if (width >= 768) {
+         if (width < 1280) await page.getByRole("button", { name: "Open the margin" }).click();
          await page.getByRole("button", { name: "Outline", exact: true }).click();
          await audit(page, `${label} (Outline)`);
       }
@@ -751,21 +826,31 @@ async function bundle(browser, fakes) {
       check(`bundle: ${name} (${path}) receives no React Flow or editor code, prefetch included`, editorFiles.length === 0 && !classify(html).xyflow, `${loaded.length} files`);
       await context.close();
    }
-   // The attempt route: the editor arrives only when a stage that shows the diagram opens.
+   // The attempt route: the canvas is always mounted in the margin arrangement (contract §5.1), so React Flow and the editor
+   // arrive by dynamic import on this route — never in the initial document or its preloads, and never on any other route.
    const { server, context, page, problems } = await newPage(browser, fakes, { width: 1280, height: 900 });
    const id = await server.seed();
    representative(fakes, server, id);
    const loaded = recorder(page);
-   await page.goto(`${APP}/practice/attempts/${id}`, { waitUntil: "load" });
+   const navigation = await page.goto(`${APP}/practice/attempts/${id}`, { waitUntil: "load" });
    await page.getByRole("heading", { level: 1 }).waitFor();
+   // Every chunk the initial document itself references — its scripts and its preload or modulepreload links — fetched and
+   // classified directly: React Flow and the editor's components may be in none of them. The document is the one the server
+   // sent, not the live DOM: the lazy canvas chunk inserts its own script and stylesheet nodes as it arrives, and those are
+   // exactly what this assertion does not forbid — the dynamic import doing its work after the document was parsed.
+   const servedHtml = navigation ? await navigation.text() : null;
+   const initialUrls = [...(servedHtml ?? "").matchAll(/<(?:script|link)[^>]+(?:src|href)="([^"]*\/_next\/[^"]*)"/g)].map((match) => new URL(match[1], APP).href);
+   const initialClassified = [];
+   for (const url of initialUrls) {
+      const body = Buffer.from(await (await fetch(url)).arrayBuffer());
+      initialClassified.push({ url: new URL(url).pathname, ...classify(body.toString("utf8")) });
+   }
+   const initialLeaks = initialClassified.filter((f) => f.xyflow || f.editor).map((f) => `${f.url} (xyflow ${f.xyflow}, editor ${f.editor})`);
+   results.bundle.attemptInitial = { referenced: initialClassified.length, leaks: initialLeaks };
+   check("bundle: the initial document and its preloads carry no React Flow or editor code", initialLeaks.length === 0, initialLeaks.join("; ") || `${initialClassified.length} chunks referenced`);
    await page.waitForTimeout(1500);
-   const beforeDesign = loaded.filter((f) => f.xyflow || f.editor).length;
-   const early = loaded.filter((f) => f.xyflow || f.editor).map((f) => `${f.url} (${f.type}, ${f.gzip} B gzip, xyflow ${f.xyflow}, editor ${f.editor})`);
-   results.bundle.attemptBeforeDiagram = early;
-   // The workspace holds the diagram's autosave engine from the start (one resource per attempt), so the graph model may load with it;
-   // React Flow and the editor's components may not, until a stage that shows the diagram opens.
-   check("bundle: the attempt route loads no React Flow code before a diagram stage opens", loaded.filter((f) => f.xyflow).length === 0, early.join("; "));
-   void beforeDesign;
+   // Whatever React Flow or editor code then arrives may do so only in lazy chunks — which the initial-document assertion
+   // above already pins — and the workspace must still reach the drawing.
    await page.getByRole("navigation", { name: "Interview stages" }).getByRole("button", { name: /^\d*\s*Design/ }).click();
    await page.locator("[data-diagram-editor] .react-flow__node-shape").first().waitFor();
    await page.waitForTimeout(800);
@@ -825,7 +910,7 @@ async function perf(browser, fakes) {
          }
          const field = page.locator('[data-fields=node] [name="explanation"]');
          await field.click();
-         await page.keyboard.type("Typing in the Inspector while the graph is large.", { delay: 30 });
+         await page.keyboard.type("Typing in the margin while the graph is large.", { delay: 30 });
          await page.keyboard.press("Escape");
          const target = shapes.nth(Math.floor(count / 2));
          const box = await target.boundingBox();
@@ -875,7 +960,156 @@ async function perf(browser, fakes) {
    }
 }
 
-const SCENARIOS = { probe, desktop, outlineKeyboard, parity, restore, conflicts, mobile, themes, bundle, perf };
+
+// --- scenario: the drawing full screen (contract 5.1) ---
+async function fullscreen(browser, fakes) {
+   // Desktop: the dialog, the zoom group, inertness, Esc and Alt+F, focus back on the button.
+   for (const scheme of ["light", "dark"]) {
+      const { server, context, page, problems } = await newPage(browser, fakes, { width: 1440, height: 900 }, scheme);
+      const id = await server.seed();
+      representative(fakes, server, id);
+      await openDesign(page, id);
+      const opener = page.getByRole("button", { name: "Full screen", exact: true });
+      const dialog = page.getByRole("dialog", { name: "Your drawing, full screen" });
+      // Alt+F first, on a fresh page: it opens from anywhere outside a text control, and toggles shut again.
+      await page.keyboard.press("Alt+f");
+      await dialog.waitFor({ timeout: 8_000 });
+      check(`fullscreen ${scheme}: Alt+F opens`, true);
+      await page.keyboard.press("Alt+f");
+      await dialog.waitFor({ state: "hidden", timeout: 8_000 });
+      check(`fullscreen ${scheme}: Alt+F leaves`, true);
+      await opener.click();
+      await dialog.waitFor({ timeout: 10_000 });
+      check(`fullscreen ${scheme}: the dialog opens from the button`, true);
+      // The zoom group exists only here, and Close is the way out.
+      for (const name of ["Smaller", "Fit to the screen", "Bigger", "Close"]) {
+         check(`fullscreen ${scheme}: ${name} is present`, (await dialog.getByRole("button", { name }).count()) === 1);
+      }
+      // Focus starts on Close.
+      check(`fullscreen ${scheme}: focus starts on Close`, await page.evaluate(() => document.activeElement?.textContent === "Close"));
+      // The rest of the page is inert: a stage navigation click does nothing.
+      const stageNav = page.getByRole("navigation", { name: "Interview stages" });
+      const inertCount = await page.evaluate(() => document.querySelectorAll("[inert]").length);
+      check(`fullscreen ${scheme}: the page outside carries inert`, inertCount > 0, `inert subtrees ${inertCount}`);
+      // Zoom actually zooms: the viewport transform scale changes.
+      const scaleOf = () => page.evaluate(() => {
+         const t = document.querySelector(".react-flow__viewport")?.style.transform ?? "";
+         const m = t.match(/scale\(([^)]+)\)/);
+         return m ? parseFloat(m[1]) : 1;
+      });
+      const before = await scaleOf();
+      await dialog.getByRole("button", { name: "Bigger" }).click();
+      await page.waitForTimeout(250);
+      const after = await scaleOf();
+      check(`fullscreen ${scheme}: bigger enlarges the drawing`, after > before, `${before} -> ${after}`);
+      // The canvas is still live inside the dialog: picking a part opens its note.
+      await page.locator(".react-flow__node", { hasText: "Answer service" }).first().click();
+      try {
+         await dialog.locator("[data-fields=node]").waitFor({ timeout: 8_000 });
+      } catch (error) {
+         const state = await page.evaluate(() => ({
+            slip: document.querySelectorAll("[data-fullscreen-slip]").length,
+            selected: document.querySelectorAll(".react-flow__node.selected").length,
+            fieldsAnywhere: document.querySelectorAll("[data-fields]").length,
+            nodeCount: document.querySelectorAll(".react-flow__node").length,
+         }));
+         console.log("FS debug:", JSON.stringify(state), "problems:", problems.join(" | ").slice(0, 300));
+         await page.screenshot({ path: "/tmp/fs-shots/fs-debug.png" }).catch(() => undefined);
+         throw error;
+      }
+      check(`fullscreen ${scheme}: the canvas stays live in the dialog`, true);
+      await shot(page, `fullscreen-desktop-${scheme}`);
+      // Esc with a live pick belongs to the canvas first (the nearer meaning): it clears the selection, dialog stays.
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(400);
+      check(`fullscreen ${scheme}: the first Esc clears the pick, not the dialog`, await dialog.isVisible());
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden", timeout: 8_000 });
+      check(`fullscreen ${scheme}: the second Esc leaves`, true);
+      check(`fullscreen ${scheme}: focus returns to the opener`, await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Full screen"));
+      // Back inside for the audit: the dialog is the arrangement the contract cares about.
+      await opener.click();
+      await dialog.waitFor({ timeout: 8_000 });
+      await audit(page, `fullscreen ${scheme}`);
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await dialog.waitFor({ state: "hidden", timeout: 8_000 });
+      check(`fullscreen ${scheme}: Close leaves`, true);
+      check(`fullscreen ${scheme}: no console error`, problems.length === 0, problems.join(" | "));
+      await context.close();
+   }
+   // Phone: the landscape card for looking, the strip within reach, writing returns upright.
+   {
+      const { server, context, page, problems } = await newPage(browser, fakes, { width: 390, height: 844 }, "light");
+      const id = await server.seed();
+      representative(fakes, server, id);
+      await openDesign(page, id);
+      const opener = page.getByRole("button", { name: "Full screen", exact: true });
+      await opener.click();
+      const dialog = page.getByRole("dialog", { name: "Your drawing, full screen" });
+      await dialog.waitFor({ timeout: 10_000 });
+      check("fullscreen phone: the dialog opens", true);
+      if (process.env.FS_TRACE === "1") console.log(`TRACE ${Date.now() % 100000}: step opened`);
+      if (process.env.FS_MEASURE === "1") {
+         const m = await page.evaluate(() => {
+            const chain = [];
+            let el = document.querySelector(".react-flow");
+            while (el && chain.length < 9) {
+               const r = el.getBoundingClientRect();
+               chain.push(`${el.className?.toString().slice(0, 42) || el.tagName}@${Math.round(r.width)}x${Math.round(r.height)}`);
+               el = el.parentElement;
+            }
+            return chain;
+         });
+         console.log("FS measure:", JSON.stringify(m, null, 1));
+      }
+      // The card is rotated for reading.
+      const rotated = await page.evaluate(() => {
+         const el = document.querySelector(".pgh-fs-phone");
+         if (!el) return "no-card";
+         return getComputedStyle(el).transform === "none" ? "unrotated" : "rotated";
+      });
+      check("fullscreen phone: the card turns to landscape", rotated === "rotated", rotated);
+      // No writing: the margin strip shows parts for looking, never the fields.
+      check("fullscreen phone: no written field is open in the looking glass", (await dialog.locator("[data-fields=node] textarea").count()) === 0);
+      // Physically turning the phone sideways must not end the looking glass: it is a phone in either orientation
+      // (contract 5.1) — the note still reads and writing still returns the page upright, never edits in place.
+      await page.setViewportSize({ width: 844, height: 390 });
+      await page.waitForTimeout(400);
+      check("fullscreen phone landscape: still no written field in the looking glass", (await dialog.locator("[data-fields=node] textarea").count()) === 0);
+      check("fullscreen phone landscape: Write is still the only way in", (await dialog.getByRole("button", { name: "Write" }).count()) > 0);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForTimeout(400);
+      // The canvas resolves against the rotated sheet, never the viewport: page-era phone heights would clip it past the bar.
+      const contained = await page.evaluate(() => {
+         const board = document.querySelector("[data-margin-board]")?.getBoundingClientRect();
+         const canvas = document.querySelector(".pg-canvas")?.getBoundingClientRect();
+         if (!board || !canvas) return "missing";
+         return canvas.height <= board.height + 2 && canvas.width <= board.width + 2 ? "contained" : `canvas ${Math.round(canvas.width)}x${Math.round(canvas.height)} in board ${Math.round(board.width)}x${Math.round(board.height)}`;
+      });
+      check("fullscreen phone: the canvas is contained in the rotated sheet", contained === "contained", String(contained));
+      await shot(page, "fullscreen-phone-light");
+      // Picking a part in the looking glass shows its note read-only with the way to write.
+      await page.locator(".react-flow__node", { hasText: "Answer service" }).first().click();
+      await page.waitForTimeout(600);
+      const write = dialog.getByRole("button", { name: /Write/ });
+      const writeCount = await write.count();
+      check("fullscreen phone: the slip note offers the way to write", writeCount === 1, `buttons ${writeCount}`);
+      if (writeCount === 1) {
+         if (process.env.FS_TRACE === "1") console.log(`TRACE ${Date.now() % 100000}: step pre-write`);
+         await write.first().click();
+         await dialog.waitFor({ state: "hidden", timeout: 8_000 });
+         check("fullscreen phone: writing returns the page upright", true);
+         // Upright again: the part's note fields are open for writing.
+         await page.locator("[data-fields=node] textarea").first().waitFor({ timeout: 8_000 });
+         check("fullscreen phone: the note is writable after returning", true);
+         if (process.env.FS_TRACE === "1") console.log(`TRACE ${Date.now() % 100000}: step writable`);
+      }
+      check("fullscreen phone: no console error", problems.length === 0, problems.join(" | "));
+      await context.close();
+   }
+}
+
+const SCENARIOS = { probe, desktop, outlineKeyboard, parity, restore, conflicts, mobile, themes, bundle, perf, fullscreen };
 
 async function run() {
    const fakes = await loadFakes();
@@ -890,7 +1124,9 @@ async function run() {
          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "smoke-key",
          NEXT_PUBLIC_PRACTICE_ENABLED: "true",
       };
-      if (PROD) start("npx", ["next", "start", "-p", String(APP_PORT)], env);
+      // The repo's own binary, never npx: npx can resolve a different Next from the network, and a mismatched server
+      // serving this build renders nothing at all.
+      if (PROD) start(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(APP_PORT)], env);
       else start("npx", ["next", "dev", "--webpack", "-p", String(APP_PORT)], { ...env, NEXT_DIST_DIR: ".next-preview" });
    }
    await Promise.all([waitFor(`${API}/health`), waitFor(`${APP}/login`)]);

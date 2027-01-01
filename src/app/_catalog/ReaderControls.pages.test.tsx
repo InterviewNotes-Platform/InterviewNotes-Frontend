@@ -71,14 +71,18 @@ describe("reader controls on the catalog pages", () => {
       expect(api.requests.some(({ path }) => path.includes(`/item-state/${kind}.sample`))).toBe(true);
    });
 
-   it("a Knowledge page has none and sends no request", async () => {
+   // CT-02: no controls still — but the open itself is recorded, exactly once, the contract's last-visit behavior
+   // identical across the three item types. The pin predating the contract asserted no request at all, which is the
+   // defect "Recently viewed stays empty" was filed on.
+   it("a Knowledge page has none and records exactly its own visit", async () => {
       render(PAGES.knowledge());
       await act(async () => {});
+      await act(async () => {});
       expect(controls()).toBeNull();
-      expect(api.requests).toEqual([]);
+      expect(api.requests.map(({ path, method }) => `${method} ${path}`)).toEqual(["GET /features", "POST /item-state/knowledge.sample/visit"]);
    });
 
-   it.each(["lesson", "problem"] as const)("a signed-out %s page is the page without the feature and sends no request", async (kind) => {
+   it.each(["lesson", "problem", "knowledge"] as const)("a signed-out %s page is the page without the feature and sends no request", async (kind) => {
       vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "false");
       const off = render(PAGES[kind]());
       const without = markup(off.container);
@@ -92,7 +96,7 @@ describe("reader controls on the catalog pages", () => {
       expect(api.requests).toEqual([]);
    });
 
-   it.each(["lesson", "problem"] as const)("a %s page with the frontend flag off sends no request, signed in or not", async (kind) => {
+   it.each(["lesson", "problem", "knowledge"] as const)("a %s page with the frontend flag off sends no request, signed in or not", async (kind) => {
       vi.stubEnv("NEXT_PUBLIC_PREP_ENABLED", "false");
       render(PAGES[kind]());
       await act(async () => {});
@@ -100,7 +104,7 @@ describe("reader controls on the catalog pages", () => {
       expect(api.requests).toEqual([]);
    });
 
-   it.each(["lesson", "problem"] as const)("a signed-in %s page with M2 off shows no control and calls no item-state route", async (kind) => {
+   it.each(["lesson", "problem", "knowledge"] as const)("a signed-in %s page with M2 off shows no control and calls no item-state route", async (kind) => {
       api.setContinuity(false);
       render(PAGES[kind]());
       await act(async () => {});

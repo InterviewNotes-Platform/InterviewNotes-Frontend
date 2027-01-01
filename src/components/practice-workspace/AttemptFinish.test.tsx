@@ -15,14 +15,22 @@ vi.mock("next/link", async () => {
 const replace = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace }) }));
 const shown: { engine: { hasPendingWork: boolean }; readOnly: boolean; variant: string }[] = [];
-vi.mock("@/components/practice-graph/DiagramEditorLoader", async () => {
+vi.mock("@/components/practice-graph/DiagramEditor", async () => {
    const { createElement } = await import("react");
    return {
-      DiagramEditorLoader: (props: { engine: { hasPendingWork: boolean }; variant: string; readOnly: boolean }) => {
+      DiagramEditorView: (props: { editor: { engine: { hasPendingWork: boolean } }; readOnly: boolean }) => {
+         shown.push({ engine: props.editor.engine, variant: "design", readOnly: props.readOnly });
+         return createElement("div", { "data-diagram-stub": "design", "data-readonly": String(props.readOnly) });
+      },
+      default: (props: { engine: { hasPendingWork: boolean }; variant: string; readOnly: boolean }) => {
          shown.push(props);
          return createElement("div", { "data-diagram-stub": props.variant, "data-readonly": String(props.readOnly) });
       },
    };
+});
+vi.mock("@/components/practice-workspace/MarginBoardLoader", async () => {
+   const { MarginBoard } = await import("@/components/practice-workspace/MarginBoard");
+   return { MarginBoardLoader: MarginBoard };
 });
 
 import { AttemptRoute } from "./AttemptRoute";
@@ -69,7 +77,7 @@ const REFERENCE: ReferenceOut = {
    ],
 };
 
-async function rig() {
+async function rig(beforeRender?: (seed: { id: string; store: FakeAttempts; diagrams: ReturnType<typeof installFakeDiagram> }) => void) {
    shown.length = 0;
    const api = createFakePracticeApi();
    const store = installFakeAttempts(api, { consent: { requiredVersion: "v1", accepted: true } });
@@ -79,6 +87,7 @@ async function rig() {
    const created = await client.createAttempt({ content_id: SD, mode: "self", target_seniority: "senior" }, "finish-key-aaaaaaaaaa");
    if (created.status !== "ok") throw new Error("seed");
    const id = created.data.id;
+   beforeRender?.({ id, store, diagrams });
    serveSubmit(api, store, diagrams);
    const view = render(
       <PracticeGate apiUrl={API} owner="ada" getAccessToken={async () => token} fetch={api.fetch}>
@@ -103,6 +112,23 @@ afterEach(() => {
 });
 
 describe("submitting an attempt (T15)", () => {
+   it("pluralizes the diagram counts in the finish dialog", async () => {
+      await rig(({ id, diagrams }) => {
+         diagrams.writeElsewhere(id, () => ({
+            schema: "in.arch-graph/1",
+            nodes: [
+               { id: "n_00000000000000000000000000", type: "service", label: "API" },
+               { id: "n_00000000000000000000000001", type: "queue", label: "Queue" },
+            ],
+            edges: [{ id: "e_00000000000000000000000000", from: "n_00000000000000000000000000", to: "n_00000000000000000000000001", kind: "async_message" }],
+            boundaries: [],
+         }));
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Finish" }));
+      await screen.findByRole("dialog");
+      expect(dialog()).toHaveTextContent("Diagram: 2 components, 1 connection");
+   });
+
    it("does not call the AI evaluation-budget read for a self-guided attempt", async () => {
       const r = await rig();
       fireEvent.click(screen.getByRole("button", { name: "Finish" }));

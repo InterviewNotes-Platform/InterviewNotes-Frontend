@@ -1,25 +1,30 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { ArrowLeft } from "lucide-react";
-import { DiagramEditorLoader } from "@/components/practice-graph/DiagramEditorLoader";
 import { Button } from "@/components/ui/button";
 import { useLeaveGuard } from "@/components/prepare/editor/useLeaveGuard";
 import { SaveStatus } from "@/components/ui/save-status";
+import { SkipToInput } from "@/components/layout/SkipLink";
 import { suppressTabBar } from "@/lib/tabBarSuppression";
 import type { MlSubsection } from "@/lib/practice-workspace/stages";
 import { STAGE_COPY, isKnownPosition } from "@/lib/practice-workspace/stages";
 import type { AttemptDetailOut, AttemptStatus, Position, StageStatus } from "@/lib/practice-workspace/types";
 import { AiPracticePanel } from "./AiPracticePanel";
-import { BriefDialog } from "./BriefDialog";
+import { BriefSection } from "./BriefSection";
+import { InterviewClock, TimeUpNote } from "./InterviewClock";
+import { MarginBoardLoader } from "./MarginBoardLoader";
 import { FinishDialog } from "./FinishDialog";
-import { StageEditor } from "./StageEditor";
-import { StageGuide } from "./StageGuide";
 import { StageNav } from "./StageNav";
 import { useAttemptWorkspace, type DiagramState } from "./useAttemptWorkspace";
 import { useFinish } from "./useFinish";
 import { useStageGuide } from "./useStageGuide";
+import { useInterviewTimer } from "./useInterviewTimer";
+import { useChangedConstraint } from "./useChangedConstraint";
+import { ChangedConstraintBar, ChangedConstraintLine } from "./ChangedConstraintSection";
+import { BaselineView } from "./BaselineView";
 
 interface Props {
    detail: AttemptDetailOut;
@@ -52,32 +57,14 @@ function resumeStage(positions: readonly Position[], statuses: ReadonlyMap<Posit
 }
 
 /** The one diagram of the attempt, wherever it is shown: loading, a retry when it could not be read, or the editor. */
-function DiagramArea({ diagram, readOnly, variant, overlay }: { diagram: DiagramState; readOnly: boolean; variant: "design" | "split"; overlay?: ReactNode }) {
-   if (diagram.kind === "loading") {
-      return (
-         <p role="status" className="py-12 text-center text-body text-muted-foreground">
-            Loading your diagram…
-         </p>
-      );
-   }
-   if (diagram.kind === "failed") {
-      return (
-         <div role="alert" className="grid justify-items-center gap-3 rounded-lg bg-surface px-6 py-10 text-center">
-            <p className="m-0 text-body text-muted-foreground">We could not load your diagram. Your written work is not affected.</p>
-            <Button type="button" className="min-h-11" onClick={diagram.retry}>
-               Try again
-            </Button>
-         </div>
-      );
-   }
-   return <DiagramEditorLoader engine={diagram.engine} refusal={diagram.refusal} readOnly={readOnly} variant={variant} canvasOverlay={overlay} />;
+type BoardProps = Omit<ComponentProps<typeof MarginBoardLoader>, "diagram" | "readOnly" | "canvasOverlay">;
+
+function DiagramArea({ diagram, readOnly, overlay, board }: { diagram: DiagramState; readOnly: boolean; overlay?: ReactNode; board: BoardProps }) {
+   const marginDiagram =
+      diagram.kind === "ready" ? ({ kind: "ready", engine: diagram.engine, refusal: diagram.refusal } as const) : diagram.kind === "failed" ? ({ kind: "failed", retry: diagram.retry } as const) : ({ kind: "loading" } as const);
+   return <MarginBoardLoader diagram={marginDiagram} readOnly={readOnly} canvasOverlay={overlay} {...board} />;
 }
 
-/**
- * The active practice workspace (Editorial Canvas): stage navigation, the attempt's one diagram as the primary surface, a collapsible
- * written-notes sheet, a quiet guide, the Problem brief, pull-open AI and one honest save status. State is in memory only; the server
- * holds the attempt.
- */
 const NOOP = () => undefined;
 
 export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP, onReload = NOOP }: Props) {
@@ -92,7 +79,30 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
    // While an ending is in flight or its outcome is unknown, nothing may change what a retry would mean.
    const readOnly = status !== "active" || finish.locked;
    // Editorial Canvas: the board stays visible as the primary work surface; the written sheet and AI are collapsible companions.
-   const [notesOpen, setNotesOpen] = useState(true);
+   // The margin starts open only where the drawing keeps its room with it open (1280 px and more, contract §5.1):
+   // narrower windows start with the strip, and folding never loses text.
+   // The fold state lives in the margin board; the skip link unfolds the margin synchronously through this nonce so the
+   // stage's written field exists to focus (flushSync: the focus lookup in the same click task must see the open panel).
+   const [unfoldNonce, setUnfoldNonce] = useState(0);
+   // "Answer" is stronger than the skip link: the follow-ups answer box itself, open and focused — even when a part's
+   // note is open, which the skip link deliberately leaves alone. The board unfolds on it, the margin opens the field.
+   const [answerNonce, setAnswerNonce] = useState(0);
+   // Hooks before the loading return: the server's pause means the timer truth lives in re-reads,
+   // so this subscription must not appear and disappear with the load.
+   const interviewTimer = useInterviewTimer(detail, status === "active");
+   const interviewFormat = detail.practice_format === "interview";
+   const change = useChangedConstraint(detail, interviewTimer.read, status === "active", interviewTimer.reread);
+   const [before, setBefore] = useState(false);
+   // The finish-stop: the server refused the submit because the change is due. The release fires under the same
+   // waiting rule as ever; the submit itself is never repeated for the learner — they read the change and press again.
+   const finishState = finish.state;
+   useEffect(() => {
+      if (finishState.kind === "release_required") change.releaseNow();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [finishState.kind]);
+   const openNotesForSkip = useCallback(() => {
+      flushSync(() => setUnfoldNonce((nonce) => nonce + 1));
+   }, []);
    const [aiOpen, setAiOpen] = useState(false);
    const guide = useStageGuide(detail, end);
    // Where the learner resumes is decided once, from the saved state they returned to; marking a stage done must not move them off it.
@@ -120,6 +130,21 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
       moved.current = true;
       setCurrent(position);
    }, []);
+   // "Answer" goes straight to the step-6 follow-ups box: the stage opens, the margin unfolds, and the writing box
+   // itself takes focus — the learner asked for exactly this, so moving focus is correct here and nowhere else.
+   const answerFollowUps = useCallback(() => {
+      change.gotIt();
+      moved.current = false;
+      // Answering happens in the live workspace: the before view never stays up underneath it.
+      setBefore(false);
+      setCurrent("follow_ups");
+      flushSync(() => setAnswerNonce((nonce) => nonce + 1));
+      requestAnimationFrame(() => {
+         // The answer box specifically — a part note's name input is never the target, however the margin was arranged.
+         document.querySelector<HTMLElement>("#practice-notes-panel [data-margin-field]")?.focus();
+      });
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
    useEffect(() => {
       if (moved.current) heading.current?.focus();
    }, [current]);
@@ -137,11 +162,17 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
    const ended = ENDED[status] ?? null;
    const frame = snapshots.get("frame");
    const ownQuestions = (frame?.saved.fields.clarifying_questions ?? "").trim() !== "";
+   const interview = detail.practice_format === "interview";
+   const timerRead = interviewTimer.read;
+   const timeUp = interview && interviewTimer.timeUp;
    const back = readerHref(detail.content_id);
 
    return (
       <div data-practice-workspace="" className="mx-auto w-full max-w-[96rem] px-4 pb-10 md:px-6 lg:px-8 lg:pb-14">
-         <main className="grid min-w-0 gap-4">
+         {/* No writing exists in the before view: the link would rearrange the hidden margin without moving focus,
+             and Back to now would not be the workspace that was left. */}
+         {before && change.constraint?.state === "released" ? null : <SkipToInput target="practice-notes-panel" label="Skip to writing" prepare={openNotesForSkip} />}
+         <main className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
             <header className="sticky top-0 z-30 -mx-4 grid grid-cols-[minmax(0,1fr)] gap-3 border-b border-border bg-background px-4 py-3 md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
                <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
                   <div className="flex min-w-0 items-center gap-3">
@@ -157,10 +188,15 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                         </p>
                      )}
                      <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-supporting text-muted-foreground">{detail.mode === "ai" ? "AI-guided" : "Self-guided"}</span>
+                     {interview ? (
+                        <>
+                           <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-supporting text-muted-foreground">Interview</span>
+                           {timerRead ? <InterviewClock read={timerRead} /> : null}
+                        </>
+                     ) : null}
                   </div>
                   <div className="flex items-center gap-3">
                      <SaveStatus status={summary.state} message={summary.message} />
-                     <BriefDialog challenge={detail.challenge} />
                      {status === "active" ? <FinishDialog attemptId={detail.id} mode={detail.mode} pending={pending} positions={positions} statuses={statuses} diagram={diagram} finish={finish} onReload={onReload} /> : null}
                   </div>
                </div>
@@ -179,7 +215,30 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                </p>
             ) : null}
 
-            <section aria-label="Whiteboard workspace" className="grid min-w-0 gap-3">
+            {!ended && timeUp && status === "active" ? <TimeUpNote /> : null}
+
+            <BriefSection challenge={detail.challenge} />
+            {interviewFormat && status === "active" ? (
+               <ChangedConstraintLine
+                  change={change}
+                  before={before}
+                  onToggleBefore={() => {
+                     if (!before) change.loadBaseline();
+                     setBefore((value) => !value);
+                  }}
+                  onAnswer={answerFollowUps}
+               />
+            ) : null}
+            {finishState.kind === "release_required" ? (
+               <p role="status" className="m-0 mt-3 rounded-lg border border-border bg-surface px-4 py-3 text-body">
+                  Not finished yet. The task has changed. Read it, then press Finish again.
+               </p>
+            ) : null}
+
+            {before && change.constraint?.state === "released" ? <BaselineView change={change} onBack={() => setBefore(false)} /> : null}
+            {/* Hidden, never unmounted, while the before view is up: the live board keeps the editor's undo history,
+                the open notes and their autosave — Back to now returns to the workspace exactly as it was left. */}
+            <section aria-label="Whiteboard workspace" className={before && change.constraint?.state === "released" ? "hidden" : "grid min-w-0 gap-3"}>
                <div className="min-w-0">
                   <p className="m-0 text-supporting font-semibold tracking-wide text-primary uppercase">
                      <span>
@@ -191,17 +250,30 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                      {STAGE_COPY[active].label}
                   </h1>
                   <p className="m-0 mt-2 max-w-3xl text-body text-pretty text-muted-foreground">
-                     {STAGE_COPY[active].intent} {active === "design" ? "Draw it on the canvas, or build it in the Outline; the written notes stay in the sheet below." : "Use the board as your working model while you write this stage."}
+                     {STAGE_COPY[active].intent} {active === "design" ? "Draw it on the canvas, or build it in the Outline; the written notes stay in the margin." : "Use the board as your working model while you write this stage."}
                   </p>
                </div>
                <div className="min-w-0">
                   <DiagramArea
                      diagram={diagram}
                      readOnly={readOnly}
-                     variant="design"
+                     board={{
+                        attemptId: detail.id,
+                        position: active,
+                        stageEngine: engine,
+                        mlSubsections,
+                        guide,
+                        challenge: detail.challenge,
+                        ownQuestionsSaved: ownQuestions,
+                        unfoldNonce,
+                        answerNonce,
+                        previous: index > 0 ? positions[index - 1] : null,
+                        next: index < positions.length - 1 ? positions[index + 1] : null,
+                        onGo: go,
+                     }}
                      overlay={
                         detail.mode === "ai" ? (
-                           <div className={`absolute left-3 top-3 z-40 flex max-h-[calc(100%_-_1.5rem)] flex-col ${aiOpen ? "w-[min(26rem,calc(100%_-_1.5rem))]" : "w-fit"}`}>
+                           <div className={`absolute left-3 top-3 z-20 flex max-h-[calc(100%_-_1.5rem)] flex-col ${aiOpen ? "w-[min(26rem,calc(100%_-_1.5rem))]" : "w-fit"}`}>
                               <Button type="button" variant="outline" className="min-h-11 shrink-0 bg-background/95 shadow-lg" aria-expanded={aiOpen} aria-controls="ai-critique-panel" onClick={() => setAiOpen((open) => !open)}>
                                  {aiOpen ? "Hide AI" : "Check board (AI)"}
                               </Button>
@@ -210,7 +282,7 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                                     <p className="m-0 text-supporting font-semibold text-muted-foreground">AI critique · pull only</p>
                                  </div>
                                  <div className="min-h-0 flex-1 overflow-y-auto">
-                                    <AiPracticePanel attemptId={detail.id} position={active} readOnly={readOnly} />
+                                    <AiPracticePanel attemptId={detail.id} position={active} readOnly={readOnly} interview={interview} timeUp={timeUp} onSettled={interview ? interviewTimer.reread : undefined} />
                                  </div>
                               </div>
                            </div>
@@ -219,39 +291,12 @@ export function AttemptWorkspace({ detail, mlSubsections: given, onEnded = NOOP,
                   />
                </div>
             </section>
-
-            <section id="practice-design-notes" aria-label="Written stage notes" className="z-20 mt-2">
-               <div className="mx-auto max-w-[96rem] overflow-hidden rounded-lg border border-border bg-background">
-                  <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
-                     <Button type="button" variant="outline" className="min-h-11" aria-expanded={notesOpen} aria-controls="practice-notes-panel" onClick={() => setNotesOpen((open) => !open)}>
-                        {notesOpen ? "Hide notes sheet" : "Open notes sheet"}
-                     </Button>
-                     <p className="m-0 text-supporting text-muted-foreground">{STAGE_COPY[active].label} writing and guidance</p>
-                  </div>
-                  <div id="practice-notes-panel" hidden={!notesOpen} className="border-t border-border px-4 py-5">
-                     <div className="grid gap-10 lg:grid-cols-[minmax(0,44rem)_minmax(16rem,20rem)] lg:justify-center lg:gap-14">
-                        <StageEditor
-                           key={active}
-                           asNotes
-                           attemptId={detail.id}
-                           position={active}
-                           index={index}
-                           total={positions.length}
-                           engine={engine}
-                           readOnly={readOnly}
-                           mlSubsections={mlSubsections}
-                           previous={index > 0 ? positions[index - 1] : null}
-                           next={index < positions.length - 1 ? positions[index + 1] : null}
-                           onGo={go}
-                        />
-                        <div className="min-w-0 lg:border-l lg:border-border lg:pl-8">
-                           <p className="m-0 mb-4 text-supporting font-semibold tracking-wide text-muted-foreground uppercase">{STAGE_COPY[active].label}</p>
-                           <StageGuide position={active} challenge={detail.challenge} guide={guide} readOnly={readOnly} ownQuestionsSaved={ownQuestions} />
-                        </div>
-                     </div>
-                  </div>
-               </div>
-            </section>
+            {interviewFormat && status === "active" && !before ? (
+               <ChangedConstraintBar
+                  change={change}
+                  onAnswer={answerFollowUps}
+               />
+            ) : null}
          </main>
       </div>
    );

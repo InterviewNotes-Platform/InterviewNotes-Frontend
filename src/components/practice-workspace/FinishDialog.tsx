@@ -12,6 +12,7 @@ import type { FinishAction, FinishState } from "./useFinish";
 
 const STATUS_WORDS: Readonly<Record<StageStatus, string>> = { not_started: "not started", in_progress: "in progress", done: "done", skipped: "skipped" };
 const WORKING: Readonly<Record<FinishAction, string>> = { submit: "Saving and submitting…", reveal: "Saving and revealing…", abandon: "Saving and abandoning…" };
+const countLabel = (count: number, singular: string, plural: string) => `${count} ${count === 1 ? singular : plural}`;
 
 interface Props {
    attemptId: string;
@@ -123,6 +124,8 @@ function Message({ state, diagram, onReload, checkAgain }: { state: FinishState;
          );
       return <p className="m-0">Some work is not saved yet, so nothing was sent. The save status shows what needs attention; try again once it says Saved.</p>;
    }
+   if (state.kind === "release_required")
+      return <p className="m-0">Not finished yet. The task has changed. The change is now shown under the brief — read it, then press Finish again.</p>;
    if (state.kind === "unknown")
       return (
          <div className="grid gap-2">
@@ -208,7 +211,7 @@ export function FinishDialog({ attemptId, mode, pending, positions, statuses, di
                                     {STAGE_COPY[position].label}: {STATUS_WORDS[statuses.get(position) ?? "not_started"]}
                                  </li>
                               ))}
-                              <li>{graph ? `Diagram: ${graph.nodes.length} components, ${graph.edges.length} connections` : "Diagram: not loaded"}</li>
+                              <li>{graph ? `Diagram: ${countLabel(graph.nodes.length, "component", "components")}, ${countLabel(graph.edges.length, "connection", "connections")}` : "Diagram: not loaded"}</li>
                            </ul>
                         </>
                      ) : view === "reveal" ? (
@@ -225,7 +228,10 @@ export function FinishDialog({ attemptId, mode, pending, positions, statuses, di
                   <Button type="button" variant="outline" className="min-h-11" disabled={busy || unresolved} onClick={() => (view === "submit" ? close(false) : setView("submit"))}>
                      {view === "submit" ? "Keep working" : "Back"}
                   </Button>
-                  <Button type="button" variant={view === "abandon" ? "destructive" : "default"} className="min-h-11" disabled={busy || unresolved || budgetChecking} aria-busy={busy || undefined} onClick={() => finish.start(view)}>
+                  {/* release_required: the change is on the page behind this dialog and the copy says read it, then press
+                      Finish again — submitting from the still-open dialog would freeze the answer unseen, so here it cannot.
+                      Only submit carries the freeze: revealing and abandoning end nothing the change protects. */}
+                  <Button type="button" variant={view === "abandon" ? "destructive" : "default"} className="min-h-11" disabled={busy || unresolved || budgetChecking || (view === "submit" && finish.state.kind === "release_required")} aria-busy={busy || undefined} onClick={() => finish.start(view)}>
                      {view === "submit" ? "Submit attempt" : view === "reveal" ? "Reveal the reference" : "Abandon attempt"}
                   </Button>
                </div>

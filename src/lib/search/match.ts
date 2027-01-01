@@ -1,4 +1,5 @@
 import type { SearchRow } from "./searchIndex";
+import { visibleTopics } from "@/lib/catalog/practice";
 
 /* Matching over title, tags and summary (FE-3 §8.1): case- and accent-insensitive, substring, title matches first. */
 
@@ -36,7 +37,7 @@ export function searchRows(rows: readonly SearchRow[], query: string): SearchRow
    return rows
       .flatMap((row) => {
          const title = fold(row.title).folded;
-         const tags = fold(row.tags.join(" ")).folded;
+         const tags = fold(visibleTopics(row.tags).join(" ")).folded;
          const summary = fold(row.summary).folded;
          const ranks = tokens.map((token) => rank(token, title, tags, summary));
          return ranks.includes(null) ? [] : [{ row, worst: Math.max(...(ranks as number[])) }];

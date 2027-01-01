@@ -334,7 +334,7 @@ describe("the Level-0 worked-design Study reader", () => {
       await show();
       const handoff = main().getByRole("region", { name: "Study and practice" });
       expect(handoff).toHaveTextContent("Study design");
-      expect(handoff).toHaveTextContent("Practice starts from the card beside the title, in the separate interview workspace");
+      expect(handoff).toHaveTextContent("Practice starts from this page's practice card, in the separate interview workspace");
       expect(handoff).not.toHaveTextContent(/score|scored|evaluation result/i);
    });
 
