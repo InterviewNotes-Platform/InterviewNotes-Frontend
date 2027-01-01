@@ -214,9 +214,9 @@ test.describe("signed in", () => {
       await expect(looking.getByText("What went well").first()).toBeVisible();
 
       // Writing a line posts it against the round and shows it in the learner's own words.
-      const input = looking.getByLabel("Add a line to What to fix").first();
-      await input.fill("Harness line: I lost the thread in the middle");
-      await looking.getByRole("button", { name: "Add" }).first().click();
+      const toFix = looking.getByRole("region", { name: "What to fix — round 1" });
+      await toFix.getByLabel("Add a line to What to fix").fill("Harness line: I lost the thread in the middle");
+      await toFix.getByRole("button", { name: "Add" }).click();
       await expect(looking.getByText("Harness line: I lost the thread in the middle")).toBeVisible();
 
       // The tick is the learner's own bookkeeping, and removing asks no quality meaning of it.
