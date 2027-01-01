@@ -175,7 +175,14 @@ function Shell({ children }: { children: React.ReactNode }) {
                         Practice
                      </Link>
                   </p>
-                  <h1 className="m-0 mt-2.5 text-title text-balance">Mock interviews.</h1>
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                     <h1 className="m-0 mt-2.5 text-title text-balance">Mock interviews.</h1>
+                     <Button asChild className="mt-2.5 min-h-11">
+                        <Link href="/practice/mocks/new" prefetch={false}>
+                           New mock
+                        </Link>
+                     </Button>
+                  </div>
                   <p className="mt-3 mb-0 text-body text-pretty text-muted-foreground">
                      Timed practice rounds you put together yourself. Your work lives in the round itself — this list keeps what kind of mock each one was and what became of it.
                   </p>
