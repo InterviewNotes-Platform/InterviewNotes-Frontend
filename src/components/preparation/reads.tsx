@@ -201,7 +201,7 @@ export function SectionFailed({ label, onRetry }: { label: string; onRetry: () =
  */
 export type PagedState<T, TList = unknown> =
    | { kind: "loading" }
-   | { kind: "failed"; featureOff?: boolean }
+   | { kind: "failed"; featureOff?: boolean; status?: number | null; code?: string | null }
    | { kind: "unauthenticated" }
    /** `firstPage` keeps the whole first response: list reads can carry siblings of the rows (the mock list's
        per-category options) that the appending pages never need to re-read. */
@@ -215,7 +215,7 @@ export function usePaginatedRead<TList extends { items: unknown[]; total: number
    repository: PreparationRepository | null,
    readPage: (repository: PreparationRepository, offset: number) => Promise<TList>,
    attempt: number
-): [PagedState<ItemOf<TList>, TList>, () => void] {
+): [PagedState<ItemOf<TList>, TList>, () => void, (gone: (item: ItemOf<TList>) => boolean) => void] {
    const [settled, setSettled] = useState<PagedSettled<ItemOf<TList>, TList> | null>(null);
 
    useEffect(() => {
@@ -223,7 +223,20 @@ export function usePaginatedRead<TList extends { items: unknown[]; total: number
       let current = true;
       readPage(repository, 0).then(
          (list) => current && setSettled({ attempt, state: { kind: "ready", items: list.items as ItemOf<TList>[], total: list.total, more: "idle", firstPage: list } }),
-         (error) => current && setSettled({ attempt, state: error instanceof PreparationReadError && error.unauthenticated ? { kind: "unauthenticated" } : { kind: "failed", featureOff: error instanceof PreparationReadError && preparationFeatureOff(error) } })
+         (error) =>
+            current &&
+            setSettled({
+               attempt,
+               state:
+                  error instanceof PreparationReadError && error.unauthenticated
+                     ? { kind: "unauthenticated" }
+                     : {
+                          kind: "failed",
+                          featureOff: error instanceof PreparationReadError && preparationFeatureOff(error),
+                          status: error instanceof PreparationReadError ? error.status : null,
+                          code: error instanceof PreparationReadError ? error.code : null,
+                       },
+            })
       );
       return () => {
          current = false;
@@ -254,8 +267,20 @@ export function usePaginatedRead<TList extends { items: unknown[]; total: number
       );
    };
 
+   /* Rows deleted from inside the list must leave the loaded window, not just the screen: the next page is
+      read at the loaded count as its offset, and the server has already shifted the remaining rows up by the
+      same count, so keeping a ghost row here would skip exactly one row per deletion. */
+   const removeItems = (gone: (item: ItemOf<TList>) => boolean) =>
+      setSettled((current) => {
+         if (!current || current.attempt !== attempt || current.state.kind !== "ready") return current;
+         const kept = current.state.items.filter((item) => !gone(item));
+         const removed = current.state.items.length - kept.length;
+         if (removed === 0) return current;
+         return { ...current, state: { ...current.state, items: kept, total: Math.max(current.state.total - removed, 0) } };
+      });
+
    const state: PagedState<ItemOf<TList>, TList> = !repository || !settled || settled.attempt !== attempt ? { kind: "loading" } : settled.state;
-   return [state, showMore];
+   return [state, showMore, removeItems];
 }
 
 /** The list footer every paginated preparation list shares: the honest count and the way to read on. */

@@ -49,3 +49,23 @@ describe("usePaginatedRead session expiry between pages", () => {
       await waitFor(() => expect(result.current[0].kind).toBe("unauthenticated"));
    });
 });
+describe("usePaginatedRead deletion inside the loaded window", () => {
+   it("the next page skips nothing after a loaded row is removed", async () => {
+      // Server rows shift up when one is deleted; the offset the hook reads at is the loaded count, so the
+      // removed row must leave the window or exactly one remaining row is skipped.
+      const server = { rows: ["a", "b", "c", "d", "e"] };
+      const repository = { read: vi.fn() } as unknown as PreparationRepository;
+      const readPage = (_repo: PreparationRepository, offset: number) => Promise.resolve({ items: server.rows.slice(offset, offset + 2), total: server.rows.length });
+      const { result } = renderHook(() => usePaginatedRead(repository, readPage, 0));
+      await waitFor(() => expect(result.current[0].kind).toBe("ready"));
+      act(() => result.current[1]());
+      await waitFor(() => expect(result.current[0].kind === "ready" && result.current[0].items.length).toBe(4));
+      // Delete "b" on the server and in the window, as the delete dialog does.
+      server.rows.splice(server.rows.indexOf("b"), 1);
+      act(() => result.current[2]((item) => item === "b"));
+      act(() => result.current[1]());
+      await waitFor(() => expect(result.current[0].kind === "ready" && result.current[0].items.length).toBe(4));
+      const items = result.current[0].kind === "ready" ? result.current[0].items : [];
+      expect(items).toEqual(["a", "c", "d", "e"]);
+   });
+});

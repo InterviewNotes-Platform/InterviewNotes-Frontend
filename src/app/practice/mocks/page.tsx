@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BackLink } from "@/components/layout/BackLink";
-import { MockSessions } from "@/components/preparation/MockSessions";
+import { MockInterviews } from "@/components/preparation/MockInterviews";
 import { preparationExperienceEnabled } from "@/lib/preparation/flag";
 
 // Every read on this page is the owner's own preparation state, so nothing here is built or cached statically.
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
    robots: { index: false, follow: false },
 };
 
-/** The mock-interview list, under Practice (design ruling 8104874391). Behind the preparation flag; off is indistinguishable from absent. */
+/** The Earlier-mocks screen, under Practice (design ruling 8104874391). Behind the preparation flag; off is indistinguishable from absent. */
 export default function PracticeMocksPage() {
    if (!preparationExperienceEnabled()) notFound();
    return (
@@ -21,7 +21,7 @@ export default function PracticeMocksPage() {
          <div className="mx-auto max-w-reading px-4 pt-8 md:px-6">
             <BackLink href="/practice" label="Practice" />
          </div>
-         <MockSessions />
+         <MockInterviews />
       </>
    );
 }

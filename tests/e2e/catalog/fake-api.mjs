@@ -672,7 +672,7 @@ const PREP_EXTERNAL = { items: [{ id: "external-harness-1", url: "https://exampl
 const PREP_EXTERNAL_EMPTY = { items: [], total: 0 };
 const PREP_MOCKS = {
    items: [
-      { id: "mock-harness-1", category: "system_design", mode: "text", duration_minutes: 45, status: "configured", mission_id: null, mission_title: null, resource: null, resource_title: null, ended_reason: null, difficulty_input: { source: "default", value: null }, link: null, created_at: "2026-12-25T09:00:00Z", updated_at: "2026-12-25T09:00:00Z", activated_at: null, completed_at: null, abandoned_at: null, version: 1 },
+      { id: "mock-harness-1", category: "system_design", mode: "text", duration_minutes: 45, status: "completed", mission_id: null, mission_title: null, resource: null, resource_title: null, ended_reason: null, difficulty_input: { source: "default", value: null }, link: null, created_at: "2026-12-25T09:00:00Z", updated_at: "2026-12-25T09:00:00Z", activated_at: "2026-12-25T09:05:00Z", completed_at: "2026-12-25T09:50:00Z", abandoned_at: null, version: 1 },
    ],
    total: 1,
    options: [
@@ -685,6 +685,75 @@ const PREP_MOCKS = {
 };
 const PREP_MOCKS_EMPTY = { items: [], total: 0, options: PREP_MOCKS.options };
 
+/* The mixed-mock harness rows (the mock-rounds contract): one open mixed mock with its three rounds in
+   different states, so the end journey has a round that ran, one running and one never started. Imaginary
+   categories and minutes only — no prompt, question text or quality wording of any kind. */
+const PREP_MIXED_SEED = [
+   {
+      id: "mixed-harness-1",
+      title: "Harness rehearsal",
+      state: "active",
+      current_position: 2,
+      rounds: [
+         { position: 1, mock_session_id: "mixed-harness-1-r1", category: "system_design", duration_minutes: 45, state: "completed", available: true, skipped_at: null },
+         { position: 2, mock_session_id: "mixed-harness-1-r2", category: "behavioral", duration_minutes: 15, state: "active", available: true, skipped_at: null },
+         { position: 3, mock_session_id: "mixed-harness-1-r3", category: "low_level_design", duration_minutes: 45, state: "pending", available: true, skipped_at: null },
+      ],
+      created_at: "2026-12-24T09:00:00Z",
+      updated_at: "2026-12-25T09:30:00Z",
+      abandoned_at: null,
+      version: 2,
+   },
+];
+
+function prepMixedOut(row) {
+   return {
+      id: row.id,
+      title: row.title,
+      state: row.state,
+      current_position: row.current_position,
+      rounds: row.rounds.map((round) => ({ ...round })),
+      timing: { planned_duration_minutes: row.rounds.reduce((total, round) => total + round.duration_minutes, 0), started_at: row.created_at, expires_at: null, remaining_ms: null, expired: false },
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      abandoned_at: row.abandoned_at,
+      version: row.version,
+   };
+}
+
+function prepRoundStateForEnd(state) {
+   if (state === "completed" || state === "skipped") return state;
+   if (state === "active") return "abandoned";
+   return "unstarted";
+}
+
+function prepUnifiedItems(mixedRows, singleRows) {
+   const childIds = new Set(mixedRows.flatMap((row) => row.rounds.map((round) => round.mock_session_id)));
+   const mixed = mixedRows.map((row) => ({
+      kind: "mixed",
+      id: row.id,
+      title: row.title,
+      state: row.state,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      ended_early: row.state === "abandoned",
+      rounds: row.rounds.map((round) => ({ position: round.position, category: round.category, state: round.state, duration_minutes: round.duration_minutes })),
+   }));
+   const singles = singleRows
+      .filter((item) => !childIds.has(item.id))
+      .map((item) => ({
+         kind: "single",
+         id: item.id,
+         title: null,
+         state: item.status,
+         created_at: item.created_at,
+         updated_at: item.updated_at,
+         ended_early: item.status === "abandoned",
+         rounds: [{ position: 1, category: item.category, state: item.status === "configured" ? "pending" : item.status === "active" ? "active" : item.status === "completed" ? "completed" : "abandoned", duration_minutes: item.duration_minutes }],
+      }));
+   return [...mixed, ...singles].sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+}
+
 /** Mutable preparation owner state for the write surface. It resets whenever a test scripts the mode. */
 let prepProfileState;
 let prepGoalState;
@@ -695,6 +764,9 @@ let prepDraftClock;
 let preparationPre051 = false;
 let preparationWriteCounter = 0;
 let preparationWriteLedger = new Map();
+let prepMixedRows;
+let prepUnifiedAbsent = null;
+let prepMockSessionRows;
 
 function clone(value) {
    return JSON.parse(JSON.stringify(value));
@@ -708,6 +780,8 @@ function resetPreparationState() {
    prepConfidenceRows = [];
    prepDraftRows = new Map();
    prepDraftClock = 0;
+   prepMixedRows = clone(empty ? [] : PREP_MIXED_SEED);
+   prepMockSessionRows = clone(empty ? [] : PREP_MOCKS.items);
    preparationWriteCounter = 0;
    preparationWriteLedger = new Map();
 }
@@ -1075,6 +1149,63 @@ function preparationApi(req, res, path, body, query) {
       return respond(res, 201, completion);
    }
 
+   // The mock-interview reads and writes (the mock-rounds contract amendment): the unified list derives
+   // from the same rows the detail and the writes mutate, so a test never watches the screen disagree
+   // with the seam. The legacy `/mock-sessions` table route stays the static read the older screen used.
+   if (route === "/mock-interviews" && req.method === "GET") {
+      if (prepUnifiedAbsent === "feature_off") return respond(res, 403, { code: "preparation_feature_disabled" });
+      if (prepUnifiedAbsent === "missing") return respond(res, 404, { code: "not_found" });
+      const items = prepUnifiedItems(prepMixedRows, prepMockSessionRows);
+      const limit = Math.min(Number(query.get("limit") ?? 25) || 25, 100);
+      const offset = Number(query.get("offset") ?? 0) || 0;
+      return respond(res, 200, { items: items.slice(offset, offset + limit), total: items.length, options: PREP_MOCKS.options });
+   }
+   const mixedMatch = route.match(/^\/mixed-mocks\/([^/]+)$/);
+   if (mixedMatch && req.method === "GET") {
+      const row = prepMixedRows.find((candidate) => candidate.id === decodeURIComponent(mixedMatch[1]));
+      if (!row) return respond(res, 404, { code: "not_found" });
+      return respond(res, 200, prepMixedOut(row));
+   }
+   if (mixedMatch && req.method === "DELETE") {
+      const row = prepMixedRows.find((candidate) => candidate.id === decodeURIComponent(mixedMatch[1]));
+      if (!row) return respond(res, 404, { code: "not_found" });
+      if (Number(query.get("version")) !== row.version) return respond(res, 409, { code: "version_conflict", current_version: row.version });
+      prepMixedRows.splice(prepMixedRows.indexOf(row), 1);
+      res.writeHead(204, CORS);
+      res.end();
+      return undefined;
+   }
+   const mixedAbandonMatch = route.match(/^\/mixed-mocks\/([^/]+)\/abandon$/);
+   if (mixedAbandonMatch && req.method === "POST") {
+      const row = prepMixedRows.find((candidate) => candidate.id === decodeURIComponent(mixedAbandonMatch[1]));
+      if (!row) return respond(res, 404, { code: "not_found" });
+      // Ending is idempotent in effect: re-ending an ended mock answers the same ended mock.
+      if (row.state !== "abandoned") {
+         row.state = "abandoned";
+         row.abandoned_at = "2026-12-25T12:00:00Z";
+         row.updated_at = "2026-12-25T12:00:00Z";
+         row.current_position = null;
+         for (const round of row.rounds) round.state = prepRoundStateForEnd(round.state);
+         row.version += 1;
+      }
+      return respond(res, 200, prepMixedOut(row));
+   }
+   const sessionMatch = route.match(/^\/mock-sessions\/([^/]+)$/);
+   if (sessionMatch && req.method === "GET") {
+      const row = prepMockSessionRows.find((candidate) => candidate.id === decodeURIComponent(sessionMatch[1]));
+      if (!row) return respond(res, 404, { code: "not_found" });
+      return respond(res, 200, row);
+   }
+   if (sessionMatch && req.method === "DELETE") {
+      const row = prepMockSessionRows.find((candidate) => candidate.id === decodeURIComponent(sessionMatch[1]));
+      if (!row) return respond(res, 404, { code: "not_found" });
+      if (Number(query.get("version")) !== row.version) return respond(res, 409, { code: "version_conflict", current_version: row.version });
+      prepMockSessionRows.splice(prepMockSessionRows.indexOf(row), 1);
+      res.writeHead(204, CORS);
+      res.end();
+      return undefined;
+   }
+
    const table = {
       "/profile": prepProfileState,
       "/progress/goals": prepGoalState,
@@ -1347,7 +1478,12 @@ const api = createServer((req, res) => {
       return respond(res, 200, { off: [...continuityOff] });
    }
    if (path === "/__preparation" && req.method === "PUT") {
-      preparationMode = ["ok", "empty", "unavailable"].includes(query.get("mode")) ? query.get("mode") : "ok";
+      preparationMode = ["ok", "empty", "unavailable", "unified-off", "unified-missing"].includes(query.get("mode")) ? query.get("mode") : "ok";
+      // unified-off / unified-missing script the deployments where the unified list cannot exist:
+      // the gate answers preparation_feature_disabled, or the tables are absent and the route 404s.
+      // Everything else reads as mode ok — the legacy single-mock table keeps answering either way.
+      prepUnifiedAbsent = preparationMode === "unified-off" ? "feature_off" : preparationMode === "unified-missing" ? "missing" : null;
+      if (preparationMode === "unified-off" || preparationMode === "unified-missing") preparationMode = "ok";
       preparationPre051 = query.get("drafts") === "pre051";
       seedFlashcardRows();
       resetPreparationState();
