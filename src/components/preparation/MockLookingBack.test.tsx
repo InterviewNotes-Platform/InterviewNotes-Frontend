@@ -198,4 +198,21 @@ describe("looking back", () => {
       await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/could not confirm/i));
       expect((repo.listMockLookbackLines as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(readsBefore);
    });
+
+   it("a successful add retires its key, so a line written again is a new write", async () => {
+      const repo = repository();
+      render(<MockLookingBack mock={mock()} repository={repo} guidance={null} />);
+      await waitFor(() => expect(screen.getByLabelText("Add a line to What went well")).toBeTruthy());
+      const input = screen.getByLabelText("Add a line to What went well");
+      fireEvent.change(input, { target: { value: "Kept the whole problem in view" } });
+      fireEvent.click(screen.getAllByRole("button", { name: "Add" })[0]);
+      await waitFor(() => expect(repo.createMockLookbackLine).toHaveBeenCalledTimes(1));
+      // The write landed; the same text written again (after a delete, say) must not replay the landed write's key.
+      fireEvent.change(input, { target: { value: "Kept the whole problem in view" } });
+      fireEvent.click(screen.getAllByRole("button", { name: "Add" })[0]);
+      await waitFor(() => expect(repo.createMockLookbackLine).toHaveBeenCalledTimes(2));
+      const keys = (repo.createMockLookbackLine as ReturnType<typeof vi.fn>).mock.calls.map((call) => (call[1] as { idempotencyKey: string }).idempotencyKey);
+      expect(keys[1]).not.toBe(keys[0]);
+   });
+
 });

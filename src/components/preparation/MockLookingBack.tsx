@@ -110,6 +110,9 @@ function Section({ round, kind, title, tickable, prompts, lines, repository, onC
             addKey.current = { text: `${kind}:${text}`, key: `lb-${crypto.randomUUID()}` };
          }
          await repository.createMockLookbackLine({ mock_session_id: round.mock_session_id, kind, text }, { idempotencyKey: addKey.current.key });
+         // The write landed, so its key has done its work: a line deleted and written again is a new write,
+         // and replaying the old key would only echo the deleted write.
+         addKey.current = null;
          setDraft("");
          onChanged();
       } catch (error) {

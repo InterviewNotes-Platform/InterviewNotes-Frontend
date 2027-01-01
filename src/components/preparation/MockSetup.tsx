@@ -203,6 +203,9 @@ function createFailureCopy(error: unknown): string {
             },
             { idempotencyKey: planKey.current.key },
          );
+         // The write landed, so its key has done its work: setting up the same mix again is a new mock,
+         // and replaying the old key would only echo this one.
+         planKey.current = null;
          router.replace("/practice/mocks");
       } catch (error) {
          setCreateFailure(createFailureCopy(error));
