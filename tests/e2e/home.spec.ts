@@ -351,6 +351,34 @@ test("the library-fact rows drift, and the pause button stops them", async ({ pa
    await expect(row).toHaveCSS("animation-play-state", "running");
 });
 
+// The drift loop translates each row by half its width, so the window is covered through the whole cycle exactly when the
+// half is at least as wide as the window; the repetitions exist so even a two-card row never opens blank space.
+for (const width of [1440, 1920] as const) {
+   test.describe(`library rows at ${width}px`, () => {
+      test.use({ viewport: { width, height: 900 } });
+
+      test("each loop's half is wider than the window and both halves repeat the same cards", async ({ page }) => {
+         await page.goto("/");
+         for (const label of ["Library facts, first row", "Library facts, second row"]) {
+            const row = page.getByRole("list", { name: label });
+            const geometry = await row.evaluate((el) => {
+               const items = Array.from(el.children) as HTMLElement[];
+               const half = items.length / 2;
+               const figures = (li: HTMLElement) => li.querySelector("figure")?.outerHTML ?? "";
+               return {
+                  trackWidth: el.scrollWidth,
+                  count: items.length,
+                  halvesMatch: JSON.stringify(items.slice(0, half).map(figures)) === JSON.stringify(items.slice(half).map(figures)),
+               };
+            });
+            expect(geometry.count % 2, "the track is two halves").toBe(0);
+            expect(geometry.halvesMatch, "the two halves repeat the same cards in the same order").toBe(true);
+            expect(geometry.trackWidth / 2, `the loop half covers a ${width}px window through the cycle`).toBeGreaterThanOrEqual(width);
+         }
+      });
+   });
+}
+
 const TOPICS = ["ML and AI engineering", "ML platform design", "LLM platform design", "GenAI native design", "ML system design"];
 const topicStep = 2400;
 

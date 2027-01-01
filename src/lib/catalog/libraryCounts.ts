@@ -32,26 +32,39 @@ export function countItemsByType(pages: readonly CatalogItemPage[]): LibraryCoun
    return counts;
 }
 
+/** The scan as two promises over one chain of reads: the first page settles as soon as it arrives, the scan when the cursor chain ends. */
+export interface LibraryScanRead {
+   /** The scan's first page as its own promise: the role strip renders from it without waiting for the continuation pages. */
+   firstPage: Promise<CatalogResult<CatalogItemPage>>;
+   /** The completed scan: the first page for the strip plus counts over every page, or null counts when any page failed or never ended. */
+   scan: Promise<LibraryScan>;
+}
+
 /**
  * The published catalog read the homepage's inventory numbers come from: the public item list, page after page until the
- * cursor runs out. The first page is kept for the role strip, so the scan is the only list read the page needs. A page
- * that fails or a scan that does not end leaves the counts null rather than a number that is not true.
+ * cursor runs out. The first page is kept for the role strip, so the scan is the only list read the page needs — and the
+ * strip never waits for the continuation pages the counts do. A page that fails or a scan that does not end leaves the
+ * counts null rather than a number that is not true.
  */
-export async function scanLibraryItems(): Promise<LibraryScan> {
-   const first = await listCatalogItems({ limit: SCAN_PAGE_LIMIT });
-   if (first.status !== "ok") return { firstPage: first, counts: null };
-   const pages: CatalogItemPage[] = [first.data];
-   let cursor = first.data.next_cursor;
-   let failed = false;
-   while (cursor !== null && pages.length < SCAN_MAX_PAGES) {
-      const page = await listCatalogItems({ limit: SCAN_PAGE_LIMIT, cursor });
-      if (page.status !== "ok") {
-         failed = true;
-         break;
+export function scanLibraryItems(): LibraryScanRead {
+   const firstPage = listCatalogItems({ limit: SCAN_PAGE_LIMIT });
+   const scan = (async (): Promise<LibraryScan> => {
+      const first = await firstPage;
+      if (first.status !== "ok") return { firstPage: first, counts: null };
+      const pages: CatalogItemPage[] = [first.data];
+      let cursor = first.data.next_cursor;
+      let failed = false;
+      while (cursor !== null && pages.length < SCAN_MAX_PAGES) {
+         const page = await listCatalogItems({ limit: SCAN_PAGE_LIMIT, cursor });
+         if (page.status !== "ok") {
+            failed = true;
+            break;
+         }
+         pages.push(page.data);
+         cursor = page.data.next_cursor;
       }
-      pages.push(page.data);
-      cursor = page.data.next_cursor;
-   }
-   const complete = !failed && cursor === null;
-   return { firstPage: first, counts: complete ? countItemsByType(pages) : null };
+      const complete = !failed && cursor === null;
+      return { firstPage: first, counts: complete ? countItemsByType(pages) : null };
+   })();
+   return { firstPage, scan };
 }

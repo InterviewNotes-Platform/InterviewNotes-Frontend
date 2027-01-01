@@ -62,10 +62,11 @@ export default async function HomePage() {
    // role strip, and the completed scan is the only source of the homepage's inventory numbers; a late or failed answer
    // just leaves the strip and the numbers out rather than showing a figure the catalog did not say.
    const scanRead = scanLibraryItems();
-   const [tracksAnswer, freeAnswer, scanAnswer] = await Promise.all([
+   const [tracksAnswer, freeAnswer, scanFirstPage, scanAnswer] = await Promise.all([
       withinBudget(tracksRead, budget),
       withinBudget(freeRead, budget),
-      withinBudget(scanRead, budget),
+      withinBudget(scanRead.firstPage, budget),
+      withinBudget(scanRead.scan, budget),
    ]);
 
    const late = [
@@ -79,7 +80,7 @@ export default async function HomePage() {
          Promise.allSettled([
             ...(tracksAnswer.settled ? [] : [tracksRead]),
             ...(freeAnswer.settled ? [] : [freeRead]),
-            ...(scanAnswer.settled ? [] : [scanRead]),
+            ...(scanAnswer.settled ? [] : [scanRead.scan]),
          ])
       );
    }
@@ -95,7 +96,7 @@ export default async function HomePage() {
             nextUp={preparationExperienceEnabled() ? <S7NextUp /> : null}
             freeChapterHref={freeAnswer.settled ? freeChapterHref(freeAnswer.value) : null}
             freeChapterPending={!freeAnswer.settled}
-            roles={scanAnswer.settled ? homeRoles(scanAnswer.value.firstPage) : []}
+            roles={scanFirstPage.settled ? homeRoles(scanFirstPage.value) : []}
             libraryCounts={scanAnswer.settled ? scanAnswer.value.counts : null}
          />
       </>

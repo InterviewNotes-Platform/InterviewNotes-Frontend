@@ -650,11 +650,37 @@ describe("testimonials", () => {
         expect(testimonials().textContent).not.toMatch(/trusted by|landed offers|verified|offer rate/i);
     });
 
-    it("duplicates each row for a seamless loop, hidden from assistive technology", () => {
+    it("repeats each row's cards inside both identical loop halves, keeping exactly one readable copy of each card", () => {
         const { container } = renderHome();
+        const rows = within(testimonials()).getAllByRole("list");
+        expect(rows).toHaveLength(2);
+        for (const row of rows) {
+            const items = Array.from(row.querySelectorAll(":scope > li"));
+            // two identical halves, each wide enough that a wide window never shows the loop's edge
+            expect(items.length % 2).toBe(0);
+            expect(items.length).toBeGreaterThanOrEqual(12);
+            const half = items.length / 2;
+            const figures = (li: Element) => li.querySelector("figure")!.outerHTML;
+            expect(items.slice(0, half).map(figures)).toEqual(items.slice(half).map(figures));
+            // exactly one readable copy of each card, however often the loop repeats it
+            const readableFigures = within(row as HTMLElement).getAllByRole("figure");
+            const uniqueNames = new Set(readableFigures.map((figure) => figure.textContent));
+            expect(readableFigures).toHaveLength(uniqueNames.size);
+        }
         const hidden = container.querySelectorAll("section li[aria-hidden='true']");
-        expect(hidden).toHaveLength(COUNT_CARDS.length);
+        expect(hidden.length).toBeGreaterThan(COUNT_CARDS.length);
         for (const copy of hidden) expect(copy.querySelector("a, button")).toBeNull();
+        for (const copy of hidden) expect(copy).toHaveClass("motion-reduce:hidden");
+    });
+
+    it("renders no empty row when the scan never answered and practice is off", () => {
+        vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "false");
+        renderHome({ libraryCounts: null });
+        // one card remains (Access): it must not be split into a second, empty labelled row
+        const rows = within(testimonials()).getAllByRole("list");
+        expect(rows).toHaveLength(1);
+        expect(within(rows[0]).getAllByRole("figure")).toHaveLength(1);
+        for (const row of rows) expect(row.querySelectorAll(":scope > li").length).toBeGreaterThan(0);
     });
 
     it("pauses and resumes the drift from a labelled button", () => {

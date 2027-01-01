@@ -36,6 +36,23 @@ function Card({ t, copy }: { t: Testimonial; copy?: boolean }) {
    );
 }
 
+/** The loop covers wide windows: each half repeats the row's cards until it holds at least this many, so at six
+ * cards of 370 px the half (2,220 px) is wider than a 1,920 px window and no blank space opens over the cycle. */
+const MIN_HALF_CARDS = 6;
+
+/** The row's track is two identical halves for the translate-by-half loop. Exactly the first occurrence of each card
+ * stays readable; every repeat is hidden from assistive technology and under reduced motion, where the row becomes a
+ * hand-scrolled strip of one copy per card. */
+function loopTrack(items: readonly Testimonial[]): { t: Testimonial; copy: boolean }[] {
+   if (items.length === 0) return [];
+   const repetitions = Math.max(1, Math.ceil(MIN_HALF_CARDS / items.length));
+   const half: { t: Testimonial; copy: boolean }[] = [];
+   for (let repetition = 0; repetition < repetitions; repetition += 1) {
+      for (const t of items) half.push({ t, copy: repetition > 0 });
+   }
+   return [...half, ...half.map(({ t }) => ({ t, copy: true }))];
+}
+
 /** Two rows of factual product cards that drift in opposite directions; hover, focus or the button pauses them, and reduced
  * motion stops them. The inventory cards carry the published catalog's scanned counts; a scan that never answered leaves
  * the count cards out rather than a number the catalog did not say. */
@@ -46,7 +63,7 @@ export function Testimonials({ libraryCounts = null }: { libraryCounts?: Library
    const rows = [
       { track: "testimonial-scroll-left", items: items.slice(0, split), label: "Library facts, first row" },
       { track: "testimonial-scroll-right", items: items.slice(split), label: "Library facts, second row" },
-   ] as const;
+   ].filter(({ items }) => items.length > 0);
 
    return (
       <section data-nosnippet aria-labelledby="home-testimonials-heading" data-paused={paused} className="overflow-hidden border-t border-border/50 py-20 md:py-28">
@@ -64,11 +81,8 @@ export function Testimonials({ libraryCounts = null }: { libraryCounts?: Library
                <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 z-10 w-24 bg-gradient-to-r from-background to-transparent" />
                <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 z-10 w-24 bg-gradient-to-l from-background to-transparent" />
                <ul role="list" aria-label={label} tabIndex={0} className={`${track} m-0 flex w-max list-none p-0`}>
-                  {items.map((t) => (
-                     <Card key={t.name} t={t} />
-                  ))}
-                  {items.map((t) => (
-                     <Card key={`${t.name}-copy`} t={t} copy />
+                  {loopTrack(items).map(({ t, copy }, i) => (
+                     <Card key={`${t.name}-${i}`} t={t} copy={copy} />
                   ))}
                </ul>
             </div>
