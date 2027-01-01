@@ -1,0 +1,138 @@
+import { expect, ITEM_API_ORIGIN, READER_ORIGIN, test } from "./harness";
+
+/*
+ * The Earlier-mocks journeys against the harness double of the mock-rounds contract: one open mixed mock
+ * with a round that ran, one running and one never started, plus the legacy single. The pins are the
+ * amendment's own rules: the open mock is offered, never silently replaced; ending never removes the mock
+ * and its never-started rounds read so; deleting asks first, says the practice work is kept and removes
+ * only the mock. Imaginary harness rows only — no prompt or quality wording anywhere.
+ */
+
+test.use({ baseURL: READER_ORIGIN });
+
+const mode = async (page: import("@playwright/test").Page, value: "ok" | "empty" | "unavailable") => {
+   const response = await page.request.put(`${ITEM_API_ORIGIN}/__preparation?mode=${value}`);
+   expect(response.ok()).toBe(true);
+};
+
+test.describe("signed in", () => {
+   test.use({ identity: "unentitled" });
+
+   test.beforeEach(async ({ page }) => {
+      await mode(page, "ok");
+   });
+
+   test("the list offers the open mock, the rail picks one, and the pane shows its rounds as activity only", async ({ page }) => {
+      await page.goto("/practice/mocks");
+      const main = page.getByRole("main");
+      await expect(main.getByRole("heading", { level: 1 })).toContainText("Mock interviews");
+      await expect(main.getByText(/You have a mock open/)).toBeVisible();
+      await expect(main.getByRole("link", { name: "Continue" })).toHaveAttribute("href", "/practice/mocks/mixed-harness-1");
+
+      // The rail holds the mixed mock and the legacy single in one list.
+      const rail = main.getByRole("navigation", { name: "Earlier mocks" });
+      await expect(rail.getByRole("button", { name: /Harness rehearsal/ })).toBeVisible();
+
+      // The pane shows the rounds in order, each with its state as activity — never quality.
+      const pane = main.getByRole("region", { name: /Harness rehearsal/ });
+      await expect(pane.getByText(/System design · 45 min/)).toBeVisible();
+      await expect(pane.getByText(/Behavioral · 15 min/)).toBeVisible();
+      await expect(pane.getByText(/Low-level design · 45 min/)).toBeVisible();
+      await expect(pane.getByText("In progress")).toBeVisible();
+      await expect(main.getByText(/score|mastery|rank/i)).toHaveCount(0);
+   });
+
+   test("ending the mock asks first, then the mock stays in the list with its never-started round reading so", async ({ page }) => {
+      await page.goto("/practice/mocks/mixed-harness-1");
+      const main = page.getByRole("main");
+      await expect(main.getByRole("heading", { level: 1, name: "Harness rehearsal" })).toBeVisible();
+
+      // The end control asks first, and the ask says what is kept.
+      await main.getByRole("button", { name: "End the mock" }).click();
+      const dialog = page.getByRole("alertdialog");
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByText(/stays in Earlier mocks/)).toBeVisible();
+      await dialog.getByRole("button", { name: "Keep it open" }).click();
+      await expect(dialog).not.toBeVisible();
+      await expect(main.getByText("In progress")).toBeVisible();
+
+      // Confirming ends the mock: the running round reads Stopped, the never-started round reads Never
+      // started, the one that ran stays Done — and the mock is still here, not deleted.
+      await main.getByRole("button", { name: "End the mock" }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "End the mock" }).click();
+      await expect(main.getByText(/ended early/)).toBeVisible();
+      await expect(main.getByText("Never started")).toBeVisible();
+      await expect(main.getByText("Stopped")).toBeVisible();
+      await expect(main.getByText("Done")).toBeVisible();
+      await expect(main.getByRole("button", { name: "End the mock" })).toHaveCount(0);
+
+      // Back in the list the mock is still there and no longer offered as open.
+      await main.getByRole("link", { name: "Back to Earlier mocks" }).click();
+      await expect(page).toHaveURL(/\/practice\/mocks$/);
+      await expect(main.getByRole("button", { name: /Harness rehearsal/ })).toBeVisible();
+      await expect(main.getByText(/You have a mock open/)).toHaveCount(0);
+   });
+
+   test("deleting asks first, says the practice work is kept, and removes only the mock", async ({ page }) => {
+      await page.goto("/practice/mocks/mixed-harness-1");
+      const main = page.getByRole("main");
+      await expect(main.getByRole("heading", { level: 1, name: "Harness rehearsal" })).toBeVisible();
+      await main.getByRole("button", { name: "Delete" }).click();
+      const dialog = page.getByRole("alertdialog");
+      await expect(dialog.getByText(/never removes your work/)).toBeVisible();
+      await dialog.getByRole("button", { name: "Delete this mock" }).click();
+      await expect(page).toHaveURL(/\/practice\/mocks$/);
+      await expect(main.getByRole("button", { name: /Harness rehearsal/ })).toHaveCount(0);
+      // The legacy single survives: deleting the mixed mock touched nothing else.
+      await expect(main.getByRole("navigation", { name: "Earlier mocks" }).getByRole("button")).not.toHaveCount(0);
+   });
+
+   test("the delete from the list pane removes the mock after the same honest ask", async ({ page }) => {
+      await page.goto("/practice/mocks");
+      const main = page.getByRole("main");
+      const pane = main.getByRole("region", { name: /Harness rehearsal/ });
+      await expect(pane).toBeVisible();
+      await pane.getByRole("button", { name: "Delete" }).click();
+      const dialog = page.getByRole("alertdialog");
+      await expect(dialog).toBeVisible();
+      await dialog.getByRole("button", { name: "Keep it" }).click();
+      await expect(dialog).not.toBeVisible();
+      await expect(main.getByRole("button", { name: /Harness rehearsal/ })).toBeVisible();
+      await pane.getByRole("button", { name: "Delete" }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Delete this mock" }).click();
+      await expect(main.getByRole("button", { name: /Harness rehearsal/ })).toHaveCount(0);
+   });
+
+   test("the empty truth says there are no mocks yet, and the unavailable read fails honestly", async ({ page }) => {
+      await mode(page, "empty");
+      await page.goto("/practice/mocks");
+      const main = page.getByRole("main");
+      await expect(main.getByText(/No mock interviews yet/)).toBeVisible();
+      await mode(page, "unavailable");
+      await page.reload();
+      await expect(main.getByText(/could not be read/)).toBeVisible();
+      await mode(page, "ok");
+   });
+
+   test.describe("on a phone", () => {
+      test.use({ viewport: { width: 390, height: 844 } });
+
+      test("every control is reachable at the phone width: rail, pane, end and delete", async ({ page }) => {
+         await page.goto("/practice/mocks");
+         const main = page.getByRole("main");
+         await expect(main.getByRole("button", { name: /Harness rehearsal/ })).toBeVisible();
+         const pane = main.getByRole("region", { name: /Harness rehearsal/ });
+         await expect(pane.getByRole("button", { name: "Delete" })).toBeVisible();
+         await expect(pane.getByRole("link", { name: "Open this mock" })).toBeVisible();
+         // Nothing overflows the viewport: the widest content stays inside 390px.
+         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+         expect(overflow).toBeLessThanOrEqual(1);
+
+         await page.goto("/practice/mocks/mixed-harness-1");
+         await expect(main.getByRole("button", { name: "End the mock" })).toBeVisible();
+         await expect(main.getByRole("button", { name: "Delete" })).toBeVisible();
+         const phoneOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+         expect(phoneOverflow).toBeLessThanOrEqual(1);
+      });
+   });
+});

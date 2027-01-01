@@ -1354,6 +1354,17 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
          return { items: items.slice(offset, offset + limit), total: items.length, options: FIXTURE_MOCK_LIST.options };
       },
       readMockInterviewContent: async () => FIXTURE_MOCK_INTERVIEW_CONTENT,
+      readMockSession: async (mockSessionId) => {
+         const row = mockSessionRows.find((candidate) => candidate.id === mockSessionId);
+         if (!row) throw new Error("not_found");
+         return { ...row };
+      },
+      deleteMockSession: async (mockSessionId, version) => {
+         const index = mockSessionRows.findIndex((candidate) => candidate.id === mockSessionId);
+         if (index < 0) throw new Error("not_found");
+         if (mockSessionRows[index].version !== version) throw new Error("version_conflict");
+         mockSessionRows.splice(index, 1);
+      },
       readMixedMock: async (mixedMockId) => {
          const parent = mixedMockRows.find((row) => row.id === mixedMockId);
          if (!parent) throw new Error("not_found");

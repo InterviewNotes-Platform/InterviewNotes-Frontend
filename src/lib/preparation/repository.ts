@@ -61,6 +61,10 @@ export type PreparationRepository = {
       content read are contract routes not yet on backend dev; every other method names a route that is. */
    listMockInterviews(options?: { limit?: number; offset?: number }): Promise<MockInterviewList>;
    readMockInterviewContent(): Promise<MockInterviewContent>;
+   /** `GET /me/prep/preparation/mock-sessions/{id}` — one legacy single-round wrapper, on backend dev. */
+   readMockSession(mockSessionId: string): Promise<MockSession>;
+   /** `DELETE /me/prep/preparation/mock-sessions/{id}?version=` — removes a legacy single-round wrapper, on backend dev. */
+   deleteMockSession(mockSessionId: string, version: number): Promise<void>;
    readMixedMock(mixedMockId: string): Promise<MixedMock>;
    /** Atomic whole-mock creation `in.prep-mixed-mock-create/2`: one write, no loose rounds when it fails. */
    createMockInterview(input: MockInterviewCreateInput, options?: PreparationWriteOptions): Promise<MixedMock>;

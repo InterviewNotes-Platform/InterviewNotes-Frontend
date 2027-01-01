@@ -219,6 +219,8 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
       endMockInterview: (mixedMockId) => write("POST", `/mixed-mocks/${encodeURIComponent(mixedMockId)}/abandon`, {}, isMixedMock),
       deleteMockInterview: (mixedMockId, version) => remove(`/mixed-mocks/${encodeURIComponent(mixedMockId)}`, { version }),
       skipMockRound: (mixedMockId, position) => write("POST", `/mixed-mocks/${encodeURIComponent(mixedMockId)}/rounds/${position}/skip`, {}, isMixedMock),
+      readMockSession: (mockSessionId) => read(`/mock-sessions/${encodeURIComponent(mockSessionId)}`, isMockSession),
+      deleteMockSession: (mockSessionId, version) => remove(`/mock-sessions/${encodeURIComponent(mockSessionId)}`, { version }),
       completeMockSession: (mockSessionId) => write("POST", `/mock-sessions/${encodeURIComponent(mockSessionId)}/complete`, {}, isMockSession),
       stopMockSession: (mockSessionId) => write("POST", `/mock-sessions/${encodeURIComponent(mockSessionId)}/abandon`, {}, isMockSession),
       listMockLookbackLines: (options) =>
