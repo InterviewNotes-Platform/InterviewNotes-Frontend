@@ -672,7 +672,7 @@ const PREP_EXTERNAL = { items: [{ id: "external-harness-1", url: "https://exampl
 const PREP_EXTERNAL_EMPTY = { items: [], total: 0 };
 const PREP_MOCKS = {
    items: [
-      { id: "mock-harness-1", category: "system_design", mode: "text", duration_minutes: 45, status: "configured", mission_id: null, mission_title: null, resource: null, resource_title: null, ended_reason: null, difficulty_input: { source: "default", value: null }, link: null, created_at: "2026-12-25T09:00:00Z", updated_at: "2026-12-25T09:00:00Z", activated_at: null, completed_at: null, abandoned_at: null, version: 1 },
+      { id: "mock-harness-1", category: "system_design", mode: "text", duration_minutes: 45, status: "completed", mission_id: null, mission_title: null, resource: null, resource_title: null, ended_reason: null, difficulty_input: { source: "default", value: null }, link: null, created_at: "2026-12-25T09:00:00Z", updated_at: "2026-12-25T09:00:00Z", activated_at: "2026-12-25T09:05:00Z", completed_at: "2026-12-25T09:50:00Z", abandoned_at: null, version: 1 },
    ],
    total: 1,
    options: [

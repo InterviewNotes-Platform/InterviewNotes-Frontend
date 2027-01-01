@@ -31,14 +31,14 @@ test.describe("signed in", () => {
 
       // The rail holds the mixed mock and the legacy single in one list.
       const rail = main.getByRole("navigation", { name: "Earlier mocks" });
-      await expect(rail.getByRole("button", { name: /Harness rehearsal/ })).toBeVisible();
+      await rail.getByRole("button", { name: /Harness rehearsal/ }).click();
 
       // The pane shows the rounds in order, each with its state as activity — never quality.
       const pane = main.getByRole("region", { name: /Harness rehearsal/ });
       await expect(pane.getByText(/System design · 45 min/)).toBeVisible();
       await expect(pane.getByText(/Behavioral · 15 min/)).toBeVisible();
       await expect(pane.getByText(/Low-level design · 45 min/)).toBeVisible();
-      await expect(pane.getByText("In progress")).toBeVisible();
+      await expect(pane.getByText("In progress", { exact: true })).toBeVisible();
       await expect(main.getByText(/score|mastery|rank/i)).toHaveCount(0);
    });
 
@@ -54,16 +54,16 @@ test.describe("signed in", () => {
       await expect(dialog.getByText(/stays in Earlier mocks/)).toBeVisible();
       await dialog.getByRole("button", { name: "Keep it open" }).click();
       await expect(dialog).not.toBeVisible();
-      await expect(main.getByText("In progress")).toBeVisible();
+      await expect(main.getByText("In progress", { exact: true })).toBeVisible();
 
       // Confirming ends the mock: the running round reads Stopped, the never-started round reads Never
       // started, the one that ran stays Done — and the mock is still here, not deleted.
       await main.getByRole("button", { name: "End the mock" }).click();
       await page.getByRole("alertdialog").getByRole("button", { name: "End the mock" }).click();
       await expect(main.getByText(/ended early/)).toBeVisible();
-      await expect(main.getByText("Never started")).toBeVisible();
-      await expect(main.getByText("Stopped")).toBeVisible();
-      await expect(main.getByText("Done")).toBeVisible();
+      await expect(main.getByText("Never started", { exact: true })).toBeVisible();
+      await expect(main.getByText("Stopped", { exact: true })).toBeVisible();
+      await expect(main.getByText("Done", { exact: true }).first()).toBeVisible();
       await expect(main.getByRole("button", { name: "End the mock" })).toHaveCount(0);
 
       // Back in the list the mock is still there and no longer offered as open.
@@ -90,6 +90,7 @@ test.describe("signed in", () => {
    test("the delete from the list pane removes the mock after the same honest ask", async ({ page }) => {
       await page.goto("/practice/mocks");
       const main = page.getByRole("main");
+      await main.getByRole("navigation", { name: "Earlier mocks" }).getByRole("button", { name: /Harness rehearsal/ }).click();
       const pane = main.getByRole("region", { name: /Harness rehearsal/ });
       await expect(pane).toBeVisible();
       await pane.getByRole("button", { name: "Delete" }).click();
@@ -103,7 +104,8 @@ test.describe("signed in", () => {
       await expect(main.getByRole("button", { name: /Harness rehearsal/ })).toHaveCount(0);
    });
 
-   test("the empty truth says there are no mocks yet, and the unavailable read fails honestly", async ({ page }) => {
+   test("the empty truth says there are no mocks yet, and the unavailable read fails honestly", async ({ page, traffic }) => {
+      traffic.acknowledgeConsoleError({ reason: "the deliberate unavailable-mode 503 read this test performs", matches: (error) => error.includes("Failed to load resource: the server responded with a status of 503") });
       await mode(page, "empty");
       await page.goto("/practice/mocks");
       const main = page.getByRole("main");
@@ -120,7 +122,7 @@ test.describe("signed in", () => {
       test("every control is reachable at the phone width: rail, pane, end and delete", async ({ page }) => {
          await page.goto("/practice/mocks");
          const main = page.getByRole("main");
-         await expect(main.getByRole("button", { name: /Harness rehearsal/ })).toBeVisible();
+         await main.getByRole("navigation", { name: "Earlier mocks" }).getByRole("button", { name: /Harness rehearsal/ }).click();
          const pane = main.getByRole("region", { name: /Harness rehearsal/ });
          await expect(pane.getByRole("button", { name: "Delete" })).toBeVisible();
          await expect(pane.getByRole("link", { name: "Open this mock" })).toBeVisible();
