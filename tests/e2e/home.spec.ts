@@ -13,8 +13,17 @@ const CATALOG_TRACKS = [...fixture.tracks].sort(byId);
 const FREE_CHAPTER_PATH = "/catalog/items/lesson/anatomy-of-a-model-request/meta";
 const FREE_CHAPTER_HREF = "/lessons/anatomy-of-a-model-request";
 const READ_FREE_CHAPTER = "Read a free chapter";
-/** The role strip's single public item page (`ROLE_LIST_LIMIT`). */
+/** The scan reads every public item page of 100 until the cursor runs out (the same first page feeds the role strip). */
 const ROLE_ITEMS_READ = "/catalog/items?limit=100";
+/** The counts the scan derives from the published fixture catalog, per item type. */
+const TYPE_COUNTS = fixture.items.reduce<Record<string, number>>((acc, item: { type: string }) => {
+   acc[item.type] = (acc[item.type] ?? 0) + 1;
+   return acc;
+}, {});
+/** Stat figures in band order: problems, lessons, knowledge topics. */
+const STAT_VALUES = [TYPE_COUNTS.problem, TYPE_COUNTS.lesson, TYPE_COUNTS.knowledge].map(String);
+/** The scan's continuation read past the first page of 100 (fixture 128 items). */
+const SCAN_PAGES = Math.ceil(fixture.items.length / 100);
 
 // Technologies & Research stays unlinked while the group has no published entries (SEO audit 2026-12-25); restore it here when it does.
 const KNOWLEDGE_HREFS = ["/knowledge?group=core-concepts", "/knowledge?group=patterns", "/knowledge?group=quick-references", "/knowledge"];
@@ -69,13 +78,14 @@ test.describe("catalog reads", () => {
 
          const log = await catalogLog(request);
          const added = log.slice(before.length);
-         expect(added.length, "the homepage read more than three catalog endpoints").toBeLessThanOrEqual(3);
+         expect(added.length, "the homepage read more endpoints than the Track list, the free Lesson and the item scan").toBeLessThanOrEqual(2 + SCAN_PAGES);
          const read = (entry: { path: string; query: string }) => `${entry.path}?${entry.query}`;
-         const allowed = ["/catalog/tracks?", `${FREE_CHAPTER_PATH}?`, ROLE_ITEMS_READ];
-         expect(added.map(read).filter((r) => !allowed.includes(r))).toEqual([]);
+         const allowed = ["/catalog/tracks?", `${FREE_CHAPTER_PATH}?`];
+         const isScanPage = (r: string) => r.startsWith(`${ROLE_ITEMS_READ}&`) || r === ROLE_ITEMS_READ;
+         expect(added.map(read).filter((r) => !allowed.includes(r) && !isScanPage(r))).toEqual([]);
          for (const entry of added) expect(entry.presented).toBeNull();
-         // Whether the data cache was warm decides how many of the three this load made; together they are the only three ever.
-         expect(new Set(log.map(read))).toEqual(new Set(allowed));
+         // Whether the data cache was warm decides how many of these this load made; together they are the only ones ever.
+         for (const r of new Set(log.map(read))) expect(allowed.includes(r) || isScanPage(r), `unexpected catalog read ${r}`).toBe(true);
          expect(browserRequests, "the browser requested catalog data or prefetched a catalog route").toEqual([]);
       } finally {
          await release();
@@ -260,24 +270,27 @@ test("puts the Tracks right after the hero, ahead of the library statistics", as
    const [heroTop, tracksTop, statsTop, knowledgeTop] = [
       await top(hero(page)),
       await top(tracks(page)),
-      await top(page.getByText("Counts of the current editorial library; not learner or outcome statistics.")),
+      await top(page.getByText("Counts of the published library; not learner or outcome statistics.")),
       await top(page.locator("#knowledge")),
    ];
    expect(heroTop).toBeLessThan(tracksTop);
    expect(tracksTop).toBeLessThan(statsTop);
    expect(statsTop).toBeLessThan(knowledgeTop);
    await expect(trackCards(page).first()).toBeVisible();
-   await expect(page.locator("ul:has(.home-count)").getByText("45", { exact: true })).toBeVisible();
+   await expect(page.locator("ul:has(.home-count)").getByText(STAT_VALUES[0], { exact: true })).toBeVisible();
 });
 
 test("shows the practice-off library-fact cards, each marked a product fact", async ({ page }) => {
    await page.goto("/");
    const section = page.getByRole("region", { name: "What the Library Contains" });
    await expect(section.getByText("not customer endorsements or outcome claims", { exact: false })).toBeVisible();
-   await expect(section.getByRole("list", { name: "Library facts, first row" }).getByRole("figure")).toHaveCount(4);
-   await expect(section.getByRole("list", { name: "Library facts, second row" }).getByRole("figure")).toHaveCount(3);
+   await expect(section.getByRole("list", { name: "Library facts, first row" }).getByRole("figure")).toHaveCount(2);
+   await expect(section.getByRole("list", { name: "Library facts, second row" }).getByRole("figure")).toHaveCount(2);
    await expect(section.getByRole("figure").filter({ hasText: "Problems" }).first()).toContainText("Interview problems include visible requirements");
-   await expect(section.getByRole("figure").filter({ hasText: "Quizzes" }).first()).toContainText("317");
+   await expect(section.getByRole("figure").filter({ hasText: "Problems" }).first()).toContainText(String(TYPE_COUNTS.problem));
+   // No card and no number exists for what the public catalog does not count: decks, questions, artifacts.
+   await expect(section.getByText(/flashcards|quiz questions|interactive artifacts/i)).toHaveCount(0);
+   await expect(section.getByText(/\d+ decks|\d+ final questions|\d+ section checks|\d+ architecture flows|\d+ concept flows/)).toHaveCount(0);
    await expect(section.getByRole("figure").filter({ hasText: "Practice includes a diagram workspace" })).toHaveCount(0);
    for (const figure of await section.getByRole("figure").all()) await expect(figure).toContainText("Product fact");
    for (const unsupported of ["Priya S.", "Marcus T.", "Emily C.", "Google", "Meta", "Amazon", "Netflix"]) await expect(section.getByText(unsupported, { exact: false })).toHaveCount(0);
@@ -337,6 +350,34 @@ test("the library-fact rows drift, and the pause button stops them", async ({ pa
    await page.getByRole("button", { name: "Play library facts" }).click();
    await expect(row).toHaveCSS("animation-play-state", "running");
 });
+
+// The drift loop translates each row by half its width, so the window is covered through the whole cycle exactly when the
+// half is at least as wide as the window; the repetitions exist so even a two-card row never opens blank space.
+for (const width of [1440, 1920] as const) {
+   test.describe(`library rows at ${width}px`, () => {
+      test.use({ viewport: { width, height: 900 } });
+
+      test("each loop's half is wider than the window and both halves repeat the same cards", async ({ page }) => {
+         await page.goto("/");
+         for (const label of ["Library facts, first row", "Library facts, second row"]) {
+            const row = page.getByRole("list", { name: label });
+            const geometry = await row.evaluate((el) => {
+               const items = Array.from(el.children) as HTMLElement[];
+               const half = items.length / 2;
+               const figures = (li: HTMLElement) => li.querySelector("figure")?.outerHTML ?? "";
+               return {
+                  trackWidth: el.scrollWidth,
+                  count: items.length,
+                  halvesMatch: JSON.stringify(items.slice(0, half).map(figures)) === JSON.stringify(items.slice(half).map(figures)),
+               };
+            });
+            expect(geometry.count % 2, "the track is two halves").toBe(0);
+            expect(geometry.halvesMatch, "the two halves repeat the same cards in the same order").toBe(true);
+            expect(geometry.trackWidth / 2, `the loop half covers a ${width}px window through the cycle`).toBeGreaterThanOrEqual(width);
+         }
+      });
+   });
+}
 
 const TOPICS = ["ML and AI engineering", "ML platform design", "LLM platform design", "GenAI native design", "ML system design"];
 const topicStep = 2400;
@@ -616,17 +657,14 @@ test.describe("native scrolling", () => {
 test("the statistics count up with CSS only and end on the exact existing values", async ({ page }) => {
    await page.goto("/");
    const figures = page.locator("li:has(.home-count)");
-   await expect(figures).toHaveCount(4);
+   await expect(figures).toHaveCount(3);
    const shown = () => page.locator(".home-count").evaluateAll((els) => els.map((el) => getComputedStyle(el).getPropertyValue("--n")));
-   expect(await shown(), "below the fold, the digits wait at 0").toEqual(["0", "0", "0", "0"]);
+   expect(await shown(), "below the fold, the digits wait at 0").toEqual(["0", "0", "0"]);
    await figures.first().scrollIntoViewIfNeeded();
    await page.evaluate(() => scrollBy({ top: 400, behavior: "instant" }));
-   await expect.poll(shown).toEqual(["45", "79", "41", "727"]);
-   await expect(figures.nth(0)).toContainText("45");
-   await expect(figures.nth(1)).toContainText("79");
-   await expect(figures.nth(2)).toContainText("41");
-   await expect(figures.nth(3)).toContainText("727");
-   await expect(page.getByText("Counts of the current editorial library; not learner or outcome statistics.")).toBeVisible();
+   await expect.poll(shown).toEqual(STAT_VALUES);
+   for (const [index, value] of STAT_VALUES.entries()) await expect(figures.nth(index)).toContainText(value);
+   await expect(page.getByText("Counts of the published library; not learner or outcome statistics.")).toBeVisible();
 });
 
 test.describe("statistics without JavaScript", () => {
@@ -635,7 +673,7 @@ test.describe("statistics without JavaScript", () => {
    test("show every final value", async ({ page }) => {
       await page.goto("/");
       const band = page.locator("ul:has(.home-count)");
-      for (const value of ["45", "79", "41", "727"]) await expect(band.getByText(value, { exact: true })).toHaveCount(1);
+      for (const value of STAT_VALUES) await expect(band.getByText(value, { exact: true })).toHaveCount(1);
       await band.scrollIntoViewIfNeeded();
       await expect(band).toBeVisible();
    });
@@ -645,12 +683,14 @@ test.describe("reduced motion", () => {
    test.use({ reducedMotion: "reduce" });
 
    test("stops the testimonials, which scroll by hand, and removes the pause button", async ({ page }) => {
+      // Narrow enough that the row's cards overflow: scrolling by hand is what reduced motion gets instead of the drift.
+      await page.setViewportSize({ width: 390, height: 844 });
       await page.goto("/");
       await expect(page.locator(".testimonial-scroll-left")).toHaveCSS("animation-name", "none");
       await expect(page.getByRole("button", { name: /library facts/i })).toBeHidden();
       const row = page.getByRole("list", { name: "Library facts, first row" });
       expect(await row.evaluate((el) => el.parentElement!.scrollWidth > el.parentElement!.clientWidth)).toBe(true);
-      await expect(row.getByRole("figure")).toHaveCount(4);
+      await expect(row.getByRole("figure")).toHaveCount(2);
    });
 
    test("uses native scrolling, so anchors, keyboard and touch scroll natively and the statistics show their final values at once", async ({ page }) => {
@@ -660,7 +700,7 @@ test.describe("reduced motion", () => {
       await expect(page).toHaveURL(/#faq$/);
       await expect.poll(() => offBy(page, "#faq")).toBeLessThanOrEqual(2);
       const shown = await page.locator(".home-count").evaluateAll((els) => els.map((el) => getComputedStyle(el).getPropertyValue("--n")));
-      expect(shown).toEqual(["45", "79", "41", "727"]);
+      expect(shown).toEqual(STAT_VALUES);
    });
 
    test("keeps the headline on ML and AI engineering, with no rotation", async ({ page }) => {

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { TRACKS_ENTRY } from "@/lib/primary-navigation";
 
-// Tracks are the primary product, Knowledge supports them (P2 spec §5.3). STATS and TESTIMONIALS are the pre-P0
-// claims (51b99f3) have been replaced with current library facts. Prices: spec §5.1. Provenance: core-experience/design-brief.md §8.
+// Tracks are the primary product, Knowledge supports them (P2 spec §5.3). STATS labels and the library-fact card
+// copy are fixed; every inventory number is scanned from the published catalog at request time (scanLibraryItems),
+// and an item the public catalog does not count has no card. Prices: spec §5.1. Provenance: core-experience/design-brief.md §8.
 // Inventory facts are product counts only; no learner, employer or outcome claims are made.
 export const HOME_METADATA: Metadata = {
    title: "InterviewNotes: ML interview preparation",
@@ -95,15 +96,16 @@ export const STAGE = {
 /** Subject areas the library covers; descriptive chips, not links. */
 export const HERO_AREAS = ["GenAI & Agentic Patterns", "ML Platform & MLOps", "LLM Platform Design", "ML System Design"] as const;
 
-/** Counts from the current editorial library (content e0125e9ea8): item type counts and flashcard sidecar count.
- * They are product inventory facts, not learner, outcome or employer claims. */
-export const STATS_DISCLOSURE = { label: "Library", text: "Counts of the current editorial library; not learner or outcome statistics." };
+/** The homepage's inventory numbers are counted from the published catalog the page already reads, never written down
+ * here: a fixed number would go stale the next publication. Item types without a public count (flashcards, quiz
+ * questions, interactions) do not appear at all. They are product inventory facts, not learner, outcome or employer claims. */
+export const STATS_DISCLOSURE = { label: "Library", text: "Counts of the published library; not learner or outcome statistics." };
 
+/** The counted types, in display order; each key is the catalog item type whose count the figure shows. */
 export const STATS = [
-   { key: "problems", value: "45", label: "Worked Design Problems" },
-   { key: "lessons", value: "79", label: "Lessons" },
-   { key: "knowledge", value: "41", label: "Knowledge Topics" },
-   { key: "flashcards", value: "727", label: "Flashcards" },
+   { key: "problem", label: "Worked Design Problems" },
+   { key: "lesson", label: "Lessons" },
+   { key: "knowledge", label: "Knowledge Topics" },
 ] as const;
 
 export const TRACKS = {
@@ -152,24 +154,46 @@ export const KNOWLEDGE = {
 };
 
 /** Factual product information in the testimonial-wall layout. These are not endorsements: no person, employer,
- * outcome, satisfaction or comparative claim appears here. Inventory counts are from content e0125e9ea8. */
+ * outcome, satisfaction or comparative claim appears here. Inventory counts are scanned from the published catalog;
+ * item types without a public count (flashcards, quiz questions, interactions) have no card. */
 export const TESTIMONIALS_SECTION = {
    label: "Library facts",
    heading: "What the Library Contains",
-   lead: "Factual product information only: current editorial-library inventory and implemented product behavior, not customer endorsements or outcome claims.",
+   lead: "Factual product information only: published-library inventory and implemented product behavior, not customer endorsements or outcome claims.",
    cardLabel: "Product fact",
 };
 
-export const TESTIMONIALS = [
-   { name: "Problems", role: "45", company: "worked designs", initials: "45", quote: "Interview problems include visible requirements, design decisions, follow-ups and reference material." },
-   { name: "Lessons", role: "79", company: "lessons", initials: "79", quote: "Lessons cover ML system design, platform engineering, GenAI and behavioral interview topics." },
-   { name: "Knowledge", role: "41", company: "topics", initials: "41", quote: "Topics cover core concepts, patterns and quick references used across the library." },
-   { name: "Flashcards", role: "727", company: "cards", initials: "727", quote: "Editorial flashcards are organized into 108 decks across knowledge topics and lessons." },
-   { name: "Quizzes", role: "317", company: "questions", initials: "317", quote: "Lesson quizzes contain 201 final questions and 116 section checks." },
-   { name: "Interactions", role: "40", company: "interactive artifacts", initials: "40", quote: "25 architecture flows and 15 concept flows make up the interaction inventory." },
+/** The inventory cards' fixed wording, keyed by the catalog item type whose scanned count fills role and initials. */
+export const TESTIMONIAL_COUNT_CARDS = [
+   { key: "problem", name: "Problems", company: "worked designs", quote: "Interview problems include visible requirements, design decisions, follow-ups and reference material." },
+   { key: "lesson", name: "Lessons", company: "lessons", quote: "Lessons cover ML system design, platform engineering, GenAI and behavioral interview topics." },
+   { key: "knowledge", name: "Knowledge", company: "topics", quote: "Topics cover core concepts, patterns and quick references used across the library." },
+] as const;
+
+/** The behavior cards: no counts, so they stand whether or not the inventory scan answered. */
+export const TESTIMONIAL_BEHAVIOR_CARDS = [
    { name: "Access", role: "Premium", company: "label", initials: "AP", quote: "Premium material is labelled, and Premium sections are withheld from readers without access." },
    { name: "Practice", role: "Diagram", company: "workspace", initials: "PW", quote: "Practice includes a diagram workspace, staged hints, submission review and a reference reveal." },
 ] as const;
+
+export interface TestimonialCard {
+   name: string;
+   role: string;
+   company: string;
+   initials: string;
+   quote: string;
+}
+
+/** The wall's cards for one inventory answer: count cards first when the scan answered, then the behavior cards. */
+export function testimonialCards(counts: { problem: number; lesson: number; knowledge: number } | null): TestimonialCard[] {
+   const counted = counts
+      ? TESTIMONIAL_COUNT_CARDS.map(({ key, name, company, quote }) => {
+           const value = String(counts[key]);
+           return { name, role: value, company, initials: value, quote };
+        })
+      : [];
+   return [...counted, ...TESTIMONIAL_BEHAVIOR_CARDS];
+}
 
 /** Informational pricing (P2 spec §5.1, P6-D-37: no "Planned" label). No discount, trial, tax, refund, guarantee or billing term is defined. */
 export const PRICING = {
