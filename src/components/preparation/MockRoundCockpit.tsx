@@ -48,6 +48,46 @@ function guidanceFor(guidance: MockInterviewRoundGuidance[] | null, round: Mixed
    return guidance.find((entry) => wanted.includes(entry.round_type)) ?? null;
 }
 
+/**
+ * The active round's own work link. The round wrapper detail carries the linked authoritative record once the
+ * activation created it, so returning to the cockpit reopens the exact question, attempt or Behavioral session —
+ * never just the category homepage. When the detail cannot be read or nothing is linked, the generic surface link
+ * below remains the only offer, and nothing is promised.
+ */
+function MockResumeWork({ round, repository }: { round: MixedMockRound; repository: PreparationRepository }) {
+   const [href, setHref] = useState<string | null>(null);
+   useEffect(() => {
+      let live = true;
+      repository
+         .readMockSession(round.mock_session_id)
+         .then((detail) => {
+            if (!live) return;
+            const link = detail.link;
+            if (!link || !link.available) return;
+            if (link.kind === "technical_practice_attempt") {
+               setHref(`/practice/attempts/${encodeURIComponent(link.id)}`);
+            } else if (link.kind === "behavioral_practice_session") {
+               setHref(`/prepare/behavioral?practice_session=${encodeURIComponent(link.id)}`);
+            } else if (link.kind === "external_coding_problem" && detail.question_reference?.kind === "dsa_bank_question") {
+               setHref(`/prepare/dsa/questions/${encodeURIComponent(detail.question_reference.id)}`);
+            }
+         })
+         .catch(() => {});
+      return () => {
+         live = false;
+      };
+   }, [repository, round.mock_session_id]);
+   if (!href) return null;
+   return (
+      <>
+         {" · "}
+         <Link href={href} prefetch={false} className="underline underline-offset-4">
+            Reopen the round&apos;s own work
+         </Link>
+      </>
+   );
+}
+
 export function MockRoundCockpit({ mock, repository, guidance, onChanged }: { mock: MixedMock; repository: PreparationRepository; guidance: MockInterviewRoundGuidance[] | null; onChanged: (mock: MixedMock) => void }) {
    const clockRunning = mock.timing.started_at !== null;
    const now = useNow(clockRunning && !mock.timing.expired);
@@ -121,6 +161,7 @@ export function MockRoundCockpit({ mock, repository, guidance, onChanged }: { mo
                               <Link href={roundWorkHref(round.category)} prefetch={false} className="underline underline-offset-4">
                                  Open the round&apos;s practice surface
                               </Link>
+                              {round.state === "active" ? <MockResumeWork round={round} repository={repository} /> : null}
                               . Leaving never pauses anything: the clock keeps running while you are away.
                            </p>
                            {steps ? (

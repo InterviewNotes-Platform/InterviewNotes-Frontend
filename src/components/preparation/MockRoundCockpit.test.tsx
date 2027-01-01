@@ -54,6 +54,7 @@ function repository(overrides: Partial<PreparationRepository> = {}): Preparation
       skipMockRound: vi.fn(async () => mock({ current_position: 2 })),
       stopMockSession: vi.fn(async () => ({})),
       readMixedMock: vi.fn(async () => mock()),
+      readMockSession: vi.fn(async () => ({ link: null })),
       ...overrides,
    } as unknown as PreparationRepository;
 }
@@ -153,4 +154,33 @@ describe("the in-round cockpit", () => {
       await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/could not confirm/i));
       expect(repo.readMixedMock).toHaveBeenCalledWith("mixed-1");
    });
+
+   it("an active round offers a deep link to its own linked work once the detail reads", async () => {
+      const repo = repository({
+         readMockSession: vi.fn(async () => ({
+            link: { kind: "external_coding_problem", id: "row-1", created_at: "2026-12-25T10:00:00Z", available: true },
+            question_reference: { kind: "dsa_bank_question", id: "dsa-two-sum" },
+         })) as never,
+      });
+      render(<MockRoundCockpit mock={mock()} repository={repo} guidance={null} onChanged={() => {}} />);
+      expect(await screen.findByRole("link", { name: /Reopen the round/ })).toHaveAttribute("href", "/prepare/dsa/questions/dsa-two-sum");
+   });
+
+   it("a behavioral link reopens the round's session and an unavailable link offers nothing", async () => {
+      const repo = repository({
+         readMockSession: vi.fn(async () => ({
+            link: { kind: "behavioral_practice_session", id: "beh-9", created_at: "2026-12-25T10:00:00Z", available: true },
+         })) as never,
+      });
+      const { unmount } = render(<MockRoundCockpit mock={mock()} repository={repo} guidance={null} onChanged={() => {}} />);
+      expect(await screen.findByRole("link", { name: /Reopen the round/ })).toHaveAttribute("href", "/prepare/behavioral?practice_session=beh-9");
+      unmount();
+      const gone = repository({
+         readMockSession: vi.fn(async () => ({ link: { kind: "behavioral_practice_session", id: "beh-9", created_at: "2026-12-25T10:00:00Z", available: false } })) as never,
+      });
+      render(<MockRoundCockpit mock={mock()} repository={gone} guidance={null} onChanged={() => {}} />);
+      await waitFor(() => expect(gone.readMockSession).toHaveBeenCalled());
+      expect(screen.queryByRole("link", { name: /Reopen the round/ })).toBeNull();
+   });
+
 });
