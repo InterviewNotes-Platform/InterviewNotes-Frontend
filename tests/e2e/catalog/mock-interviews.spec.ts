@@ -159,6 +159,44 @@ test.describe("signed in", () => {
       await expect(main.getByRole("heading", { level: 1 })).toContainText("Set up a mock interview");
    });
 
+
+   test("the running mock keeps one clock, offers finish and end for the live round, and never starts the next round by itself", async ({ page }) => {
+      await page.goto("/practice/mocks/mixed-harness-1");
+      const main = page.getByRole("main");
+      const cockpit = main.getByRole("region", { name: "This mock while it runs" });
+      await expect(cockpit).toBeVisible();
+
+      // One continuous clock counts down; nothing about it blocks the round.
+      await expect(cockpit.getByRole("timer")).toContainText(/5\d:/);
+      await expect(cockpit.getByText(/left on the whole mock/)).toBeVisible();
+
+      // The live Behavioral round offers finish and end; the never-started round offers nothing yet.
+      await expect(cockpit.getByRole("button", { name: "Finish this round" })).toBeVisible();
+      await expect(cockpit.getByRole("button", { name: "End the round" })).toBeVisible();
+      await expect(cockpit.getByRole("button", { name: "Skip this round" })).toHaveCount(0);
+
+      // Finishing reads the mock back: the round reads Done, the next round becomes current and pending
+      // with its skip offered — and nothing about it started by itself.
+      await cockpit.getByRole("button", { name: "Finish this round" }).click();
+      await expect(cockpit.getByText("Done").first()).toBeVisible();
+      await expect(cockpit.getByRole("button", { name: "Skip this round" })).toBeVisible();
+      await expect(cockpit.getByRole("button", { name: /begin|start/i })).toHaveCount(0);
+
+      // Skipping the last round ends the mock itself: the cockpit closes and the round reads Skipped in
+      // the looking-back list — nothing about the next round ever started, because there is none.
+      await cockpit.getByRole("button", { name: "Skip this round" }).click();
+      await expect(main.getByText("Skipped")).toBeVisible();
+   });
+
+   test("ending the round stops it without touching the practice work", async ({ page }) => {
+      await page.goto("/practice/mocks/mixed-harness-1");
+      const main = page.getByRole("main");
+      const cockpit = main.getByRole("region", { name: "This mock while it runs" });
+      await expect(cockpit).toBeVisible();
+      await cockpit.getByRole("button", { name: "End the round" }).click();
+      await expect(cockpit.getByText("Stopped")).toBeVisible();
+   });
+
    test.describe("on a phone", () => {
       test.use({ viewport: { width: 390, height: 844 } });
 

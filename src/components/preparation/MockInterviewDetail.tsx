@@ -11,6 +11,8 @@ import { preparationRepository } from "@/lib/preparation/client";
 import { PreparationReadError } from "@/lib/preparation/real-client";
 import type { MixedMock, MockSession } from "@/lib/preparation/types";
 import { isOpenMixedMock, MIXED_MOCK_STATE_TEXT, MOCK_ROUND_STATE_TEXT, MOCK_ROUND_TYPE_TEXT, mockPlannedMinutes } from "@/lib/preparation/mock-display";
+import { MockRoundCockpit } from "./MockRoundCockpit";
+import type { MockInterviewRoundGuidance } from "@/lib/preparation/types";
 import { PreparationUnavailable } from "./PreparationUnavailable";
 import { useSigninIdentity, SignInState } from "./reads";
 
@@ -66,6 +68,24 @@ function MixedDetail({ mock, repository, onEnded }: { mock: MixedMock; repositor
    const [askingDelete, setAskingDelete] = useState(false);
    const [busy, setBusy] = useState(false);
    const [failed, setFailed] = useState<string | null>(null);
+   const openMock = isOpenMixedMock(mock.state);
+   // The written time-use steps come from the content read, keyed on the mock so a fresh mock never shows
+   // a previous one's steps. `null` while reading or when the read is not there — never substituted text.
+   const guidanceKey = `${mock.id}:${mock.version}`;
+   const [guidanceResult, setGuidanceResult] = useState<{ key: string; guidance: MockInterviewRoundGuidance[] | null } | null>(null);
+   useEffect(() => {
+      if (!openMock) return;
+      let cancelled = false;
+      const key = guidanceKey;
+      repository.readMockInterviewContent().then(
+         (content) => !cancelled && setGuidanceResult({ key, guidance: content.round_type_guidance }),
+         () => !cancelled && setGuidanceResult({ key, guidance: null }),
+      );
+      return () => {
+         cancelled = true;
+      };
+   }, [guidanceKey, openMock, repository]);
+   const guidance = guidanceResult?.key === guidanceKey ? guidanceResult.guidance : null;
 
    const end = useCallback(async () => {
       if (busy) return;
@@ -95,7 +115,6 @@ function MixedDetail({ mock, repository, onEnded }: { mock: MixedMock; repositor
       }
    }, [busy, mock, repository, router]);
 
-   const openMock = isOpenMixedMock(mock.state);
    return (
       <>
          <h1 className="m-0 mt-2.5 text-title text-balance">{mock.title ?? "A mock interview"}</h1>
@@ -103,6 +122,7 @@ function MixedDetail({ mock, repository, onEnded }: { mock: MixedMock; repositor
             {dateOf(mock.created_at)} · {MIXED_MOCK_STATE_TEXT[mock.state]}
             {mock.state === "abandoned" ? " — ended early" : ""} · {mockPlannedMinutes(mock.rounds)} min planned
          </p>
+         {!openMock ? (
          <ol className="m-0 mt-8 list-none p-0">
             {mock.rounds.map((round, index) => (
                <li key={round.position} className="border-t border-border py-4 first:border-t-0">
@@ -115,7 +135,9 @@ function MixedDetail({ mock, repository, onEnded }: { mock: MixedMock; repositor
                </li>
             ))}
          </ol>
+         ) : null}
          <p className="mt-4 mb-0 text-supporting text-muted-foreground">Round states are activity only. Ending the mock never removes it — it stays in Earlier mocks, and its rounds that never ran read Never started.</p>
+         {openMock ? <MockRoundCockpit mock={mock} repository={repository} guidance={guidance} onChanged={onEnded} /> : null}
          {failed === "conflict" ? (
             <p role="alert" className="mt-4 mb-0 text-body text-destructive">
                This mock changed elsewhere just now. Read it again before acting.

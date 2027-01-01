@@ -739,11 +739,30 @@ function prepMixedOut(row) {
       state: row.state,
       current_position: row.current_position,
       rounds: row.rounds.map((round) => ({ ...round })),
-      timing: { planned_duration_minutes: row.rounds.reduce((total, round) => total + round.duration_minutes, 0), started_at: row.created_at, expires_at: null, remaining_ms: null, expired: false },
+      timing: {
+         planned_duration_minutes: row.rounds.reduce((total, round) => total + round.duration_minutes, 0),
+         started_at: row.state === "configured" ? null : row.created_at,
+         expires_at: row.state === "active" ? new Date(Date.now() + 60 * 60 * 1000).toISOString() : null,
+         remaining_ms: row.state === "active" ? 60 * 60 * 1000 : null,
+         expired: false,
+      },
       created_at: row.created_at,
       updated_at: row.updated_at,
       abandoned_at: row.abandoned_at,
       version: row.version,
+   };
+}
+
+function prepSessionForRound(round) {
+   return {
+      id: round.mock_session_id,
+      category: round.category,
+      mode: "text",
+      duration_minutes: round.duration_minutes,
+      status: round.state === "completed" ? "completed" : round.state === "abandoned" ? "abandoned" : round.state === "active" ? "active" : "configured",
+      version: 2,
+      created_at: "2026-12-24T09:00:00Z",
+      updated_at: "2026-12-25T12:00:00Z",
    };
 }
 
@@ -1251,6 +1270,77 @@ function preparationApi(req, res, path, body, query) {
          row.version += 1;
       }
       return respond(res, 200, prepMixedOut(row));
+   }
+   const roundSkipMatch = route.match(/^\/mixed-mocks\/([^/]+)\/rounds\/([0-9]+)\/skip$/);
+   if (roundSkipMatch && req.method === "POST") {
+      const row = prepMixedRows.find((candidate) => candidate.id === decodeURIComponent(roundSkipMatch[1]));
+      if (!row) return respond(res, 404, { code: "not_found" });
+      const position = Number(roundSkipMatch[2]);
+      const round = row.rounds.find((candidate) => candidate.position === position);
+      if (!round) return respond(res, 404, { code: "not_found" });
+      // The skip is idempotent in effect and otherwise only for the current pending round of an open mock.
+      if (round.state === "skipped") return respond(res, 200, prepMixedOut(row));
+      if (row.state === "abandoned" || row.current_position !== position || round.state !== "pending") return respond(res, 409, { code: "invalid_transition" });
+      round.state = "skipped";
+      round.skipped_at = "2026-12-25T12:00:00Z";
+      // Nothing starts by itself: the next round becomes the current one only as a pending round.
+      const next = row.rounds.find((candidate) => candidate.position > position && candidate.state === "pending");
+      row.current_position = next ? next.position : null;
+      if (!next) row.state = "completed";
+      row.version += 1;
+      row.updated_at = "2026-12-25T12:00:00Z";
+      return respond(res, 200, prepMixedOut(row));
+   }
+   const sessionCompleteMatch = route.match(/^\/mock-sessions\/([^/]+)\/complete$/);
+   if (sessionCompleteMatch && req.method === "POST") {
+      const id = decodeURIComponent(sessionCompleteMatch[1]);
+      const parent = prepMixedRows.find((candidate) => candidate.rounds.some((round) => round.mock_session_id === id));
+      const round = parent?.rounds.find((candidate) => candidate.mock_session_id === id);
+      const session = prepMockSessionRows.find((candidate) => candidate.id === id);
+      if (!round && !session) return respond(res, 404, { code: "not_found" });
+      const category = round?.category ?? session.category;
+      if (category !== "coding" && category !== "behavioral") return respond(res, 409, { code: "invalid_transition" });
+      if (round) {
+         if (round.state === "completed") return respond(res, 200, { ...prepSessionForRound(round) });
+         if (round.state !== "active") return respond(res, 409, { code: "invalid_transition" });
+         round.state = "completed";
+         // The next pending round becomes the current one — pending, never started by itself.
+         const next = parent.rounds.find((candidate) => candidate.position > round.position && candidate.state === "pending");
+         parent.current_position = next ? next.position : null;
+         if (!next) parent.state = "completed";
+         parent.version += 1;
+         parent.updated_at = "2026-12-25T12:00:00Z";
+         return respond(res, 200, { ...prepSessionForRound(round) });
+      }
+      if (session.status === "completed") return respond(res, 200, session);
+      if (session.status !== "active") return respond(res, 409, { code: "invalid_transition" });
+      session.status = "completed";
+      session.completed_at = "2026-12-25T12:00:00Z";
+      session.version += 1;
+      return respond(res, 200, session);
+   }
+   const sessionAbandonMatch = route.match(/^\/mock-sessions\/([^/]+)\/abandon$/);
+   if (sessionAbandonMatch && req.method === "POST") {
+      const id = decodeURIComponent(sessionAbandonMatch[1]);
+      const parent = prepMixedRows.find((candidate) => candidate.rounds.some((round) => round.mock_session_id === id));
+      const round = parent?.rounds.find((candidate) => candidate.mock_session_id === id);
+      const session = prepMockSessionRows.find((candidate) => candidate.id === id);
+      if (!round && !session) return respond(res, 404, { code: "not_found" });
+      if (round) {
+         if (round.state !== "completed") {
+            round.state = "abandoned";
+            parent.version += 1;
+            parent.updated_at = "2026-12-25T12:00:00Z";
+         }
+         return respond(res, 200, { ...prepSessionForRound(round) });
+      }
+      if (session.status === "completed") return respond(res, 409, { code: "invalid_transition" });
+      if (session.status !== "abandoned") {
+         session.status = "abandoned";
+         session.abandoned_at = "2026-12-25T12:00:00Z";
+         session.version += 1;
+      }
+      return respond(res, 200, session);
    }
    const sessionMatch = route.match(/^\/mock-sessions\/([^/]+)$/);
    if (sessionMatch && req.method === "GET") {
