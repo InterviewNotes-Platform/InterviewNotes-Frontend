@@ -49,7 +49,14 @@ function repository(reference: MockSession["question_reference"], freshMock?: Mi
 }
 
 function practiceSessionDouble(capability: unknown): { session: PracticeSession; client: { capability: ReturnType<typeof vi.fn> } } {
-   const client = { capability: vi.fn(async () => capability) };
+   // The begin dialog reads consent and preference after the capability answer — the double answers them
+   // benignly or the post-test settle throws into the next file as an unhandled error.
+   const client = {
+      capability: vi.fn(async () => capability),
+      getPreference: vi.fn(async () => ({ status: "ok", data: { version: 0 } })),
+      putPreference: vi.fn(async () => ({ status: "ok", data: { version: 1 } })),
+      getConsent: vi.fn(async () => ({ status: "ok", data: { documents: [] } })),
+   };
    return { session: { client, signal: new AbortController().signal, owner: null } as unknown as PracticeSession, client };
 }
 
