@@ -197,6 +197,43 @@ test.describe("signed in", () => {
       await expect(cockpit.getByText("Stopped")).toBeVisible();
    });
 
+
+   test("looking back writes the learner's own lines, ticks what to fix and previews the exact copy text", async ({ page }) => {
+      // End the mock first: looking back belongs to the after-state, and both rounds that ran offer it.
+      await page.goto("/practice/mocks/mixed-harness-1");
+      const main = page.getByRole("main");
+      await main.getByRole("button", { name: "End the mock" }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "End the mock" }).click();
+      const looking = main.getByRole("region", { name: "Looking back" });
+      await expect(looking).toBeVisible();
+
+      // Round 1 ran and offers the three sections; the never-started round offers nothing.
+      await expect(looking.getByText("Round 1: System design · 45 min")).toBeVisible();
+      await expect(looking.getByText("Round 2: Behavioral · 15 min")).toBeVisible();
+      await expect(looking.getByText(/Round 3/)).toHaveCount(0);
+      await expect(looking.getByText("What went well").first()).toBeVisible();
+
+      // Writing a line posts it against the round and shows it in the learner's own words.
+      const input = looking.getByLabel("Add a line to What to fix").first();
+      await input.fill("Harness line: I lost the thread in the middle");
+      await looking.getByRole("button", { name: "Add" }).first().click();
+      await expect(looking.getByText("Harness line: I lost the thread in the middle")).toBeVisible();
+
+      // The tick is the learner's own bookkeeping, and removing asks no quality meaning of it.
+      await looking.getByLabel('Mark "Harness line: I lost the thread in the middle" as worked on').click();
+      await expect(looking.getByText("Harness line: I lost the thread in the middle")).toHaveClass(/line-through/);
+
+      // The copy control shows the exact text before anything is copied.
+      await looking.getByRole("button", { name: "Copy for my own AI" }).click();
+      await expect(looking.getByText(/Exactly this text goes to your clipboard/)).toBeVisible();
+      await expect(looking.getByText(/Harness line: I lost the thread in the middle \(worked on\)/)).toBeVisible();
+      await looking.getByRole("button", { name: "Close" }).click();
+
+      // Removing a line takes it away.
+      await looking.getByLabel('Remove "Harness line: I lost the thread in the middle"').click();
+      await expect(looking.getByText("Harness line: I lost the thread in the middle")).toHaveCount(0);
+   });
+
    test.describe("on a phone", () => {
       test.use({ viewport: { width: 390, height: 844 } });
 
