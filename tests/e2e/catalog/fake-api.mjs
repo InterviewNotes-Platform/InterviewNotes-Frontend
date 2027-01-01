@@ -970,11 +970,27 @@ let flashcardRows = {};
 function seedFlashcardRows() {
    flashcardRows = {};
    if (preparationMode !== "ok") return;
-   const today = new Date().toISOString().slice(0, 10);
+   const today = prepToday();
    const yesterday = flashcardDueDate(today, -1);
    for (const text of HARNESS_FLASHCARD_TEXTS.slice(0, 2)) {
       flashcardRows[`knowledge.harness-flashcards/${text.card_id}`] = { step: 1, due_on: yesterday, version: 1 };
    }
+}
+
+/** The double's "today", the server's own way: the date in the profile's timezone, UTC when the profile
+    carries none — the written due days and the due reads share one frame, exactly as the server computes them. */
+function prepToday() {
+   const zone = prepProfileState?.timezone;
+   if (zone) {
+      try {
+         const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+         const get = (type) => parts.find((part) => part.type === type)?.value ?? "";
+         return `${get("year")}-${get("month")}-${get("day")}`;
+      } catch {
+         // An unknown zone falls back to the UTC answer, like the server's own fallback.
+      }
+   }
+   return new Date().toISOString().slice(0, 10);
 }
 
 function flashcardDueDate(from, days) {
@@ -998,7 +1014,7 @@ function preparationApi(req, res, path, body, query) {
       const offset = Number(query.get("offset") ?? 0) || 0;
       // Production consistency: a scheduling row is the only way a card is ever due — a fresh card enters
       // rotation through the deck, never the due read — and the read honours the requested date, due first.
-      const target = query.get("date") ?? new Date().toISOString().slice(0, 10);
+      const target = query.get("date") ?? prepToday();
       const all = empty ? [] : HARNESS_FLASHCARD_TEXTS.map((text) => {
          const key = `knowledge.harness-flashcards/${text.card_id}`;
          const row = flashcardRows[key];
@@ -1032,7 +1048,7 @@ function preparationApi(req, res, path, body, query) {
       const idempotencyKey = req.headers["idempotency-key"];
       if (typeof idempotencyKey !== "string" || !/^[A-Za-z0-9_-]{16,64}$/.test(idempotencyKey)) return respond(res, 422, { code: "invalid_idempotency_key" });
       const step = outcome === "again" ? 1 : (existing?.step ?? 0) === 0 ? (outcome === "knew_it" ? 2 : 1) : outcome === "almost" ? existing.step : Math.min(existing.step + 1, 5);
-      flashcardRows[key] = { step, due_on: flashcardDueDate(new Date().toISOString().slice(0, 10), [1, 3, 7, 14, 30][step - 1]), version: (existing?.version ?? 0) + 1 };
+      flashcardRows[key] = { step, due_on: flashcardDueDate(prepToday(), [1, 3, 7, 14, 30][step - 1]), version: (existing?.version ?? 0) + 1 };
       res.writeHead(204, CORS);
       res.end();
       return undefined;

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 // The flashcards flag is a build-time public variable; the unit render carries it the way a flagged build does.
 process.env.NEXT_PUBLIC_PREP_ENABLED = "true";
@@ -115,6 +115,52 @@ describe("the flashcard review", () => {
       // in a row, and the days are the ladder's own — never a grade.
       expect(done.querySelectorAll("[data-flashcards-done-row]").length).toBe(3);
       expect(done.textContent).toContain("Tomorrow");
+   });
+
+   // The closing line's day-frame, pinned: the server writes and compares the due days in the profile's
+   // timezone, so the browser's own date may never enter the comparison. Both runs fix the instant to one
+   // where the ahead-of-UTC browser date and the UTC date differ (12:00 UTC is already the next day in
+   // Kiritimati), and every card answers Almost — new cards file one day out, on 26 Dec. Only the Date is
+   // faked: the pill's real timers still run the sitting.
+   const closeSittingWithAlmost = async (container: HTMLElement) => {
+      for (let position = 0; position < 3; position += 1) {
+         act(() => screen.getByRole("button", { name: "Show answer" }).click());
+         act(() => screen.getByRole("button", { name: "Almost" }).click());
+         await waitFor(() => expect(container.querySelector("[data-flashcard-pill]")).not.toBeNull(), { timeout: 2000 });
+         await waitFor(() => expect(container.querySelector("[data-flashcard-pill]")).toBeNull(), { timeout: 3000 });
+      }
+      await waitFor(() => expect(container.querySelector("[data-flashcards-done]")).not.toBeNull(), { timeout: 4000 });
+      return container.querySelector("[data-flashcards-done]")!;
+   };
+
+   const withFixedInstant = async (timezone: string, body: () => Promise<void>) => {
+      const previousTz = process.env.TZ;
+      process.env.TZ = timezone;
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-25T12:00:00Z"));
+      try {
+         await body();
+      } finally {
+         vi.useRealTimers();
+         if (previousTz === undefined) delete process.env.TZ;
+         else process.env.TZ = previousTz;
+      }
+   };
+
+   it("the closing line in a browser timezone ahead of UTC: the comparison is the server's day-frame", async () => {
+      await withFixedInstant("Pacific/Kiritimati", async () => {
+         const { container } = await renderReview();
+         const done = await closeSittingWithAlmost(container);
+         expect(done.textContent).toContain("Next cards are due 26 Dec");
+      });
+   });
+
+   it("the closing line in UTC: the same line, the same date", async () => {
+      await withFixedInstant("UTC", async () => {
+         const { container } = await renderReview();
+         const done = await closeSittingWithAlmost(container);
+         expect(done.textContent).toContain("Next cards are due 26 Dec");
+      });
    });
 
    it("a modified or repeated key never reviews: Cmd+1 is the browser's, a held key is one choice", async () => {
