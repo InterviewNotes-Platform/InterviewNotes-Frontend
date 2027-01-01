@@ -7,6 +7,10 @@ import { FLASHCARD_KINDS, FLASHCARD_OUTCOMES, type FlashcardCardOut, type Flashc
 import {
    EVIDENCE_INPUT_KINDS,
    MISSING_INPUTS,
+   MIXED_MOCK_STATES,
+   MOCK_LOOKBACK_KINDS,
+   MOCK_ROUND_STATES,
+   MOCK_ROUND_TYPES,
    PLAN_ACTIONS,
    PREP_CATEGORIES,
    RECOMMENDATION_REASONS,
@@ -20,6 +24,15 @@ import {
    type PreparationPlan,
    type ExternalProblemList,
    type MistakeList,
+   type MixedMock,
+   type MockInterviewContent,
+   type MockInterviewList,
+   type MockInterviewRoundGuidance,
+   type MockLookbackLine,
+   type MockLookbackLineList,
+   type MockQuestionReference,
+   type MockRoundState,
+   type MockSession,
    type MockSessionList,
    type PreparationProfile,
    type PreparationResourceView,
@@ -376,24 +389,18 @@ export function isExternalProblemList(value: unknown): value is ExternalProblemL
    );
 }
 
-export function isMockSessionList(value: unknown): value is MockSessionList {
-   if (!isObj(value) || !Array.isArray(value.items) || !isNum(value.total) || !Array.isArray(value.options)) return false;
-   const optionsValid = value.options.every(
-      (option) => isObj(option) && PREP_CATEGORIES.includes(option.category as never) && isBool(option.activatable) && Array.isArray(option.modes) && option.modes.every((mode) => MOCK_MODES.includes(mode as never))
-   );
-   if (!optionsValid) return false;
-   return value.items.every((item) => {
-      if (!isObj(item)) return false;
-      const link = item.link;
-      const linkValid =
-         link === null ||
-         (isObj(link) &&
-            (link.kind === "technical_practice_attempt" || link.kind === "behavioral_practice_session") &&
-            isStr(link.id) &&
-            isStr(link.created_at) &&
-            isBool(link.available));
-      const difficulty = item.difficulty_input;
-      return (
+export function isMockSession(item: unknown): item is MockSession {
+   if (!isObj(item)) return false;
+   const link = item.link;
+   const linkValid =
+      link === null ||
+      (isObj(link) &&
+         (link.kind === "technical_practice_attempt" || link.kind === "behavioral_practice_session") &&
+         isStr(link.id) &&
+         isStr(link.created_at) &&
+         isBool(link.available));
+   const difficulty = item.difficulty_input;
+   return (
          isStr(item.id) &&
          PREP_CATEGORIES.includes(item.category as never) &&
          MOCK_MODES.includes(item.mode as never) &&
@@ -414,8 +421,16 @@ export function isMockSessionList(value: unknown): value is MockSessionList {
          isNullableStr(item.completed_at) &&
          isNullableStr(item.abandoned_at) &&
          isNum(item.version)
-      );
-   });
+   );
+}
+
+export function isMockSessionList(value: unknown): value is MockSessionList {
+   if (!isObj(value) || !Array.isArray(value.items) || !isNum(value.total) || !Array.isArray(value.options)) return false;
+   const optionsValid = value.options.every(
+      (option) => isObj(option) && PREP_CATEGORIES.includes(option.category as never) && isBool(option.activatable) && Array.isArray(option.modes) && option.modes.every((mode) => MOCK_MODES.includes(mode as never))
+   );
+   if (!optionsValid) return false;
+   return value.items.every(isMockSession);
 }
 
 function isFlashcardScheduling(value: unknown): value is FlashcardScheduling {
@@ -646,4 +661,117 @@ export function isConversationPlan(item: unknown): item is ConversationPlan {
 export function isConversationPlanList(value: unknown): value is ConversationPlanList {
    if (!isObj(value) || !Array.isArray(value.items) || !isNum(value.total)) return false;
    return value.items.every(isConversationPlan);
+}
+
+/* ===== Mock interviews (mock-rounds contract amendment) ===== */
+
+function isMockQuestionReference(value: unknown): value is MockQuestionReference {
+   if (!isObj(value)) return false;
+   if (value.kind === "dsa_bank_question" || value.kind === "catalog_item") return isStr(value.id) && Object.keys(value).length === 2;
+   if (value.kind === "behavioral_question") return isStr(value.content_id) && isStr(value.question_id) && Object.keys(value).length === 3;
+   return false;
+}
+
+function isMockInterviewRoundGuidance(value: unknown): value is MockInterviewRoundGuidance {
+   if (!isObj(value) || !MOCK_ROUND_TYPES.includes(value.round_type as never)) return false;
+   if (!Array.isArray(value.time_use_steps) || !value.time_use_steps.every(isStr)) return false;
+   if (!Array.isArray(value.optional_followups) || !value.optional_followups.every(isStr)) return false;
+   const prompts = value.looking_back_prompts;
+   if (!isObj(prompts)) return false;
+   return MOCK_LOOKBACK_KINDS.every((kind) => Array.isArray(prompts[kind]) && (prompts[kind] as unknown[]).every(isStr));
+}
+
+export function isMockInterviewContent(value: unknown): value is MockInterviewContent {
+   if (!isObj(value)) return false;
+   if (value.schema_version !== "in.prep-mock-interview-content/1" || value.artifact_schema_version !== "in.mock-interview-round-content/1") return false;
+   if (!isStr(value.artifact_content_commit)) return false;
+   if (!Array.isArray(value.round_type_guidance) || !value.round_type_guidance.every(isMockInterviewRoundGuidance)) return false;
+   if (!Array.isArray(value.ready_mocks)) return false;
+   return value.ready_mocks.every((mock) => {
+      if (!isObj(mock)) return false;
+      if (!isStr(mock.id) || !isStr(mock.title) || !isStr(mock.purpose) || !isNum(mock.total_minutes)) return false;
+      if (!Array.isArray(mock.rounds) || mock.rounds.length < 1 || mock.rounds.length > 8) return false;
+      return mock.rounds.every(
+         (round) =>
+            isObj(round) &&
+            MOCK_ROUND_TYPES.includes(round.round_type as never) &&
+            isNum(round.minutes) &&
+            (round.question_reference === null || isMockQuestionReference(round.question_reference))
+      );
+   });
+}
+
+function isMockRoundState(value: unknown): value is MockRoundState {
+   return MOCK_ROUND_STATES.includes(value as never);
+}
+
+export function isMixedMock(value: unknown): value is MixedMock {
+   if (!isObj(value)) return false;
+   if (!isStr(value.id) || !MIXED_MOCK_STATES.includes(value.state as never)) return false;
+   if (!(value.title === null || isStr(value.title))) return false;
+   if (!(value.current_position === null || isNum(value.current_position))) return false;
+   if (!Array.isArray(value.rounds)) return false;
+   const roundsValid = value.rounds.every(
+      (round) =>
+         isObj(round) &&
+         isNum(round.position) &&
+         isStr(round.mock_session_id) &&
+         PREP_CATEGORIES.includes(round.category as never) &&
+         isNum(round.duration_minutes) &&
+         isMockRoundState(round.state) &&
+         isBool(round.available) &&
+         (round.skipped_at === null || isStr(round.skipped_at))
+   );
+   if (!roundsValid) return false;
+   const timing = value.timing;
+   if (
+      !isObj(timing) ||
+      !isNum(timing.planned_duration_minutes) ||
+      !(timing.started_at === null || isStr(timing.started_at)) ||
+      !(timing.expires_at === null || isStr(timing.expires_at)) ||
+      !(timing.remaining_ms === null || isNum(timing.remaining_ms)) ||
+      !isBool(timing.expired)
+   )
+      return false;
+   return isStr(value.created_at) && isStr(value.updated_at) && (value.abandoned_at === null || isStr(value.abandoned_at)) && isNum(value.version);
+}
+
+export function isMockInterviewList(value: unknown): value is MockInterviewList {
+   if (!isObj(value) || !Array.isArray(value.items) || !isNum(value.total) || !Array.isArray(value.options)) return false;
+   const optionsValid = value.options.every(
+      (option) => isObj(option) && PREP_CATEGORIES.includes(option.category as never) && isBool(option.activatable) && Array.isArray(option.modes) && option.modes.every((mode) => MOCK_MODES.includes(mode as never))
+   );
+   if (!optionsValid) return false;
+   return value.items.every((item) => {
+      if (!isObj(item)) return false;
+      if (item.kind !== "mixed" && item.kind !== "single") return false;
+      if (!isStr(item.id) || !MIXED_MOCK_STATES.includes(item.state as never) || !isBool(item.ended_early)) return false;
+      if (!(item.title === null || isStr(item.title))) return false;
+      if (!isStr(item.created_at) || !isStr(item.updated_at)) return false;
+      if (!Array.isArray(item.rounds) || item.rounds.length < 1) return false;
+      return item.rounds.every(
+         (round) => isObj(round) && isNum(round.position) && PREP_CATEGORIES.includes(round.category as never) && isMockRoundState(round.state) && isNum(round.duration_minutes)
+      );
+   });
+}
+
+export function isMockLookbackLine(value: unknown): value is MockLookbackLine {
+   if (!isObj(value)) return false;
+   return (
+      isStr(value.id) &&
+      isStr(value.mock_session_id) &&
+      (value.mixed_mock_id === null || isStr(value.mixed_mock_id)) &&
+      (value.round_position === null || isNum(value.round_position)) &&
+      MOCK_LOOKBACK_KINDS.includes(value.kind as never) &&
+      isStr(value.text) &&
+      isBool(value.ticked) &&
+      isStr(value.created_at) &&
+      isStr(value.updated_at) &&
+      isNum(value.version)
+   );
+}
+
+export function isMockLookbackLineList(value: unknown): value is MockLookbackLineList {
+   if (!isObj(value) || !Array.isArray(value.items) || !isNum(value.total)) return false;
+   return value.items.every(isMockLookbackLine);
 }

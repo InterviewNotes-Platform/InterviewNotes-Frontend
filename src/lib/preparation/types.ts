@@ -807,3 +807,177 @@ export type ConversationPlanPatchInput = {
    source_draft_version?: number;
    version: number;
 };
+
+/* ===== Mock interviews (mock-rounds contract amendment, 2026-12-31) =====
+   The wire shapes of the approved mock-interview surface. State everywhere is activity state: a completed
+   round means only that the round ended, never quality, correctness or readiness. Three of the reads the
+   screens use are not yet served on backend dev — the unified list `GET /mock-interviews`, the atomic
+   create shape `in.prep-mixed-mock-create/2` and the guidance/ready-mock read `GET /mock-interview-content`
+   (in review as backend#372). The seam names the contract routes so the screens need no change when they
+   land; a backend that has not landed them answers the screens' unavailable state, never invented data. */
+
+/** The guidance vocabulary: a `coding` round whose reference is a canonical DSA bank question is `dsa_coding`. */
+export const MOCK_ROUND_TYPES = ["dsa_coding", "system_design", "low_level_design", "behavioral"] as const;
+export type MockRoundType = (typeof MOCK_ROUND_TYPES)[number];
+
+/** `in.mock-question-reference/1` — immutable round metadata; identity only, never a prompt or answer. */
+export type MockQuestionReference =
+   | { kind: "dsa_bank_question"; id: string }
+   | { kind: "catalog_item"; id: string }
+   | { kind: "behavioral_question"; content_id: string; question_id: string };
+
+/** One round type's reviewed written guidance. `ml_system_design` rounds carry no written guidance in v1. */
+export type MockInterviewRoundGuidance = {
+   round_type: MockRoundType;
+   time_use_steps: string[];
+   optional_followups: string[];
+   looking_back_prompts: {
+      went_well: string[];
+      to_fix: string[];
+      try_next_time: string[];
+   };
+};
+
+export type MockInterviewReadyRound = {
+   round_type: MockRoundType;
+   minutes: number;
+   question_reference: MockQuestionReference | null;
+};
+
+/** One ready mock. `total_minutes` is exactly the sum of its round minutes — never an estimate of gaps or reflection time. */
+export type MockInterviewReadyMock = {
+   id: string;
+   title: string;
+   purpose: string;
+   total_minutes: number;
+   rounds: MockInterviewReadyRound[];
+};
+
+/** `GET /me/prep/preparation/mock-interview-content` — `in.prep-mock-interview-content/1`. Not yet on backend dev (backend#372 in review). */
+export type MockInterviewContent = {
+   schema_version: "in.prep-mock-interview-content/1";
+   artifact_schema_version: "in.mock-interview-round-content/1";
+   artifact_content_commit: string;
+   round_type_guidance: MockInterviewRoundGuidance[];
+   ready_mocks: MockInterviewReadyMock[];
+};
+
+/** Parent states. `abandoned` is the storage word for a deliberately ended mock; the screens say "ended". */
+export const MIXED_MOCK_STATES = ["configured", "active", "completed", "abandoned"] as const;
+export type MixedMockState = (typeof MIXED_MOCK_STATES)[number];
+
+/** Round wire states: the existing six plus additive `unstarted` for a never-started round of an ended mock. */
+export const MOCK_ROUND_STATES = ["pending", "active", "completed", "abandoned", "skipped", "unavailable", "unstarted"] as const;
+export type MockRoundState = (typeof MOCK_ROUND_STATES)[number];
+
+/** `GET /me/prep/preparation/mixed-mocks/{id}` — one round of the parent detail read, on backend dev. */
+export type MixedMockRound = {
+   position: number;
+   mock_session_id: string;
+   category: PrepCategory;
+   duration_minutes: number;
+   state: MockRoundState;
+   available: boolean;
+   skipped_at: string | null;
+};
+
+export type MixedMockTiming = {
+   planned_duration_minutes: number;
+   started_at: string | null;
+   expires_at: string | null;
+   remaining_ms: number | null;
+   expired: boolean;
+};
+
+/** The parent detail read. The whole-mock clock runs from `started_at`; gaps between rounds count in it. */
+export type MixedMock = {
+   id: string;
+   title: string | null;
+   state: MixedMockState;
+   current_position: number | null;
+   rounds: MixedMockRound[];
+   timing: MixedMockTiming;
+   created_at: string;
+   updated_at: string;
+   abandoned_at: string | null;
+   version: number;
+};
+
+/** One round inside the unified-list summary — position, category, state and minutes only, never a prompt. */
+export type MockInterviewRoundSummary = {
+   position: number;
+   category: PrepCategory;
+   state: MockRoundState;
+   duration_minutes: number;
+};
+
+/** `GET /me/prep/preparation/mock-interviews` — one item. A mixed parent appears once; a legacy standalone
+    wrapper appears as `kind: "single"` with one synthetic round. Not yet on backend dev. */
+export type MockInterviewSummary = {
+   kind: "mixed" | "single";
+   id: string;
+   title: string | null;
+   state: MixedMockState;
+   created_at: string;
+   updated_at: string;
+   /** Derived only from explicit parent end state; never a judgement about how much work was done. */
+   ended_early: boolean;
+   rounds: MockInterviewRoundSummary[];
+};
+
+export type MockInterviewList = {
+   items: MockInterviewSummary[];
+   total: number;
+   options: MockCategoryOption[];
+};
+
+/** One round of the atomic create shape `in.prep-mixed-mock-create/2`. An absent reference means
+    choose-for-me for a non-Behavioral round; Behavioral may stay unresolved. Not yet on backend dev. */
+export type MockInterviewRoundCreateInput = {
+   category: PrepCategory;
+   mode: MockMode;
+   duration_minutes: number;
+   question_reference?: MockQuestionReference | null;
+};
+
+export type MockInterviewCreateInput = {
+   title: string | null;
+   rounds: MockInterviewRoundCreateInput[];
+};
+
+/** The reflection kinds, in screen order. A line is learner-authored self-review, never evidence. */
+export const MOCK_LOOKBACK_KINDS = ["went_well", "to_fix", "try_next_time"] as const;
+export type MockLookbackKind = (typeof MOCK_LOOKBACK_KINDS)[number];
+
+/** `in.prep-mock-lookback-line/1` — one reflection line on one round that ran. On backend dev. */
+export type MockLookbackLine = {
+   id: string;
+   mock_session_id: string;
+   mixed_mock_id: string | null;
+   round_position: number | null;
+   kind: MockLookbackKind;
+   text: string;
+   /** Learner-controlled completion in the cross-mock list; carries no quality meaning. */
+   ticked: boolean;
+   created_at: string;
+   updated_at: string;
+   version: number;
+};
+
+export type MockLookbackLineList = {
+   items: MockLookbackLine[];
+   total: number;
+};
+
+/** Creation input: the server derives the round fields; the client names the round and the kind. */
+export type MockLookbackLineCreateInput = {
+   mock_session_id: string;
+   kind: MockLookbackKind;
+   text: string;
+};
+
+/** The only patchable field: ticked, with explicit integer version CAS. */
+export type MockLookbackLinePatchInput = {
+   ticked: boolean;
+   version: number;
+};

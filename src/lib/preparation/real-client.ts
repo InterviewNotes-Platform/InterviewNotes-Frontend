@@ -15,6 +15,12 @@ import {
    isInterviewJournalEntry,
    isInterviewJournalEntryList,
    isMistakeList,
+   isMixedMock,
+   isMockInterviewContent,
+   isMockInterviewList,
+   isMockLookbackLine,
+   isMockLookbackLineList,
+   isMockSession,
    isMockSessionList,
    isNextProblems,
    isPreparationConfidence,
@@ -205,6 +211,30 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
       readRevisionSchedule: () => read("/revision-schedule", isRevisionScheduleList),
       listExternalProblems: (options) => read("/external-coding/problems", isExternalProblemList, { limit: options?.limit, offset: options?.offset }),
       listMockSessions: (options) => read("/mock-sessions", isMockSessionList, { limit: options?.limit, offset: options?.offset }),
+      /* Mock interviews. The unified list, content read and atomic create are contract routes not yet on
+         backend dev — a not-yet-served answer fails the read honestly and the screen shows its unavailable
+         state; nothing here substitutes fixtures or sample wording. */
+      listMockInterviews: (options) => read("/mock-interviews", isMockInterviewList, { limit: options?.limit, offset: options?.offset }),
+      readMockInterviewContent: () => read("/mock-interview-content", isMockInterviewContent),
+      readMixedMock: (mixedMockId) => read(`/mixed-mocks/${encodeURIComponent(mixedMockId)}`, isMixedMock),
+      createMockInterview: (input, options) => write("POST", "/mixed-mocks", input, isMixedMock, options?.idempotencyKey ?? newPreparationWriteKey("mi")),
+      endMockInterview: (mixedMockId) => write("POST", `/mixed-mocks/${encodeURIComponent(mixedMockId)}/abandon`, {}, isMixedMock),
+      deleteMockInterview: (mixedMockId, version) => remove(`/mixed-mocks/${encodeURIComponent(mixedMockId)}`, { version }),
+      skipMockRound: (mixedMockId, position) => write("POST", `/mixed-mocks/${encodeURIComponent(mixedMockId)}/rounds/${position}/skip`, {}, isMixedMock),
+      completeMockSession: (mockSessionId) => write("POST", `/mock-sessions/${encodeURIComponent(mockSessionId)}/complete`, {}, isMockSession),
+      stopMockSession: (mockSessionId) => write("POST", `/mock-sessions/${encodeURIComponent(mockSessionId)}/abandon`, {}, isMockSession),
+      listMockLookbackLines: (options) =>
+         read("/mock-lookback-lines", isMockLookbackLineList, {
+            kind: options?.kind,
+            ticked: options?.ticked === undefined ? undefined : String(options.ticked),
+            mixed_mock_id: options?.mixedMockId,
+            mock_session_id: options?.mockSessionId,
+            limit: options?.limit,
+            offset: options?.offset,
+         }),
+      createMockLookbackLine: (input, options) => write("POST", "/mock-lookback-lines", input, isMockLookbackLine, options?.idempotencyKey ?? newPreparationWriteKey("lb")),
+      patchMockLookbackLine: (lineId, patch) => write("PATCH", `/mock-lookback-lines/${encodeURIComponent(lineId)}`, patch, isMockLookbackLine),
+      deleteMockLookbackLine: (lineId, version) => remove(`/mock-lookback-lines/${encodeURIComponent(lineId)}`, { version }),
       readFlashcardDeck: (itemId) => read(`/flashcards/items/${encodeURIComponent(itemId)}`, isFlashcardDeck),
       // The due read paginates at 100 a page at most, and a sitting must cover every due card: page through
       // them all, then answer one list whose total is the read's own.
@@ -275,7 +305,7 @@ export function flashcardIdempotencyKey(itemId: string, cardId: string, expected
  * A fresh write key inside the backend's `^[A-Za-z0-9_-]{16,64}$` rule. The caller keeps one key for every retry
  * of the same user action, so an uncertain network answer can be retried without becoming a second record.
  */
-export function newPreparationWriteKey(prefix: "mc" | "rc" | "cf" | "je" | "cp" | "rv"): string {
+export function newPreparationWriteKey(prefix: "mc" | "rc" | "cf" | "je" | "cp" | "rv" | "mi" | "lb"): string {
    const bytes = new Uint8Array(16);
    if (globalThis.crypto?.getRandomValues) {
       globalThis.crypto.getRandomValues(bytes);

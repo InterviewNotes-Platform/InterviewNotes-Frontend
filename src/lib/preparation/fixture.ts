@@ -9,7 +9,7 @@
 import { flashcardDueOn, flashcardIntervalDays, nextFlashcardStep, type FlashcardCardOut, type FlashcardDeck, type FlashcardDueItem, type FlashcardScheduling } from "./flashcards";
 import { PreparationReadError } from "./real-client";
 import type { PreparationRepository } from "./repository";
-import type { ConversationPlan, EvidenceSummary, InterviewJournalEntry, ExternalProblemList, GoalProgress, MistakeList, MockSessionList, NextProblems, PreparationConfidence, PreparationDraft, PreparationPlan, PreparationProfile, PreparationResourceView, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionScheduleList, RevisionOutcome, SkillEvidenceAttempt, SkillEvidenceRead, SkillEvidenceSkill } from "./types";
+import type { ConversationPlan, EvidenceSummary, InterviewJournalEntry, ExternalProblemList, GoalProgress, MistakeList, MixedMock, MockInterviewContent, MockInterviewSummary, MockLookbackKind, MockLookbackLine, MockRoundState, MockSession, MockSessionList, NextProblems, PreparationConfidence, PreparationDraft, PreparationPlan, PreparationProfile, PreparationResourceView, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionScheduleList, RevisionOutcome, SkillEvidenceAttempt, SkillEvidenceRead, SkillEvidenceSkill } from "./types";
 
 const ref = (kind: "catalog_item" | "mistake" | "mock_session", id: string) => ({ kind, id, schema_version: "in.prep-resource/1" as const });
 
@@ -702,6 +702,184 @@ export const FIXTURE_SKILL_EVIDENCE: SkillEvidenceRead = {
    excluded_attempt_counts: { pinned_problem_unreadable: 0, no_readable_units: 0, outside_display_window: 0 },
 };
 
+/* ------------------------------------------------------------------ mock interviews (synthetic) */
+
+/** The fixture's synthetic written guidance: invented wording for an invented rehearsal, never the reviewed
+    content — the public repository carries no approved guidance text. The five presets mirror the contract's
+    five-preset shape with synthetic identities so screens can be built against the serving contract. */
+export const FIXTURE_MOCK_INTERVIEW_CONTENT: MockInterviewContent = {
+   schema_version: "in.prep-mock-interview-content/1",
+   artifact_schema_version: "in.mock-interview-round-content/1",
+   artifact_content_commit: "synthetic-fixture-commit",
+   round_type_guidance: [
+      {
+         round_type: "dsa_coding",
+         time_use_steps: [
+            "Synthetic step: say what the synthetic input and output are before anything else.",
+            "Synthetic step: name one simple correct way first, then one faster way.",
+            "Synthetic step: test with one ordinary case and one edge case.",
+         ],
+         optional_followups: ["Synthetic follow-up: which assumption would you test first if it could be wrong?"],
+         looking_back_prompts: {
+            went_well: ["Synthetic prompt: which check caught a real mistake?"],
+            to_fix: ["Synthetic prompt: which edge case stayed untested?"],
+            try_next_time: ["Synthetic prompt: where will you reserve testing time next time?"],
+         },
+      },
+      {
+         round_type: "system_design",
+         time_use_steps: ["Synthetic step: agree what the synthetic service must do before drawing.", "Synthetic step: draw the main path first."],
+         optional_followups: ["Synthetic follow-up: which synthetic part would you reconsider first, and why?"],
+         looking_back_prompts: {
+            went_well: ["Synthetic prompt: which decision did you defend well?"],
+            to_fix: ["Synthetic prompt: which decision would you revisit first?"],
+            try_next_time: ["Synthetic prompt: what will you say aloud earlier next time?"],
+         },
+      },
+      {
+         round_type: "low_level_design",
+         time_use_steps: ["Synthetic step: name the synthetic objects and who owns what."],
+         optional_followups: ["Synthetic follow-up: which responsibility sits in the wrong place?"],
+         looking_back_prompts: {
+            went_well: ["Synthetic prompt: where was ownership clearest?"],
+            to_fix: ["Synthetic prompt: which responsibility drifted?"],
+            try_next_time: ["Synthetic prompt: what will you name first next time?"],
+         },
+      },
+      {
+         round_type: "behavioral",
+         time_use_steps: ["Synthetic step: pick one synthetic story and say the situation in one breath."],
+         optional_followups: [],
+         looking_back_prompts: {
+            went_well: ["Synthetic prompt: where was the outcome clearest?"],
+            to_fix: ["Synthetic prompt: where did the story lose its thread?"],
+            try_next_time: ["Synthetic prompt: what will you prepare before the next round?"],
+         },
+      },
+   ],
+   ready_mocks: [
+      {
+         id: "synthetic-focused-coding",
+         title: "Synthetic focused coding rehearsal",
+         purpose: "Synthetic purpose: one coding round.",
+         total_minutes: 45,
+         rounds: [{ round_type: "dsa_coding", minutes: 45, question_reference: { kind: "dsa_bank_question", id: "IN-DSA-005" } }],
+      },
+      {
+         id: "synthetic-dedicated-design",
+         title: "Synthetic dedicated system design rehearsal",
+         purpose: "Synthetic purpose: one design round.",
+         total_minutes: 60,
+         rounds: [{ round_type: "system_design", minutes: 60, question_reference: { kind: "catalog_item", id: "problem.synthetic-rate-limiter" } }],
+      },
+      {
+         id: "synthetic-object-and-service",
+         title: "Synthetic object and service design",
+         purpose: "Synthetic purpose: objects, then a service.",
+         total_minutes: 105,
+         rounds: [
+            { round_type: "low_level_design", minutes: 45, question_reference: { kind: "catalog_item", id: "problem.synthetic-library-loan" } },
+            { round_type: "system_design", minutes: 60, question_reference: { kind: "catalog_item", id: "problem.synthetic-rate-limiter" } },
+         ],
+      },
+      {
+         id: "synthetic-coding-objects-story",
+         title: "Synthetic coding, objects and a story",
+         purpose: "Synthetic purpose: code, objects, then one story.",
+         total_minutes: 105,
+         rounds: [
+            { round_type: "dsa_coding", minutes: 45, question_reference: { kind: "dsa_bank_question", id: "IN-DSA-017" } },
+            { round_type: "low_level_design", minutes: 45, question_reference: { kind: "catalog_item", id: "problem.synthetic-library-loan" } },
+            { round_type: "behavioral", minutes: 15, question_reference: null },
+         ],
+      },
+      {
+         id: "synthetic-full-mixed",
+         title: "Synthetic full mixed rehearsal",
+         purpose: "Synthetic purpose: one of everything.",
+         total_minutes: 165,
+         rounds: [
+            { round_type: "dsa_coding", minutes: 45, question_reference: { kind: "dsa_bank_question", id: "IN-DSA-052" } },
+            { round_type: "low_level_design", minutes: 45, question_reference: { kind: "catalog_item", id: "problem.synthetic-library-loan" } },
+            { round_type: "system_design", minutes: 60, question_reference: { kind: "catalog_item", id: "problem.synthetic-rate-limiter" } },
+            { round_type: "behavioral", minutes: 15, question_reference: null },
+         ],
+      },
+   ],
+};
+
+/** One parent row as the fixture stores it: the detail-read fields plus the per-round activation fact the
+    wire derives states from. */
+type FixtureMixedMock = {
+   id: string;
+   title: string | null;
+   created_at: string;
+   updated_at: string;
+   started_at: string | null;
+   abandoned_at: string | null;
+   version: number;
+   rounds: Array<{
+      position: number;
+      mock_session_id: string;
+      category: MockSession["category"];
+      duration_minutes: number;
+      activated_at: string | null;
+      completed_at: string | null;
+      abandoned_at: string | null;
+      skipped_at: string | null;
+   }>;
+};
+
+function roundStateOf(parent: FixtureMixedMock, round: FixtureMixedMock["rounds"][number]): MockRoundState {
+   if (round.completed_at) return "completed";
+   if (round.skipped_at) return "skipped";
+   if (round.abandoned_at) return "abandoned";
+   if (round.activated_at) return "active";
+   if (parent.abandoned_at) return "unstarted";
+   return "pending";
+}
+
+function mixedMockOut(parent: FixtureMixedMock): MixedMock {
+   const ended = parent.abandoned_at !== null;
+   const rounds = parent.rounds.map((round) => ({
+      position: round.position,
+      mock_session_id: round.mock_session_id,
+      category: round.category,
+      duration_minutes: round.duration_minutes,
+      state: roundStateOf(parent, round),
+      available: true,
+      skipped_at: round.skipped_at,
+   }));
+   const terminal = (state: MockRoundState) => state === "completed" || state === "abandoned" || state === "skipped" || state === "unstarted";
+   const state: MixedMock["state"] = ended ? "abandoned" : rounds.every((round) => terminal(round.state)) ? "completed" : parent.started_at ? "active" : "configured";
+   const planned = parent.rounds.reduce((sum, round) => sum + round.duration_minutes, 0);
+   const active = rounds.find((round) => round.state === "active");
+   return {
+      id: parent.id,
+      title: parent.title,
+      state,
+      current_position: active?.position ?? null,
+      rounds,
+      timing: {
+         planned_duration_minutes: planned,
+         started_at: parent.started_at,
+         expires_at: null,
+         remaining_ms: null,
+         expired: false,
+      },
+      created_at: parent.created_at,
+      updated_at: parent.updated_at,
+      abandoned_at: parent.abandoned_at,
+      version: parent.version,
+   };
+}
+
+let fixtureMockSequence = 100;
+function fixtureMockId(): string {
+   fixtureMockSequence += 1;
+   return `7c2d0e4f-0000-4000-8000-${String(fixtureMockSequence).padStart(12, "0")}`;
+}
+
 /* ------------------------------------------------------------------ repository */
 
 
@@ -724,6 +902,11 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
       week: { ...baseGoals.week, breakdown: { ...baseGoals.week.breakdown }, completion_events: baseGoals.week.completion_events.map((event) => ({ ...event })) },
    };
    const mistakeRows: PrepMistake[] = (isNew ? NEW_LEARNER.mistakes.items : FIXTURE_MISTAKES).map((mistake) => ({ ...mistake, topic_keys: [...mistake.topic_keys] }));
+   const mixedMockRows: FixtureMixedMock[] = [];
+   const lookbackRows: MockLookbackLine[] = [];
+   // Mock-session state is mutable in the fixture because the round lifecycle writes to it; one copy per
+   // repository, so tests never leak a completion into each other.
+   const mockSessionRows: MockSession[] = (isNew ? [] : FIXTURE_MOCK_LIST.items).map((item) => ({ ...item, link: item.link ? { ...item.link } : null, difficulty_input: { ...item.difficulty_input } }));
    const confidenceRows: PreparationConfidence[] = [];
    /* Latest-visit rows recorded through the seam, keyed by kind+id exactly like the server: a repeated view
       refreshes the one row, and the recent read merges them newest-first with the base list. */
@@ -1155,7 +1338,209 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
       },
       readRevisionSchedule: async () => readSchedule(),
       listExternalProblems: async () => (isNew ? NEW_LEARNER.externalProblems : FIXTURE_EXTERNAL_LIST),
-      listMockSessions: async () => (isNew ? NEW_LEARNER.mockSessions : FIXTURE_MOCK_LIST),
+      listMockSessions: async () => ({
+         items: mockSessionRows.map((row) => ({ ...row })),
+         total: mockSessionRows.length,
+         options: FIXTURE_MOCK_LIST.options,
+      }),
+      listMockInterviews: async (options) => {
+         const mixed: MockInterviewSummary[] = mixedMockRows.map((parent) => {
+            const out = mixedMockOut(parent);
+            return {
+               kind: "mixed",
+               id: out.id,
+               title: out.title,
+               state: out.state,
+               created_at: out.created_at,
+               updated_at: out.updated_at,
+               ended_early: out.abandoned_at !== null,
+               rounds: out.rounds.map((round) => ({ position: round.position, category: round.category, state: round.state, duration_minutes: round.duration_minutes })),
+            };
+         });
+         const childIds = new Set(mixedMockRows.flatMap((parent) => parent.rounds.map((round) => round.mock_session_id)));
+         const singles: MockInterviewSummary[] = mockSessionRows
+            .filter((row) => !childIds.has(row.id))
+            .map((row) => ({
+               kind: "single" as const,
+               id: row.id,
+               title: null,
+               state: row.status === "active" ? ("active" as const) : row.status === "completed" ? ("completed" as const) : row.status === "abandoned" ? ("abandoned" as const) : ("configured" as const),
+               created_at: row.created_at,
+               updated_at: row.updated_at,
+               ended_early: false,
+               rounds: [
+                  {
+                     position: 1,
+                     category: row.category,
+                     state: row.status === "active" ? ("active" as const) : row.status === "completed" ? ("completed" as const) : row.status === "abandoned" ? ("abandoned" as const) : ("pending" as const),
+                     duration_minutes: row.duration_minutes,
+                  },
+               ],
+            }));
+         const items = [...mixed, ...singles].sort((a, b) => (a.created_at === b.created_at ? b.id.localeCompare(a.id) : a.created_at < b.created_at ? 1 : -1));
+         const offset = options?.offset ?? 0;
+         const limit = options?.limit ?? 25;
+         return { items: items.slice(offset, offset + limit), total: items.length, options: FIXTURE_MOCK_LIST.options };
+      },
+      readMockInterviewContent: async () => FIXTURE_MOCK_INTERVIEW_CONTENT,
+      readMixedMock: async (mixedMockId) => {
+         const parent = mixedMockRows.find((row) => row.id === mixedMockId);
+         if (!parent) throw new Error("not_found");
+         return mixedMockOut(parent);
+      },
+      createMockInterview: async (input) => {
+         if (input.rounds.length < 1 || input.rounds.length > 8) throw new Error("validation_error");
+         const now = "2026-12-25T12:00:00Z";
+         const parent: FixtureMixedMock = {
+            id: fixtureMockId(),
+            title: input.title,
+            created_at: now,
+            updated_at: now,
+            started_at: null,
+            abandoned_at: null,
+            version: 1,
+            rounds: input.rounds.map((round, index) => {
+               if (round.duration_minutes < 5 || round.duration_minutes > 240) throw new Error("validation_error");
+               return {
+                  position: index + 1,
+                  mock_session_id: fixtureMockId(),
+                  category: round.category,
+                  duration_minutes: round.duration_minutes,
+                  activated_at: null,
+                  completed_at: null,
+                  abandoned_at: null,
+                  skipped_at: null,
+               };
+            }),
+         };
+         mixedMockRows.push(parent);
+         return mixedMockOut(parent);
+      },
+      endMockInterview: async (mixedMockId) => {
+         const parent = mixedMockRows.find((row) => row.id === mixedMockId);
+         if (!parent) throw new Error("not_found");
+         if (!parent.abandoned_at) {
+            const now = "2026-12-25T13:00:00Z";
+            parent.abandoned_at = now;
+            parent.updated_at = now;
+            parent.version += 1;
+            for (const round of parent.rounds) {
+               if (round.activated_at && !round.completed_at && !round.skipped_at && !round.abandoned_at) round.abandoned_at = now;
+            }
+         }
+         return mixedMockOut(parent);
+      },
+      deleteMockInterview: async (mixedMockId, version) => {
+         const index = mixedMockRows.findIndex((row) => row.id === mixedMockId);
+         if (index < 0) throw new Error("not_found");
+         if (mixedMockRows[index].version !== version) throw new Error("version_conflict");
+         mixedMockRows.splice(index, 1);
+         for (let i = lookbackRows.length - 1; i >= 0; i -= 1) {
+            if (lookbackRows[i].mixed_mock_id === mixedMockId) lookbackRows.splice(i, 1);
+         }
+      },
+      skipMockRound: async (mixedMockId, position) => {
+         const parent = mixedMockRows.find((row) => row.id === mixedMockId);
+         if (!parent) throw new Error("not_found");
+         const round = parent.rounds.find((entry) => entry.position === position);
+         if (!round) throw new Error("not_found");
+         if (round.activated_at || round.completed_at || round.abandoned_at) throw new Error("invalid_transition");
+         if (!round.skipped_at) {
+            round.skipped_at = "2026-12-25T13:00:00Z";
+            parent.version += 1;
+            parent.updated_at = round.skipped_at;
+         }
+         return mixedMockOut(parent);
+      },
+      completeMockSession: async (mockSessionId) => {
+         const parentRound = mixedMockRows.flatMap((parent) => parent.rounds).find((round) => round.mock_session_id === mockSessionId);
+         if (parentRound) {
+            if (!parentRound.activated_at || parentRound.completed_at) throw new Error("invalid_transition");
+            parentRound.completed_at = "2026-12-25T13:00:00Z";
+            const session = mockSessionRows.find((row) => row.id === mockSessionId);
+            if (session) {
+               session.status = "completed";
+               session.completed_at = parentRound.completed_at;
+               session.version += 1;
+               return { ...session };
+            }
+            throw new Error("not_found");
+         }
+         const session = mockSessionRows.find((row) => row.id === mockSessionId);
+         if (!session) throw new Error("not_found");
+         if (session.status !== "active") throw new Error("invalid_transition");
+         session.status = "completed";
+         session.completed_at = "2026-12-25T13:00:00Z";
+         session.version += 1;
+         return { ...session };
+      },
+      stopMockSession: async (mockSessionId) => {
+         const parentRound = mixedMockRows.flatMap((parent) => parent.rounds).find((round) => round.mock_session_id === mockSessionId);
+         if (parentRound && !parentRound.abandoned_at) {
+            parentRound.abandoned_at = "2026-12-25T13:00:00Z";
+         }
+         const session = mockSessionRows.find((row) => row.id === mockSessionId);
+         if (session) {
+            if (session.status !== "completed" && session.status !== "abandoned") {
+               session.status = "abandoned";
+               session.abandoned_at = "2026-12-25T13:00:00Z";
+               session.version += 1;
+            }
+            return { ...session };
+         }
+         throw new Error("not_found");
+      },
+      listMockLookbackLines: async (options) => {
+         let rows = [...lookbackRows];
+         if (options?.kind) rows = rows.filter((row) => row.kind === options.kind);
+         if (options?.ticked !== undefined) rows = rows.filter((row) => row.ticked === options.ticked);
+         if (options?.mixedMockId) rows = rows.filter((row) => row.mixed_mock_id === options.mixedMockId);
+         if (options?.mockSessionId) rows = rows.filter((row) => row.mock_session_id === options.mockSessionId);
+         rows.sort((a, b) => (a.created_at === b.created_at ? b.id.localeCompare(a.id) : a.created_at < b.created_at ? 1 : -1));
+         const offset = options?.offset ?? 0;
+         const limit = options?.limit ?? 25;
+         return { items: rows.slice(offset, offset + limit).map((row) => ({ ...row })), total: rows.length };
+      },
+      createMockLookbackLine: async (input) => {
+         if (!input.text.trim() || input.text.length > 200) throw new Error("validation_error");
+         const parentRound = mixedMockRows.flatMap((parent) => parent.rounds.map((round) => ({ parent, round }))).find((entry) => entry.round.mock_session_id === input.mock_session_id);
+         const session = mockSessionRows.find((row) => row.id === input.mock_session_id);
+         const ran = parentRound ? parentRound.round.completed_at !== null || (parentRound.round.abandoned_at !== null && parentRound.round.activated_at !== null) : session ? session.status === "completed" || (session.status === "abandoned" && session.activated_at !== null) : false;
+         if (!ran) throw new Error("validation_error");
+         const forRound = lookbackRows.filter((row) => row.mock_session_id === input.mock_session_id);
+         if (forRound.length >= 50 || lookbackRows.length >= 1000) throw new Error("preparation_limit_reached");
+         const now = "2026-12-25T14:00:00Z";
+         const line: MockLookbackLine = {
+            id: fixtureMockId(),
+            mock_session_id: input.mock_session_id,
+            mixed_mock_id: parentRound?.parent.id ?? null,
+            round_position: parentRound?.round.position ?? null,
+            kind: input.kind as MockLookbackKind,
+            text: input.text.trim(),
+            ticked: false,
+            created_at: now,
+            updated_at: now,
+            version: 1,
+         };
+         lookbackRows.push(line);
+         return { ...line };
+      },
+      patchMockLookbackLine: async (lineId, patch) => {
+         const line = lookbackRows.find((row) => row.id === lineId);
+         if (!line) throw new Error("not_found");
+         if (line.version !== patch.version) throw new Error("version_conflict");
+         line.ticked = patch.ticked;
+         line.version += 1;
+         line.updated_at = "2026-12-25T14:30:00Z";
+         return { ...line };
+      },
+      deleteMockLookbackLine: async (lineId, version) => {
+         const index = lookbackRows.findIndex((row) => row.id === lineId);
+         if (index < 0) throw new Error("not_found");
+         if (lookbackRows[index].version !== version) throw new Error("version_conflict");
+         lookbackRows.splice(index, 1);
+      },
+
       readFlashcardDeck: async (itemId) => flashcardDeckFor(itemId, rows, isNew),
       readFlashcardsDue: async (date) => {
          const today = date ?? "2026-12-25";
