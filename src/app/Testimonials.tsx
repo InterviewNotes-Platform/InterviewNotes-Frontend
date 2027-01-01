@@ -6,9 +6,10 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { practiceEnabled } from "@/lib/practice-flag";
 import { Button } from "@/components/ui/button";
 import { SectionIntro } from "./SectionIntro";
-import { TESTIMONIALS, TESTIMONIALS_SECTION } from "./home-copy";
+import type { LibraryCounts } from "@/lib/catalog/libraryCounts";
+import { TESTIMONIALS_SECTION, testimonialCards, type TestimonialCard } from "./home-copy";
 
-type Testimonial = (typeof TESTIMONIALS)[number];
+type Testimonial = TestimonialCard;
 
 function Card({ t, copy }: { t: Testimonial; copy?: boolean }) {
    return (
@@ -35,13 +36,16 @@ function Card({ t, copy }: { t: Testimonial; copy?: boolean }) {
    );
 }
 
-/** Two rows of factual product cards that drift in opposite directions; hover, focus or the button pauses them, and reduced motion stops them. */
-export function Testimonials() {
+/** Two rows of factual product cards that drift in opposite directions; hover, focus or the button pauses them, and reduced
+ * motion stops them. The inventory cards carry the published catalog's scanned counts; a scan that never answered leaves
+ * the count cards out rather than a number the catalog did not say. */
+export function Testimonials({ libraryCounts = null }: { libraryCounts?: LibraryCounts | null }) {
    const [paused, setPaused] = useState(false);
-   const items = TESTIMONIALS.filter((t) => t.name !== "Practice" || practiceEnabled());
+   const items = testimonialCards(libraryCounts).filter((t) => t.name !== "Practice" || practiceEnabled());
+   const split = Math.ceil(items.length / 2);
    const rows = [
-      { track: "testimonial-scroll-left", items: items.slice(0, 4), label: "Library facts, first row" },
-      { track: "testimonial-scroll-right", items: items.slice(4), label: "Library facts, second row" },
+      { track: "testimonial-scroll-left", items: items.slice(0, split), label: "Library facts, first row" },
+      { track: "testimonial-scroll-right", items: items.slice(split), label: "Library facts, second row" },
    ] as const;
 
    return (

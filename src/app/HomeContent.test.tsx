@@ -5,7 +5,7 @@ import { HomeContent } from "./HomeContent";
 import { FREE_CHAPTER_LESSON_SLUG, HOME_READ_BUDGET_MS } from "@/lib/catalog/home";
 import { explorerHref, parseGroup } from "@/lib/catalog/knowledge";
 import { TRACKS_ENTRY } from "@/lib/primary-navigation";
-import { CLOSING, FAQ, HERO, HERO_AREAS, HERO_TOPICS, KNOWLEDGE, PRICING, STAGE, STATS, STATS_DISCLOSURE, TESTIMONIALS, TESTIMONIALS_SECTION, TRACKS, tracksFaqAnswer } from "./home-copy";
+import { CLOSING, FAQ, HERO, HERO_AREAS, HERO_TOPICS, KNOWLEDGE, PRICING, STAGE, STATS, STATS_DISCLOSURE, TESTIMONIAL_BEHAVIOR_CARDS, TESTIMONIAL_COUNT_CARDS, TESTIMONIALS_SECTION, TRACKS, testimonialCards, tracksFaqAnswer } from "./home-copy";
 import HomePage, * as homeModule from "./page";
 import { TOPIC_STEP_MS } from "./RotatingTopic";
 
@@ -34,8 +34,13 @@ const CARDS = [
 ];
 const FREE_HREF = `/lessons/${FREE_CHAPTER_LESSON_SLUG}`;
 
+/** Synthetic inventory counts for rendering tests: not the real library's numbers, on purpose. */
+const COUNTS = { problem: 12, lesson: 34, knowledge: 5 };
+const COUNT_CARDS = testimonialCards(COUNTS);
+const BEHAVIOR_ONLY_CARDS = testimonialCards(null);
+
 function renderHome(props: Partial<ComponentProps<typeof HomeContent>> = {}) {
-    return render(<HomeContent tracks={{ status: "ok", cards: CARDS }} freeChapterHref={FREE_HREF} {...props} />);
+    return render(<HomeContent tracks={{ status: "ok", cards: CARDS }} freeChapterHref={FREE_HREF} libraryCounts={COUNTS} {...props} />);
 }
 
 const NESTED_INTERACTIVE = "a a, a button, button a, button button";
@@ -329,20 +334,29 @@ describe("stats band", () => {
         for (const item of within(band).getAllByRole("listitem")) expect(item.querySelector("a, button")).toBeNull();
     });
 
-    it("shows factual library inventory counts, not learner or outcome statistics", () => {
+    it("shows the scanned inventory counts, not learner or outcome statistics, and no fixed inventory number", () => {
         renderHome();
         const band = statsBand();
-        for (const [value, label] of [["45", "Worked Design Problems"], ["79", "Lessons"], ["41", "Knowledge Topics"], ["727", "Flashcards"]]) {
+        for (const [value, label] of [["12", "Worked Design Problems"], ["34", "Lessons"], ["5", "Knowledge Topics"]]) {
             expect(within(band).getByText(value).closest("li")).toHaveTextContent(label);
         }
-        expect(STATS).toHaveLength(4);
+        expect(STATS).toHaveLength(3);
+        expect(STATS.map(({ key }) => key)).toEqual(["problem", "lesson", "knowledge"]);
+        expect(band.textContent).not.toMatch(/flashcards|quiz|interactions/i);
         expect(band.textContent).not.toMatch(/engineers|offer rate|customers?|users?/i);
+    });
+
+    it("leaves no band and no number when the scan never answered", () => {
+        renderHome({ libraryCounts: null });
+        expect(screen.queryByText(STATS_DISCLOSURE.text)).toBeNull();
+        for (const { key } of STATS) expect(screen.queryByText(String(COUNTS[key]))).toBeNull();
     });
 
     it("counts the digits up with CSS only: each figure's final value is stable text for assistive technology and the animated part is hidden", () => {
         renderHome();
         const band = statsBand();
-        for (const { value } of STATS) {
+        for (const { key } of STATS) {
+            const value = String(COUNTS[key]);
             const figure = within(band).getByText(value);
             expect(figure).toHaveClass("sr-only");
             const visual = figure.nextElementSibling!;
@@ -357,7 +371,7 @@ describe("stats band", () => {
         renderHome();
         const band = statsBand();
         const note = screen.getByText(STATS_DISCLOSURE.text);
-        expect(STATS_DISCLOSURE.text).toMatch(/current editorial library.*not learner or outcome statistics/i);
+        expect(STATS_DISCLOSURE.text).toMatch(/published library.*not learner or outcome statistics/i);
         expect(note.compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(note).toHaveTextContent(STATS_DISCLOSURE.label);
         expect(note).toBe(band.previousElementSibling);
@@ -371,8 +385,8 @@ describe("historical provenance", () => {
         expect(`${HERO.intro.before}${HERO.intro.emphasis}${HERO.intro.after}`).toBe(
             "One platform for ML System Design, LLM Platforms & GenAI interviews. Everything you need to land your dream ML/AI offer.",
         );
-        expect(STATS.map(({ value, label }) => `${value} ${label}`)).not.toEqual(["80+ Design Modules", "5K+ Engineers", "90% Offer Rate", "6 Tracks"]);
-        expect(TESTIMONIALS.map((card) => card.name)).not.toContain("Priya S.");
+        expect(STATS.map(({ label }) => label)).not.toEqual(["80+ Design Modules", "5K+ Engineers", "90% Offer Rate", "6 Tracks"]);
+        expect(COUNT_CARDS.map((card) => card.name)).not.toContain("Priya S.");
     });
 });
 
@@ -579,33 +593,50 @@ describe("testimonials", () => {
         for (const figure of within(testimonials()).getAllByRole("figure")) expect(figure).toHaveTextContent(TESTIMONIALS_SECTION.cardLabel);
     });
 
-    it("shows all eight factual cards in two rows of four, with no invented person or employer", () => {
+    it("shows the three scanned-count cards and two behavior cards across two rows, with no invented person or employer", () => {
         renderHome();
-        expect(TESTIMONIALS).toHaveLength(8);
+        expect(COUNT_CARDS).toHaveLength(TESTIMONIAL_COUNT_CARDS.length + TESTIMONIAL_BEHAVIOR_CARDS.length);
         const rows = within(testimonials()).getAllByRole("list");
-        expect(rows.map((row) => within(row).getAllByRole("figure").length)).toEqual([4, 4]);
+        expect(rows.map((row) => within(row).getAllByRole("figure").length)).toEqual([3, 2]);
         const figures = within(testimonials()).getAllByRole("figure"); // the aria-hidden loop copies are not exposed
-        expect(figures).toHaveLength(TESTIMONIALS.length);
-        TESTIMONIALS.forEach(({ name, quote, role, company }, i) => {
+        expect(figures).toHaveLength(COUNT_CARDS.length);
+        COUNT_CARDS.forEach(({ name, quote, role, company }, i) => {
             expect(figures[i]).toHaveTextContent(quote);
             expect(figures[i]).toHaveTextContent(`${name}${role} · ${company}`);
         });
         expect(testimonials().textContent).not.toMatch(/Priya S\.|Marcus T\.|Ananya R\.|Jake L\.|Sarah K\.|Ravi M\.|Emily C\.|David W\.|Google|Meta|Amazon|Netflix|Microsoft|Apple/);
     });
 
+    it("carries the scanned counts in the count cards, and no card for a type without a public count", () => {
+        renderHome();
+        const figures = within(testimonials()).getAllByRole("figure");
+        expect(figures[0]).toHaveTextContent("Problems12 · worked designs");
+        expect(figures[1]).toHaveTextContent("Lessons34 · lessons");
+        expect(figures[2]).toHaveTextContent("Knowledge5 · topics");
+        expect(testimonials().textContent).not.toMatch(/flashcards|quiz questions|interactive artifacts/i);
+    });
+
+    it("leaves the count cards out and keeps the behavior cards when the scan never answered", () => {
+        renderHome({ libraryCounts: null });
+        const figures = within(testimonials()).getAllByRole("figure");
+        expect(figures).toHaveLength(BEHAVIOR_ONLY_CARDS.length);
+        expect(testimonials().textContent).not.toMatch(/worked designs/);
+        expect(testimonials().textContent).toMatch(/Premium material is labelled/);
+    });
+
     it("omits the Practice card when the practice switch is off", () => {
         vi.stubEnv("NEXT_PUBLIC_PRACTICE_ENABLED", "false");
         renderHome();
         const rows = within(testimonials()).getAllByRole("list");
-        expect(rows.map((row) => within(row).getAllByRole("figure").length)).toEqual([4, 3]);
+        expect(rows.map((row) => within(row).getAllByRole("figure").length)).toEqual([2, 2]);
         const figures = within(testimonials()).getAllByRole("figure");
-        expect(figures).toHaveLength(TESTIMONIALS.length - 1);
+        expect(figures).toHaveLength(COUNT_CARDS.length - 1);
         expect(figures.map((figure) => figure.textContent).join("\n")).not.toContain("Practice includes a diagram workspace");
     });
 
-    it("keeps the detailed inventory claims exact and free of efficacy claims", () => {
-        const quotes = TESTIMONIALS.map(({ quote }) => quote).join("\n");
-        for (const fact of ["108 decks", "201 final questions", "116 section checks", "25 architecture flows", "15 concept flows"]) expect(quotes).toContain(fact);
+    it("keeps the card copy free of fixed inventory numbers and efficacy claims", () => {
+        const quotes = COUNT_CARDS.map(({ quote }) => quote).join("\n");
+        expect(quotes).not.toMatch(/\d/);
         expect(quotes).not.toMatch(/needed|proven|trusted|satisfaction|offer rate|outcome/i);
     });
 
@@ -622,7 +653,7 @@ describe("testimonials", () => {
     it("duplicates each row for a seamless loop, hidden from assistive technology", () => {
         const { container } = renderHome();
         const hidden = container.querySelectorAll("section li[aria-hidden='true']");
-        expect(hidden).toHaveLength(TESTIMONIALS.length);
+        expect(hidden).toHaveLength(COUNT_CARDS.length);
         for (const copy of hidden) expect(copy.querySelector("a, button")).toBeNull();
     });
 

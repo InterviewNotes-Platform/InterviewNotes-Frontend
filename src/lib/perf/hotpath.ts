@@ -214,7 +214,7 @@ export function reportRender(route: HotpathRoute, wholePage?: boolean): void {
    }
 }
 
-export type LateRead = "tracks" | "free";
+export type LateRead = "tracks" | "free" | "scan";
 
 export interface HomeLateLine {
    hp: 1;
