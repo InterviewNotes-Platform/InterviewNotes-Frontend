@@ -395,7 +395,7 @@ export function isMockSession(item: unknown): item is MockSession {
    const linkValid =
       link === null ||
       (isObj(link) &&
-         (link.kind === "technical_practice_attempt" || link.kind === "behavioral_practice_session") &&
+         (link.kind === "technical_practice_attempt" || link.kind === "behavioral_practice_session" || link.kind === "external_coding_problem") &&
          isStr(link.id) &&
          isStr(link.created_at) &&
          isBool(link.available));
