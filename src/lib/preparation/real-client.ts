@@ -30,6 +30,7 @@ import {
    isPreparationProfile,
    isPrepMistake,
    isPrepProgress,
+   isPreparationResourceView,
    isRecentResourceList,
    isRevisionCompletion,
    isRevisionScheduleList,
@@ -183,6 +184,7 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
          read("/recommendations/next-problems", isNextProblems, { limit: options?.limit, category: options?.category, date: options?.date }),
       readPlan: (options) => read("/plan", isPreparationPlan, { start_date: options?.startDate, days: options?.days }),
       readRecentResources: () => read("/recent-resources", isRecentResourceList),
+      recordResourceView: (input, options) => write("POST", "/resource-views", input, isPreparationResourceView, options?.idempotencyKey ?? newPreparationWriteKey("rv")),
       listMistakes: (options) => read("/mistakes", isMistakeList, { status: options?.status, limit: options?.limit, offset: options?.offset }),
       readMistake: (mistakeId) => read(`/mistakes/${encodeURIComponent(mistakeId)}`, isPrepMistake),
       createMistake: (input, options) => write("POST", "/mistakes", input, isPrepMistake, options?.idempotencyKey ?? newPreparationWriteKey("mc")),
@@ -305,7 +307,7 @@ export function flashcardIdempotencyKey(itemId: string, cardId: string, expected
  * A fresh write key inside the backend's `^[A-Za-z0-9_-]{16,64}$` rule. The caller keeps one key for every retry
  * of the same user action, so an uncertain network answer can be retried without becoming a second record.
  */
-export function newPreparationWriteKey(prefix: "mc" | "rc" | "cf" | "je" | "cp" | "mi" | "lb"): string {
+export function newPreparationWriteKey(prefix: "mc" | "rc" | "cf" | "je" | "cp" | "rv" | "mi" | "lb"): string {
    const bytes = new Uint8Array(16);
    if (globalThis.crypto?.getRandomValues) {
       globalThis.crypto.getRandomValues(bytes);

@@ -9,7 +9,7 @@
 import { flashcardDueOn, flashcardIntervalDays, nextFlashcardStep, type FlashcardCardOut, type FlashcardDeck, type FlashcardDueItem, type FlashcardScheduling } from "./flashcards";
 import { PreparationReadError } from "./real-client";
 import type { PreparationRepository } from "./repository";
-import type { ConversationPlan, EvidenceSummary, InterviewJournalEntry, ExternalProblemList, GoalProgress, MistakeList, MixedMock, MockInterviewContent, MockInterviewSummary, MockLookbackKind, MockLookbackLine, MockRoundState, MockSession, MockSessionList, NextProblems, PreparationConfidence, PreparationDraft, PreparationPlan, PreparationProfile, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionScheduleList, RevisionOutcome, SkillEvidenceAttempt, SkillEvidenceRead, SkillEvidenceSkill } from "./types";
+import type { ConversationPlan, EvidenceSummary, InterviewJournalEntry, ExternalProblemList, GoalProgress, MistakeList, MixedMock, MockInterviewContent, MockInterviewSummary, MockLookbackKind, MockLookbackLine, MockRoundState, MockSession, MockSessionList, NextProblems, PreparationConfidence, PreparationDraft, PreparationPlan, PreparationProfile, PreparationResourceView, PrepMistake, PrepProgress, RecentResourceList, RevisionCompletion, RevisionScheduleList, RevisionOutcome, SkillEvidenceAttempt, SkillEvidenceRead, SkillEvidenceSkill } from "./types";
 
 const ref = (kind: "catalog_item" | "mistake" | "mock_session", id: string) => ({ kind, id, schema_version: "in.prep-resource/1" as const });
 
@@ -908,6 +908,10 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
    // repository, so tests never leak a completion into each other.
    const mockSessionRows: MockSession[] = (isNew ? [] : FIXTURE_MOCK_LIST.items).map((item) => ({ ...item, link: item.link ? { ...item.link } : null, difficulty_input: { ...item.difficulty_input } }));
    const confidenceRows: PreparationConfidence[] = [];
+   /* Latest-visit rows recorded through the seam, keyed by kind+id exactly like the server: a repeated view
+      refreshes the one row, and the recent read merges them newest-first with the base list. */
+   const viewRows = new Map<string, PreparationResourceView>();
+   let viewClock = 0;
    const journalRows: InterviewJournalEntry[] = isNew
       ? []
       : [
@@ -1012,7 +1016,32 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
          return { ...source, items: typeof options?.limit === "number" ? source.items.slice(0, options.limit) : source.items };
       },
       readPlan: async () => (isNew ? NEW_LEARNER.plan : FIXTURE_PLAN),
-      readRecentResources: async () => (isNew ? NEW_LEARNER.recent : FIXTURE_RECENT),
+      readRecentResources: async () => {
+         const base = isNew ? NEW_LEARNER.recent : FIXTURE_RECENT;
+         const merged = new Map<string, RecentResourceList["items"][number]>();
+         for (const item of base.items) merged.set(`${item.resource.kind}:${item.resource.id}`, { ...item, resource: { ...item.resource } });
+         for (const row of viewRows.values()) {
+            merged.set(`${row.resource.kind}:${row.resource.id}`, { resource: { ...row.resource }, surface: row.surface, display_label: row.display_label, viewed_at: row.last_viewed_at });
+         }
+         const items = [...merged.values()].sort((a, b) => b.viewed_at.localeCompare(a.viewed_at));
+         return { items, total: items.length };
+      },
+      recordResourceView: async (input) => {
+         const key = `${input.resource.kind}:${input.resource.id}`;
+         viewClock += 1;
+         const stamp = `2026-12-25T12:${String(viewClock % 60).padStart(2, "0")}:00Z`;
+         const existing = viewRows.get(key);
+         const row: PreparationResourceView = {
+            resource: { ...input.resource },
+            surface: input.surface ?? null,
+            display_label: input.display_label ?? null,
+            first_viewed_at: existing?.first_viewed_at ?? stamp,
+            last_viewed_at: stamp,
+            version: (existing?.version ?? 0) + 1,
+         };
+         viewRows.set(key, row);
+         return { ...row, resource: { ...row.resource } };
+      },
       listMistakes: async (options) => {
          const filtered = options?.status ? mistakeRows.filter((mistake) => mistake.status === options.status) : mistakeRows;
          const start = options?.offset ?? 0;

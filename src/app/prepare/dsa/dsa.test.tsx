@@ -8,6 +8,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDsaFixture } from "@/lib/preparation/dsa-fixture";
+import { fixturePreparationRepository } from "@/lib/preparation/fixture";
+import type { PreparationRepository } from "@/lib/preparation/repository";
+import type { ResourceViewInput } from "@/lib/preparation/types";
 import { DsaHome } from "./DsaHome";
 import { DsaQuestionPage } from "./questions/[questionId]/DsaQuestionPage";
 
@@ -377,5 +380,64 @@ describe("question page — draft preservation during a save", () => {
       release();
       await waitFor(() => expect(screen.getByText("Kept.")).toBeInTheDocument());
       expect(window.localStorage.getItem("in-dsa-draft:test-owner:IN-DSA-901")).toBe("first version plus newer edits");
+   });
+});
+
+describe("question page — the recorded view", () => {
+   const recordingPreparation = (fail = false) => {
+      const base = fixturePreparationRepository();
+      const calls: ResourceViewInput[] = [];
+      const preparation: PreparationRepository = {
+         ...base,
+         recordResourceView: async (input) => {
+            if (fail) throw new Error("synthetic write failure");
+            calls.push(input);
+            return base.recordResourceView(input);
+         },
+      };
+      return { preparation, calls };
+   };
+
+   it("opening a started question records one external_coding_problem view with the question's title", async () => {
+      const fixture = await startQuestion();
+      const { preparation, calls } = recordingPreparation();
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByRole("heading", { name: "Your work" })).toBeInTheDocument());
+      await waitFor(() => expect(calls.length).toBe(1));
+      expect(calls[0].resource.kind).toBe("external_coding_problem");
+      expect(calls[0].resource.id).toBe("row-in-dsa-901");
+      expect(calls[0].display_label).toBe("Pairwise Ledger");
+      /* The open settles and re-reads; the one opening never doubles into a second record. */
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(calls.length).toBe(1);
+   });
+
+   it("an unstarted question records nothing — there is no row yet to return to", async () => {
+      const fixture = createDsaFixture();
+      const { preparation, calls } = recordingPreparation();
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Start question" })).toBeInTheDocument());
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(calls.length).toBe(0);
+   });
+
+   it("starting the question records the view once the row exists", async () => {
+      const fixture = createDsaFixture();
+      const { preparation, calls } = recordingPreparation();
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByRole("button", { name: "Start question" })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Start question" }));
+      await waitFor(() => expect(calls.length).toBe(1));
+      expect(calls[0].resource.id).toBe("row-in-dsa-901");
+   });
+
+   it("a failed record never breaks the page", async () => {
+      const fixture = await startQuestion();
+      const { preparation } = recordingPreparation(true);
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByRole("heading", { name: "Your work" })).toBeInTheDocument());
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(screen.getByRole("heading", { name: "Your work" })).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
    });
 });
