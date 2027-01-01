@@ -135,7 +135,7 @@ test.describe("signed in", () => {
       await expect(page).toHaveURL(/\/practice\/mocks$/);
       // The new mock waits as set up, not started — creation never starts the clock.
       await expect(main.getByRole("button", { name: /A mock interview/ }).first()).toBeVisible();
-      await expect(main.getByText(/Set up, not started/)).toBeVisible();
+      await expect(main.getByText(/Set up, not started/).first()).toBeVisible();
    });
 
    test("building your own mix round by round and removing one again", async ({ page }) => {
