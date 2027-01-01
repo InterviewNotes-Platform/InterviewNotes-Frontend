@@ -372,4 +372,13 @@ describe("the real preparation client", () => {
       });
       await expect(signedOut.readProfile()).rejects.toBeInstanceOf(PreparationReadError);
    });
+
+   it("accepts a linked coding round's external_coding_problem link on the mock-session writes", async () => {
+      const linked = { ...FIXTURE_MOCK_LIST.items[0], link: { kind: "external_coding_problem", id: "row-synthetic", created_at: "2026-12-21T11:00:00Z", available: true } };
+      const fetchStub = async () => new Response(JSON.stringify(linked), { status: 200, headers: { "content-type": "application/json" } });
+      const repository = createPreparationClient({ baseUrl: "https://api.example.com", getAccessToken: async () => "token", fetch: fetchStub as typeof fetch });
+      expect(await repository.completeMockSession(linked.id)).toEqual(linked);
+      expect(await repository.stopMockSession(linked.id)).toEqual(linked);
+   });
+
 });

@@ -706,6 +706,31 @@ const PREP_MIXED_SEED = [
    },
 ];
 
+/* The activation fixture: a configured mock whose three rounds never started, each carrying the synthetic
+   question reference the activation slice reads. References are imaginary harness identities only. It seeds
+   only when a test scripts `activation=1`, because a second open mock would change what every Earlier-mocks
+   journey pins. */
+const PREP_MIXED_ACTIVATION = [
+   {
+      id: "mixed-harness-2",
+      // Owned by the unentitled_billing fixture identity: the activation journeys sign in as it, and no other
+      // journey — every one of which signs in differently — ever sees this mock in a list or detail read.
+      owner: "00000000-0000-4000-8000-000000000003",
+      title: "Harness activation rehearsal",
+      state: "configured",
+      current_position: 1,
+      rounds: [
+         { position: 1, mock_session_id: "mixed-harness-2-r1", category: "coding", duration_minutes: 45, state: "pending", available: true, skipped_at: null, question_reference: { kind: "dsa_bank_question", id: "IN-DSA-999" } },
+         { position: 2, mock_session_id: "mixed-harness-2-r2", category: "system_design", duration_minutes: 45, state: "pending", available: true, skipped_at: null, question_reference: { kind: "catalog_item", id: "problem.harness-design" } },
+         { position: 3, mock_session_id: "mixed-harness-2-r3", category: "behavioral", duration_minutes: 15, state: "pending", available: true, skipped_at: null, question_reference: { kind: "behavioral_question", content_id: "harness-content", question_id: "harness-question" } },
+      ],
+      created_at: "2026-12-25T09:00:00Z",
+      updated_at: "2026-12-25T09:00:00Z",
+      abandoned_at: null,
+      version: 1,
+   },
+];
+
 /* The harness mock-interview content (contract §9/§10): synthetic step and prompt wording written for the
    harness alone, never the reviewed artifact's text, and imaginary question identities. Two presets only —
    one single-round, one multi-round — so the rail's served-only rule is pinned without copying the five. */
@@ -741,7 +766,7 @@ function prepMixedOut(row) {
       rounds: row.rounds.map((round) => ({ ...round })),
       timing: {
          planned_duration_minutes: row.rounds.reduce((total, round) => total + round.duration_minutes, 0),
-         started_at: row.state === "configured" ? null : row.created_at,
+         started_at: row.state === "configured" ? null : row.started ? "2026-12-25T12:30:00Z" : row.created_at,
          expires_at: row.state === "active" ? new Date(Date.now() + 60 * 60 * 1000).toISOString() : null,
          remaining_ms: row.state === "active" ? 60 * 60 * 1000 : null,
          expired: false,
@@ -767,7 +792,8 @@ function prepSessionForRound(round) {
       resource_title: null,
       ended_reason: status === "abandoned" ? "explicitly_abandoned" : null,
       difficulty_input: { source: "default", value: null },
-      link: null,
+      question_reference: round.question_reference ?? null,
+      link: round.link ?? null,
       created_at: "2026-12-24T09:00:00Z",
       updated_at: "2026-12-25T12:00:00Z",
       activated_at: status === "configured" ? null : "2026-12-25T09:30:00Z",
@@ -838,7 +864,17 @@ function resetPreparationState() {
    prepConfidenceRows = [];
    prepDraftRows = new Map();
    prepDraftClock = 0;
-   prepMixedRows = clone(empty ? [] : PREP_MIXED_SEED);
+   const ownedRows = (prepMixedRows ?? []).filter((row) => row.owner);
+   prepMixedRows = clone(empty ? [] : [...PREP_MIXED_SEED, ...PREP_MIXED_ACTIVATION]);
+   // Owner-scoped rows keep their current state across a mode reset: they belong to the activation journeys
+   // alone (no other identity can even read them), and those journeys reseed them through their own control.
+   for (const owned of ownedRows) {
+      // Even in empty mode the owner-scoped rows stay: empty is a pin of the identities that read the shared
+      // rows, and no other identity can see these whether they are here or not.
+      const index = prepMixedRows.findIndex((row) => row.id === owned.id);
+      if (index >= 0) prepMixedRows[index] = owned;
+      else prepMixedRows.push(owned);
+   }
    prepMockSessionRows = clone(empty ? [] : PREP_MOCKS.items);
    preparationWriteCounter = 0;
    preparationWriteLedger = new Map();
@@ -1213,7 +1249,8 @@ function preparationApi(req, res, path, body, query) {
    if (route === "/mock-interviews" && req.method === "GET") {
       if (prepUnifiedAbsent === "feature_off") return respond(res, 403, { code: "preparation_feature_disabled" });
       if (prepUnifiedAbsent === "missing") return respond(res, 404, { code: "not_found" });
-      const items = prepUnifiedItems(prepMixedRows, prepMockSessionRows);
+      const caller = identityOf(req)?.user.id;
+      const items = prepUnifiedItems(prepMixedRows.filter((row) => !row.owner || row.owner === caller), prepMockSessionRows);
       const limit = Math.min(Number(query.get("limit") ?? 25) || 25, 100);
       const offset = Number(query.get("offset") ?? 0) || 0;
       return respond(res, 200, { items: items.slice(offset, offset + limit), total: items.length, options: PREP_MOCKS.options });
@@ -1257,7 +1294,7 @@ function preparationApi(req, res, path, body, query) {
    const mixedMatch = route.match(/^\/mixed-mocks\/([^/]+)$/);
    if (mixedMatch && req.method === "GET") {
       const row = prepMixedRows.find((candidate) => candidate.id === decodeURIComponent(mixedMatch[1]));
-      if (!row) return respond(res, 404, { code: "not_found" });
+      if (!row || (row.owner && row.owner !== identityOf(req)?.user.id)) return respond(res, 404, { code: "not_found" });
       return respond(res, 200, prepMixedOut(row));
    }
    if (mixedMatch && req.method === "DELETE") {
@@ -1397,6 +1434,11 @@ function preparationApi(req, res, path, body, query) {
       if (round) {
          if (round.state !== "completed") {
             round.state = "abandoned";
+            // Ending the round moves the current position to the next pending round, exactly as finishing does —
+            // pending, never started by itself.
+            const next = parent.rounds.find((candidate) => candidate.position > round.position && candidate.state === "pending");
+            parent.current_position = next ? next.position : null;
+            if (!next) parent.state = "completed";
             parent.version += 1;
             parent.updated_at = "2026-12-25T12:00:00Z";
          }
@@ -1412,9 +1454,12 @@ function preparationApi(req, res, path, body, query) {
    }
    const sessionMatch = route.match(/^\/mock-sessions\/([^/]+)$/);
    if (sessionMatch && req.method === "GET") {
-      const row = prepMockSessionRows.find((candidate) => candidate.id === decodeURIComponent(sessionMatch[1]));
-      if (!row) return respond(res, 404, { code: "not_found" });
-      return respond(res, 200, row);
+      const id = decodeURIComponent(sessionMatch[1]);
+      const row = prepMockSessionRows.find((candidate) => candidate.id === id);
+      if (row) return respond(res, 200, row);
+      const round = prepMixedRows.flatMap((candidate) => candidate.rounds).find((candidate) => candidate.mock_session_id === id);
+      if (!round) return respond(res, 404, { code: "not_found" });
+      return respond(res, 200, prepSessionForRound(round));
    }
    if (sessionMatch && req.method === "DELETE") {
       const row = prepMockSessionRows.find((candidate) => candidate.id === decodeURIComponent(sessionMatch[1]));
@@ -1424,6 +1469,42 @@ function preparationApi(req, res, path, body, query) {
       res.writeHead(204, CORS);
       res.end();
       return undefined;
+   }
+
+   /* The round activation write seam (the mock-rounds contract amendment §4): the start calls activate the
+      wrapper inside their own transaction. The harness mirrors the wire shape, not the server's reference
+      validation: a pending wrapper goes active, the parent clock starts, and the refusal shapes are pinned —
+      402 `subscription_required` on the question start (harness question IN-DSA-402) and on the behavioral
+      create (harness wrapper id "mixed-harness-refusal"); the 422 field error belongs to the attempt create. */
+   const activate = (sessionId) => {
+      const parent = prepMixedRows.find((candidate) => candidate.rounds.some((round) => round.mock_session_id === sessionId));
+      const round = parent?.rounds.find((candidate) => candidate.mock_session_id === sessionId);
+      if (!round) return { error: [404, { code: "not_found" }] };
+      if (round.state !== "pending") return { error: [409, { code: "invalid_transition" }] };
+      round.state = "active";
+      round.activated = true;
+      if (parent.state === "configured") {
+         parent.state = "active";
+         parent.started = true;
+      }
+      parent.version += 1;
+      parent.updated_at = "2026-12-25T12:30:00Z";
+      return { parent, round };
+   };
+   const dsaStartMatch = route.match(/^\/dsa\/questions\/([^/]+)\/start$/);
+   if (dsaStartMatch && req.method === "POST") {
+      const questionId = decodeURIComponent(dsaStartMatch[1]);
+      if (questionId === "IN-DSA-402") return respond(res, 402, { code: "subscription_required" });
+      if (questionId === "IN-DSA-888" && !body.decision) {
+         return respond(res, 200, { outcome: "choice_required", row: null, candidates: [{ row_id: "harness-row-1", url: "https://tracker.invalid/harness", title: "Harness tracker row", status: "solved", created_at: "2026-12-20T09:00:00Z" }] });
+      }
+      const sessionId = body.preparation_mock_session_id;
+      if (sessionId) {
+         const activated = activate(sessionId);
+         if (activated.error) return respond(res, ...activated.error);
+         return respond(res, 200, { outcome: body.decision === "link" ? "linked" : "created", row: { id: "harness-row-1", question_id: questionId, status: "attempted" }, candidates: [] });
+      }
+      return respond(res, 200, { outcome: "created", row: { id: "harness-row-1", question_id: questionId, status: "attempted" }, candidates: [] });
    }
 
    const table = {
@@ -1446,6 +1527,25 @@ function preparationApi(req, res, path, body, query) {
 /** Test double of api-contract §15.3, §15.4 and §15.9: version 0 for no row, 409 on a mismatch, a visit that never bumps the version. */
 function itemStateApi(req, res, path, body, query) {
    const [head, contentId, tail] = path.slice("/me/prep/".length).split("/");
+   if (head === "practice-sessions" && req.method === "POST") {
+      const sessionId = body.preparation_mock_session_id;
+      // The behavioral refusal is the status-based one — the field-error shape belongs to the technical attempt route alone.
+      if (sessionId === "mixed-harness-refusal") return respond(res, 402, { code: "subscription_required" });
+      if (sessionId) {
+         const parent = prepMixedRows.find((candidate) => candidate.rounds.some((round) => round.mock_session_id === sessionId));
+         const round = parent?.rounds.find((candidate) => candidate.mock_session_id === sessionId);
+         if (!round) return respond(res, 404, { code: "not_found" });
+         if (round.state !== "pending") return respond(res, 409, { code: "invalid_transition" });
+         round.state = "active";
+         round.activated = true;
+         if (parent.state === "configured") {
+            parent.state = "active";
+            parent.started = true;
+         }
+         parent.version += 1;
+      }
+      return respond(res, 200, { id: `harness-ps-${Date.now()}`, mission_id: null, mode: body.mode ?? "text", turns: [], debrief: null, version: 1, created_at: "2026-12-25T12:30:00Z", updated_at: "2026-12-25T12:30:00Z" });
+   }
    if (head === "preparation") return preparationApi(req, res, path, body, query);
    itemStateLog.push(`${req.method} ${path}`);
    itemStateCallers.push(req.headers["x-e2e-caller"] ?? "untagged");
@@ -1596,9 +1696,45 @@ const B1_REFERENCE = {
    }],
 };
 const B1_DIAGRAM = { version: 1, graph: { schema: "in.arch-graph/1", nodes: [], edges: [], boundaries: [] }, layout: null, graph_hash: "synthetic-graph", topology_hash: "synthetic-topology", structure_findings: [], tombstones: [] };
+const practiceBodies = new WeakMap();
+function practiceBodyOf(req) {
+   return practiceBodies.get(req) ?? {};
+}
 function practiceApi(req, res, path) {
    if (!identityOf(req)) return respond(res, 401, { detail: "Not authenticated", code: "unauthenticated" });
+   if (req.method === "POST" && !practiceBodies.has(req)) {
+      let raw = "";
+      req.on("data", (chunk) => (raw += chunk));
+      return void req.on("end", () => {
+         try {
+            practiceBodies.set(req, raw ? JSON.parse(raw) : {});
+         } catch {
+            practiceBodies.set(req, {});
+         }
+         practiceApi(req, res, path);
+      });
+   }
    if (req.method === "GET" && path === "/me/practice/capability") return respond(res, 200, { practice_available: true, practice_ready: true, ai_available: true, voice_available: false, plan: "premium", consent: { practice_data: "accepted", practice_ai: "accepted" }, limits: null, seniorities: ["junior", "mid", "senior"] });
+   if (req.method === "GET" && path === "/me/practice/consent") return respond(res, 200, { practice_data: { state: "accepted", required_version: "2026-11-26", accepted_version: "2026-11-26", accepted_at: "2026-12-25T09:00:00Z", withdrawn_at: null }, practice_ai: { state: "accepted", required_version: "practice-ai-v1", accepted_version: "practice-ai-v1", accepted_at: "2026-12-25T09:00:00Z", withdrawn_at: null } });
+   if (req.method === "GET" && path === "/me/practice/preference") return respond(res, 200, { default_seniority: "mid", version: 1 });
+   if (req.method === "POST" && path === "/me/practice/attempts") {
+      const sessionId = practiceBodyOf(req)?.preparation_mock_session_id;
+      if (sessionId === "mixed-harness-refusal") return respond(res, 422, { code: "validation_error", detail: "validation", fields: [{ field: "preparation_mock_session_id", reason: "subscription_required" }] });
+      if (sessionId) {
+         const parent = prepMixedRows.find((candidate) => candidate.rounds.some((round) => round.mock_session_id === sessionId));
+         const round = parent?.rounds.find((candidate) => candidate.mock_session_id === sessionId);
+         if (round && round.state === "pending") {
+            round.state = "active";
+            round.activated = true;
+            if (parent.state === "configured") {
+               parent.state = "active";
+               parent.started = true;
+            }
+            parent.version += 1;
+         }
+      }
+      return respond(res, 200, { id: "harness-attempt-1", content_id: practiceBodyOf(req)?.content_id ?? "", category: "system_design", mode: "self", target_seniority: practiceBodyOf(req)?.target_seniority ?? "mid", status: "active", spine: [], stages: [], diagram_version: 0, counters: { turns_used: 0, checks_used: 0, nudges_used: 0, hints_used: 0 }, limits: { ai_attempts_remaining: null, window: null, resets_at: null, checks_max: null, turns_max: null, nudges_max: null }, newer_content_available: false, evaluation: null, evaluation_waived: false, version: 1, created_at: "2026-12-25T12:30:00Z", updated_at: "2026-12-25T12:30:00Z", submitted_at: null });
+   }
    if (req.method === "GET" && path === "/me/practice/attempts") return respond(res, 200, B1_ATTEMPT_LIST);
    if (req.method === "GET" && path === `/me/practice/attempts/${B1_EARLIER}`) return respond(res, 200, B1_EARLIER_DETAIL);
    if (req.method === "GET" && path === `/me/practice/attempts/${B1_LATER}`) return respond(res, 200, B1_LATER_DETAIL);
@@ -1696,6 +1832,15 @@ const api = createServer((req, res) => {
          itemRows.delete(`${target}|${query.get("content")}`);
       }
       return respond(res, 200, { off: [...continuityOff] });
+   }
+   if (path === "/__prep-activation" && req.method === "PUT") {
+      // The activation journeys' own reseed: only the owner-scoped rows return to their seed state, nothing else.
+      for (const seedRow of PREP_MIXED_ACTIVATION) {
+         const index = prepMixedRows.findIndex((row) => row.id === seedRow.id);
+         if (index >= 0) prepMixedRows[index] = clone(seedRow);
+         else prepMixedRows.push(clone(seedRow));
+      }
+      return respond(res, 200, { reseeded: PREP_MIXED_ACTIVATION.length });
    }
    if (path === "/__preparation" && req.method === "PUT") {
       preparationMode = ["ok", "empty", "unavailable", "unified-off", "unified-missing"].includes(query.get("mode")) ? query.get("mode") : "ok";

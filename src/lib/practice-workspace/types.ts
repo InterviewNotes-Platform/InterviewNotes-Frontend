@@ -33,6 +33,8 @@ export interface CreateAttemptIn {
    practice_format?: PracticeFormat;
    /** Required for interview, must be absent for guided; server bounds 5–240 minutes. */
    time_limit_minutes?: number;
+   /** Mock-round activation: the round wrapper this attempt activates inside the same create transaction. */
+   preparation_mock_session_id?: string;
 }
 
 export type PracticeFormat = "guided" | "interview";

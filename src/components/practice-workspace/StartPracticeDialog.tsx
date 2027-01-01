@@ -23,6 +23,9 @@ interface Props {
    initialOpen?: boolean;
    /** Called after a close that was not caused by navigation, so a capability-checking caller can make the next click read fresh state. */
    onClosed?: () => void;
+   /** Mock-round activation: interview format with the round's minutes and the wrapper the create transaction activates.
+    * When set, the mode choice is not offered — a mock round is a self-run interview. */
+   mockActivation?: { mockSessionId: string; timeLimitMinutes: number };
 }
 
 /**
@@ -35,7 +38,7 @@ interface Props {
  * from a read version. The dialog is the operation's modal presentation: the level and style choice, the notices as
  * dialog text, and focus returning to the trigger. The notice wording is T17's (`src/lib/practice-terms.ts`).
  */
-export function StartPracticeDialog({ contentId, seniorities, aiAvailable = false, client, signal, trigger, initialOpen = false, onClosed }: Props) {
+export function StartPracticeDialog({ contentId, seniorities, aiAvailable = false, client, signal, trigger, initialOpen = false, onClosed, mockActivation }: Props) {
    const [open, setOpen] = useState(initialOpen);
    const [chosen, setChosen] = useState<Seniority | null>(seniorities.length === 1 ? seniorities[0] : null);
    const [mode, setMode] = useState<"self" | "ai">("self");
@@ -180,7 +183,7 @@ export function StartPracticeDialog({ contentId, seniorities, aiAvailable = fals
                            className="min-h-11"
                            aria-disabled={busy || chosen === null || undefined}
                            onClick={() => {
-                              if (!busy && chosen !== null) void start.begin(chosen, mode);
+                              if (!busy && chosen !== null) void start.begin(chosen, mockActivation ? "self" : mode, mockActivation ? "interview" : "guided", mockActivation?.timeLimitMinutes ?? null, mockActivation?.mockSessionId ?? null);
                            }}
                         >
                            {step.kind === "failed" && step.retry === "start" ? "Try again" : "Start practice"}

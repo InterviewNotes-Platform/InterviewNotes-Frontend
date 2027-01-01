@@ -113,7 +113,7 @@ const COUNTS: T.ExportCounts = { attempt: 0, stage_work: 0, diagram: 0, diagram_
 const EXPORT_LINES = ["Header", "Attempt", "StageWork", "Diagram", "DiagramSnapshot", "InventorySnapshot", "SubmissionSnapshot", "Event", "Feedback", "SelfReview", "Preference", "Consent", "TimerPause", "ChangedConstraint", "Trailer"];
 
 const SAMPLES: Record<string, string[]> = {
-   CreateAttemptIn: all<Omit<T.CreateAttemptIn, "practice_format" | "time_limit_minutes">>({ content_id: "", mode: "self", target_seniority: "mid" }),
+   CreateAttemptIn: all<Omit<T.CreateAttemptIn, "practice_format" | "time_limit_minutes" | "preparation_mock_session_id">>({ content_id: "", mode: "self", target_seniority: "mid" }),
    StageWorkOut: all<T.StageWorkOut>(STAGE_WORK),
    ChallengeStageOut: all<T.ChallengeStageOut>({ position: "frame", title: "", hints_available: 0, hints_used: 0, subsections: [] }),
    ChallengeSubsectionOut: all<T.ChallengeSubsectionOut>({ key: "data", title: "" }),

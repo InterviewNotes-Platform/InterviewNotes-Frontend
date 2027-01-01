@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { PreparationRepository } from "@/lib/preparation/repository";
+import { PreparationReadError } from "@/lib/preparation/real-client";
 import type { MixedMock, MockInterviewRoundGuidance, MockLookbackKind, MockLookbackLine } from "@/lib/preparation/types";
 import { MOCK_ROUND_TYPE_TEXT } from "@/lib/preparation/mock-display";
 
@@ -30,7 +31,16 @@ function promptsFor(guidance: MockInterviewRoundGuidance[] | null, category: str
    return guidance.find((entry) => wanted.includes(entry.round_type))?.looking_back_prompts ?? null;
 }
 
-function LineRow({ line, tickable, repository, onChanged, onFailed }: { line: MockLookbackLine; tickable: boolean; repository: PreparationRepository; onChanged: () => void; onFailed: () => void }) {
+/* A definite refusal is a response the server wrote itself: it read the write and rejected it, so nothing
+   was written. A lost answer or a network failure proves nothing either way — the write may have landed. */
+function definiteRefusal(error: unknown): boolean {
+   return error instanceof PreparationReadError && error.status !== null && error.status >= 400 && error.status < 500;
+}
+
+const WRITE_DEFINITE = "That did not go through. Nothing was written — try again.";
+const WRITE_UNCONFIRMED = "We could not confirm whether that went through — the write may have. The lines were read again and show as they stand now; check them before you try again.";
+const ADD_UNCONFIRMED = "We could not confirm whether the line was written — the answer was lost on the way. Trying again is safe: the same write cannot land twice.";
+function LineRow({ line, tickable, repository, onChanged, onFailed }: { line: MockLookbackLine; tickable: boolean; repository: PreparationRepository; onChanged: () => void; onFailed: (definite: boolean) => void }) {
    const [busy, setBusy] = useState(false);
    const act = useCallback(
       async (run: () => Promise<unknown>) => {
@@ -39,8 +49,11 @@ function LineRow({ line, tickable, repository, onChanged, onFailed }: { line: Mo
          try {
             await run();
             onChanged();
-         } catch {
-            onFailed();
+         } catch (error) {
+            // The write may have landed before its answer was lost: re-read so the screen shows what truly
+            // stands, then say so honestly — nothing-changed is a claim only a definite refusal may make.
+            onFailed(definiteRefusal(error));
+            onChanged();
          } finally {
             setBusy(false);
          }
@@ -56,7 +69,7 @@ function LineRow({ line, tickable, repository, onChanged, onFailed }: { line: Mo
                   checked={line.ticked}
                   disabled={busy}
                   onChange={() => act(() => repository.patchMockLookbackLine(line.id, { ticked: !line.ticked, version: line.version }))}
-                  aria-label={line.ticked ? `Unmark "${line.text}" as still to work on` : `Mark "${line.text}" as worked on`}
+                  aria-label={line.ticked ? `Mark "${line.text}" as still to work on` : `Mark "${line.text}" as worked on`}
                   className="size-4"
                />
             </label>
@@ -81,19 +94,29 @@ function Section({ round, kind, title, tickable, prompts, lines, repository, onC
 }) {
    const [draft, setDraft] = useState("");
    const [busy, setBusy] = useState(false);
-   const [failed, setFailed] = useState(false);
+   const [failed, setFailed] = useState<"definite" | "unconfirmed" | "add-unconfirmed" | null>(null);
+   // One unchanged draft is one write: the key is stable for it, so a retry after a lost answer cannot
+   // write the line twice. Editing the draft is a different write and earns a different key.
+   const addKey = useRef<{ text: string; key: string } | null>(null);
    const remaining = 200 - draft.length;
 
    const add = useCallback(async () => {
       if (busy || !draft.trim()) return;
       setBusy(true);
-      setFailed(false);
+      setFailed(null);
       try {
-         await repository.createMockLookbackLine({ mock_session_id: round.mock_session_id, kind, text: draft.trim() });
+         const text = draft.trim();
+         if (!addKey.current || addKey.current.text !== `${kind}:${text}`) {
+            addKey.current = { text: `${kind}:${text}`, key: `lb-${crypto.randomUUID()}` };
+         }
+         await repository.createMockLookbackLine({ mock_session_id: round.mock_session_id, kind, text }, { idempotencyKey: addKey.current.key });
+         // The write landed, so its key has done its work: a line deleted and written again is a new write,
+         // and replaying the old key would only echo the deleted write.
+         addKey.current = null;
          setDraft("");
          onChanged();
-      } catch {
-         setFailed(true);
+      } catch (error) {
+         setFailed(definiteRefusal(error) ? "definite" : "add-unconfirmed");
       } finally {
          setBusy(false);
       }
@@ -114,7 +137,7 @@ function Section({ round, kind, title, tickable, prompts, lines, repository, onC
          {lines.length > 0 ? (
             <ul className="m-0 mt-2 list-none p-0">
                {lines.map((line) => (
-                  <LineRow key={line.id} line={line} tickable={tickable} repository={repository} onChanged={onChanged} onFailed={() => setFailed(true)} />
+                  <LineRow key={line.id} line={line} tickable={tickable} repository={repository} onChanged={onChanged} onFailed={(definite) => setFailed(definite ? "definite" : "unconfirmed")} />
                ))}
             </ul>
          ) : (
@@ -139,7 +162,7 @@ function Section({ round, kind, title, tickable, prompts, lines, repository, onC
          {remaining < 20 ? <p className="mt-1 mb-0 text-supporting text-muted-foreground">{remaining} characters left — a line is at most 200.</p> : null}
          {failed ? (
             <p role="alert" className="mt-1 mb-0 text-supporting text-destructive">
-               That did not go through. Nothing was written — try again.
+               {failed === "definite" ? WRITE_DEFINITE : failed === "add-unconfirmed" ? ADD_UNCONFIRMED : WRITE_UNCONFIRMED}
             </p>
          ) : null}
       </section>
@@ -167,7 +190,7 @@ export function MockLookingBack({ mock, repository, guidance }: { mock: MixedMoc
    // Only rounds that ran carry looking-back writing; a skipped or never-started round has nothing to review.
    const ranRounds = mock.rounds.filter((round) => round.state === "completed" || round.state === "abandoned");
    const readKey = `${mock.id}:${mock.version}`;
-   const [result, setResult] = useState<{ key: string; lines: MockLookbackLine[] } | null>(null);
+   const [result, setResult] = useState<{ key: string; lines: MockLookbackLine[] | null } | null>(null);
    const [attempt, setAttempt] = useState(0);
    const [copying, setCopying] = useState(false);
    const [copied, setCopied] = useState(false);
@@ -177,7 +200,9 @@ export function MockLookingBack({ mock, repository, guidance }: { mock: MixedMoc
       const key = readKey;
       repository.listMockLookbackLines({ mixedMockId: mock.id, limit: 100 }).then(
          (list) => !cancelled && setResult({ key, lines: list.items }),
-         () => !cancelled && setResult({ key, lines: [] }),
+         // A failed read is not an empty list: the sections must not read "nothing written yet" when the
+         // lines simply could not be read — the surface says so and offers the retry.
+         () => !cancelled && setResult({ key, lines: null }),
       );
       return () => {
          cancelled = true;
@@ -187,7 +212,9 @@ export function MockLookingBack({ mock, repository, guidance }: { mock: MixedMoc
 
    useEffect(() => read(), [read]);
 
-   const lines = result?.key === readKey ? result.lines : [];
+   const settled = result?.key === readKey ? result : null;
+   const linesReadFailed = settled !== null && settled.lines === null;
+   const lines = settled?.lines ?? [];
    const linesByRound = new Map<string, MockLookbackLine[]>();
    for (const line of lines) {
       const bucket = linesByRound.get(line.mock_session_id) ?? [];
@@ -204,7 +231,19 @@ export function MockLookingBack({ mock, repository, guidance }: { mock: MixedMoc
          <p className="mt-2 mb-0 text-body text-muted-foreground">
             Your own review in your own words — never a score or a verdict. What to fix can be ticked off as you work through it; the tick means only that you say it is done.
          </p>
-         {ranRounds.map((round) => {
+         {linesReadFailed ? (
+            <div role="status" className="mt-6 rounded-md border border-border/60 bg-background p-5">
+               <p className="m-0 text-body text-muted-foreground">Your review lines could not be read right now.</p>
+               <button
+                  type="button"
+                  onClick={reread}
+                  className="mt-3 inline-flex min-h-11 cursor-pointer items-center rounded-full border border-border px-5 text-[15px] font-medium text-foreground transition-micro hover:bg-muted"
+               >
+                  Try again
+               </button>
+            </div>
+         ) : null}
+         {!linesReadFailed ? ranRounds.map((round) => {
             const prompts = promptsFor(guidance, round.category);
             return (
                <div key={round.position} className="mt-6 border-t border-border pt-4">
@@ -226,9 +265,9 @@ export function MockLookingBack({ mock, repository, guidance }: { mock: MixedMoc
                   ))}
                </div>
             );
-         })}
+         }) : null}
          <div className="mt-8">
-            {copying ? (
+            {linesReadFailed ? null : copying ? (
                <div className="rounded-md border border-border p-4">
                   <p className="m-0 text-body font-medium text-foreground">Exactly this text goes to your clipboard — nothing is added, nothing is sent anywhere.</p>
                   <pre className="mt-2 mb-0 whitespace-pre-wrap rounded-md bg-muted/40 p-3 text-supporting text-foreground">{copyText}</pre>

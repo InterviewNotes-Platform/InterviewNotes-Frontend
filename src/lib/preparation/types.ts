@@ -507,7 +507,9 @@ export type MockSession = {
    ended_reason: string | null;
    difficulty_input: { source: string; value: string | null };
    /** The linked authoritative record, once created from the mock; `available` false crosses deletion boundaries without distinction. */
-   link: { kind: "technical_practice_attempt" | "behavioral_practice_session"; id: string; created_at: string; available: boolean } | null;
+   link: { kind: "technical_practice_attempt" | "behavioral_practice_session" | "external_coding_problem"; id: string; created_at: string; available: boolean } | null;
+   /** `in.mock-question-reference/1` on the owner-scoped round detail; null until the round's question is resolved. */
+   question_reference?: MockQuestionReference | null;
    created_at: string;
    updated_at: string;
    activated_at: string | null;

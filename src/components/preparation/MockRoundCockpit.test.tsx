@@ -7,9 +7,21 @@ vi.mock("next/link", async () => {
       default: ({ prefetch, ...props }: { href: string; prefetch?: boolean; children: React.ReactNode }) => createElement("a", { "data-prefetch": String(prefetch), ...props }),
    };
 });
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
+vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ auth: { getSession: async () => ({ data: { session: null } }) } }) }));
 import type { MixedMock, MockInterviewRoundGuidance } from "@/lib/preparation/types";
 import type { PreparationRepository } from "@/lib/preparation/repository";
+import { PreparationReadError } from "@/lib/preparation/real-client";
 import { MockRoundCockpit, roundWorkHref } from "./MockRoundCockpit";
+
+/* Same surface-availability rule as the begin tests: everything on, with the off-case removing one flag. */
+process.env.NEXT_PUBLIC_PREP_ENABLED = "true";
+process.env.NEXT_PUBLIC_PREPARATION_EXPERIENCE_ENABLED = "true";
+process.env.NEXT_PUBLIC_DSA_CURRICULUM_ENABLED = "true";
+process.env.NEXT_PUBLIC_PRACTICE_ENABLED = "true";
+process.env.NEXT_PUBLIC_BEHAVIORAL_V2_ENABLED = "true";
+process.env.NEXT_PUBLIC_BEHAVIORAL_V2_TEXT_MOCK_ENABLED = "true";
+process.env.NEXT_PUBLIC_BEHAVIORAL_V2_SOURCE = "api";
 
 function mock(overrides: Partial<MixedMock> = {}): MixedMock {
    return {
@@ -51,6 +63,7 @@ function repository(overrides: Partial<PreparationRepository> = {}): Preparation
       skipMockRound: vi.fn(async () => mock({ current_position: 2 })),
       stopMockSession: vi.fn(async () => ({})),
       readMixedMock: vi.fn(async () => mock()),
+      readMockSession: vi.fn(async () => ({ link: null })),
       ...overrides,
    } as unknown as PreparationRepository;
 }
@@ -121,4 +134,81 @@ describe("the in-round cockpit", () => {
       expect(screen.queryByRole("button", { name: "Finish this round" })).toBeNull();
       expect(screen.getByRole("button", { name: "End the round" })).toBeTruthy();
    });
+
+   it("a lost answer on finish re-reads the mock and says it could not be confirmed, never that nothing changed", async () => {
+      const repo = repository({ completeMockSession: vi.fn(async () => { throw new Error("network"); }) as unknown as PreparationRepository["completeMockSession"] });
+      render(<MockRoundCockpit mock={mock()} repository={repo} guidance={null} onChanged={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: "Finish this round" }));
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/could not confirm/i));
+      expect(screen.getByRole("alert").textContent).not.toMatch(/Nothing changed/);
+      expect(repo.readMixedMock).toHaveBeenCalledWith("mixed-1");
+   });
+
+   it("a definite refusal on skip may say nothing changed", async () => {
+      const repo = repository({
+         skipMockRound: vi.fn(async () => {
+            throw new PreparationReadError("invalid_transition", { status: 409, code: "invalid_transition" });
+         }) as unknown as PreparationRepository["skipMockRound"],
+      });
+      const pendingFirst = mock({ current_position: 2, rounds: [mock().rounds[0], { ...mock().rounds[1], state: "pending" }] });
+      render(<MockRoundCockpit mock={pendingFirst} repository={repo} guidance={null} onChanged={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: "Skip this round" }));
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/Nothing changed/));
+   });
+
+   it("a lost answer on ending a round re-reads and says it could not be confirmed", async () => {
+      const repo = repository({ stopMockSession: vi.fn(async () => { throw new Error("network"); }) as unknown as PreparationRepository["stopMockSession"] });
+      render(<MockRoundCockpit mock={mock()} repository={repo} guidance={null} onChanged={() => {}} />);
+      fireEvent.click(screen.getByRole("button", { name: "End the round" }));
+      await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/could not confirm/i));
+      expect(repo.readMixedMock).toHaveBeenCalledWith("mixed-1");
+   });
+
+   it("an active round offers a deep link to its own linked work once the detail reads", async () => {
+      const repo = repository({
+         readMockSession: vi.fn(async () => ({
+            link: { kind: "external_coding_problem", id: "row-1", created_at: "2026-12-25T10:00:00Z", available: true },
+            question_reference: { kind: "dsa_bank_question", id: "dsa-two-sum" },
+         })) as never,
+      });
+      render(<MockRoundCockpit mock={mock()} repository={repo} guidance={null} onChanged={() => {}} />);
+      expect(await screen.findByRole("link", { name: /Reopen the round/ })).toHaveAttribute("href", "/prepare/dsa/questions/dsa-two-sum");
+   });
+
+   it("a behavioral link reopens the round's session and an unavailable link offers nothing", async () => {
+      const repo = repository({
+         readMockSession: vi.fn(async () => ({
+            link: { kind: "behavioral_practice_session", id: "beh-9", created_at: "2026-12-25T10:00:00Z", available: true },
+         })) as never,
+      });
+      const { unmount } = render(<MockRoundCockpit mock={mock()} repository={repo} guidance={null} onChanged={() => {}} />);
+      expect(await screen.findByRole("link", { name: /Reopen the round/ })).toHaveAttribute("href", "/prepare/behavioral?practice_session=beh-9");
+      unmount();
+      const gone = repository({
+         readMockSession: vi.fn(async () => ({ link: { kind: "behavioral_practice_session", id: "beh-9", created_at: "2026-12-25T10:00:00Z", available: false } })) as never,
+      });
+      render(<MockRoundCockpit mock={mock()} repository={gone} guidance={null} onChanged={() => {}} />);
+      await waitFor(() => expect(gone.readMockSession).toHaveBeenCalled());
+      expect(screen.queryByRole("link", { name: /Reopen the round/ })).toBeNull();
+   });
+
+
+   it("the resume link is never offered into a surface this deployment cannot host", async () => {
+      const repo = repository({
+         readMockSession: vi.fn(async () => ({
+            link: { kind: "external_coding_problem", id: "row-1", created_at: "2026-12-25T10:00:00Z", available: true },
+            question_reference: { kind: "dsa_bank_question", id: "dsa-two-sum" },
+         })) as never,
+      });
+      const saved = process.env.NEXT_PUBLIC_DSA_CURRICULUM_ENABLED;
+      delete process.env.NEXT_PUBLIC_DSA_CURRICULUM_ENABLED;
+      try {
+         render(<MockRoundCockpit mock={mock()} repository={repo} guidance={null} onChanged={() => {}} />);
+         await waitFor(() => expect(repo.readMockSession).toHaveBeenCalled());
+         expect(screen.queryByRole("link", { name: /Reopen the round/ })).toBeNull();
+      } finally {
+         if (saved !== undefined) process.env.NEXT_PUBLIC_DSA_CURRICULUM_ENABLED = saved;
+      }
+   });
+
 });

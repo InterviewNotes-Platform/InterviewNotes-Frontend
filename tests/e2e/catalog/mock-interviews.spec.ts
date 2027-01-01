@@ -180,7 +180,9 @@ test.describe("signed in", () => {
       await cockpit.getByRole("button", { name: "Finish this round" }).click();
       await expect(cockpit.getByText("Done").first()).toBeVisible();
       await expect(cockpit.getByRole("button", { name: "Skip this round" })).toBeVisible();
-      await expect(cockpit.getByRole("button", { name: /begin|start/i })).toHaveCount(0);
+      // The round reads Not started: nothing began it. The deliberate Begin control is the activation slice's
+      // own path — present, inert until the learner chooses it, never fired by finishing the round before it.
+      await expect(cockpit.getByText("Not started", { exact: true })).toBeVisible();
 
       // Skipping the last round ends the mock itself: the cockpit closes and the round reads Skipped in
       // the looking-back list — nothing about the next round ever started, because there is none.

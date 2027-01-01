@@ -75,7 +75,7 @@ export type BehavioralAiErrorCode =
 /** Behavioral routes add exact entitlement and AI-guard outcomes beside the shared preparation result states. */
 export type BehavioralResult<T> =
    | PrepResult<T>
-   | { status: "entitlement"; code: "ai_not_entitled" }
+   | { status: "entitlement"; code: "ai_not_entitled" | "subscription_required" }
    | { status: "ai_error"; code: BehavioralAiErrorCode; info?: AiErrorInfo };
 
 type Reader<T> = (response: Response) => Promise<{ value: T } | null>;
@@ -329,6 +329,17 @@ export function createBehavioralClient(config: BehavioralClientConfig) {
    async function interpret<T>(response: Response, read: Reader<T>): Promise<BehavioralResult<T>> {
       if (response.status === 401) return { status: "unauthenticated" };
       if (response.status === 404) return { status: "notFound" };
+      // The paid-plan refusal is a status-based entitlement answer, exactly as the contract amendment states it
+      // for the behavioral create — distinct from the 422 field-error shape the technical attempt route uses.
+      if (response.status === 402) {
+         try {
+            const body: unknown = await response.json();
+            if (isRecord(body) && body.code === "subscription_required") return { status: "entitlement", code: "subscription_required" };
+         } catch {
+            // An uncoded 402 is still an upstream failure.
+         }
+         return { status: "unavailable", cause: "upstream" };
+      }
       if (response.status === 403 || response.status === 413 || response.status === 429 || response.status === 503) {
          let body: unknown = null;
          try {

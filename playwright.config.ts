@@ -344,6 +344,9 @@ export default defineConfig({
                 NEXT_PUBLIC_BEHAVIORAL_V2_MISSIONS_ENABLED: "true",
                 NEXT_PUBLIC_BEHAVIORAL_V2_RECALL_ENABLED: "true",
                 NEXT_PUBLIC_BEHAVIORAL_V2_TEXT_MOCK_ENABLED: "true",
+                // Mock rounds activate only against the API-backed surface; the reader keeps the fake default because
+                // the Prepare behavioral journey shares its compiled bundle and reads the in-browser fake there.
+                NEXT_PUBLIC_BEHAVIORAL_V2_SOURCE: "api",
                 CATALOG_PREVIEW_TOKEN: "",
                 NEXT_PUBLIC_SUPABASE_URL: FAKE_AUTH_ORIGIN,
                 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "e2e-publishable-key",
