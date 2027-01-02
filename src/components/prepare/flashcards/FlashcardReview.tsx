@@ -7,6 +7,7 @@ import { flashcardFromDeck, flashcardFromDue, nextFlashcardStep, nextReviewLabel
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import { preparationRepository } from "@/lib/preparation/client";
 import { useSignin } from "@/components/preparation/reads";
+import { todayInTimezone } from "@/lib/preparation/dates";
 import { loadSearchIndex } from "@/lib/search/indexClient";
 import { cn } from "@/lib/utils";
 import "./margin.css";
@@ -299,25 +300,33 @@ export function FlashcardReview({ itemId, repository: injected }: { itemId?: str
    }, [phase]);
 
    // The closing line's date: one more due read when the sitting ends, the earliest due_on after today.
+   // The comparison is the server's own day-frame — the profile's timezone, where the server writes and
+   // compares the due_on days — never the browser's local date: a browser ahead of that frame would read
+   // tomorrow's cards as today's and drop the line. The profile read is supplementary: its failure falls
+   // back to UTC rather than taking the line down. The thirty-day window is plain day arithmetic on the
+   // same day, so the read and the filter share one calendar.
    useEffect(() => {
       if (phase !== "done" || !repository) return;
-      const today = new Date();
-      const local = (offset: number) => {
-         const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
-         return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-      };
-      const todayText = local(0);
       let cancelled = false;
-      repository.readFlashcardsDue(local(30)).then(
-         (due) => {
-            if (cancelled) return;
-            const earliest = due.items.map((item) => item.due_on).filter((day) => day > todayText).sort()[0] ?? null;
-            setNextDue(earliest);
-         },
-         () => {
-            // A failed read omits the date — the line never guesses.
-         }
-      );
+      repository.readProfile().then(
+         (profile) => profile.timezone,
+         () => null
+      ).then((timezone) => {
+         if (cancelled) return;
+         const todayText = todayInTimezone(timezone);
+         const [year, month, day] = todayText.split("-").map(Number);
+         const windowEnd = new Date(Date.UTC(year, month - 1, day + 30)).toISOString().slice(0, 10);
+         repository.readFlashcardsDue(windowEnd).then(
+            (due) => {
+               if (cancelled) return;
+               const earliest = due.items.map((item) => item.due_on).filter((dueDay) => dueDay > todayText).sort()[0] ?? null;
+               setNextDue(earliest);
+            },
+            () => {
+               // A failed read omits the date — the line never guesses.
+            }
+         );
+      });
       return () => {
          cancelled = true;
       };
