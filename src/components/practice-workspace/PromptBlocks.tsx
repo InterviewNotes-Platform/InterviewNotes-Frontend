@@ -162,7 +162,7 @@ function authoredMarkdown(text: string, key: string) {
 }
 
 function render(blocks: Block[], keyBase: string, authored: boolean): ReactNode[] {
-   return blocks.flatMap((block, index) => {
+   return blocks.flatMap<ReactNode>((block, index) => {
       const key = `${keyBase}-${index}`;
       if (block.type === "markdown" && typeof block.text === "string") return authored ? [authoredMarkdown(block.text, key)] : paragraphs(block.text, key);
       if ((block.type === "callout" || block.type === "part") && Array.isArray(block.children)) return render(block.children.filter((child): child is Block => typeof child === "object" && child !== null), key, authored);
