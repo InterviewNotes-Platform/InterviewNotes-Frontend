@@ -2756,6 +2756,40 @@
                 "beta"
               ],
               "section_key": "high_level_design"
+            },
+            {
+              "decision_id": "synthetic-decision-retries",
+              "title": "Synthetic retry policy",
+              "component_ids": [
+                "gamma"
+              ],
+              "section_key": "high_level_design"
+            },
+            {
+              "decision_id": "synthetic-decision-storage",
+              "title": "Synthetic state storage",
+              "component_ids": [
+                "alpha"
+              ],
+              "section_key": "high_level_design"
+            },
+            {
+              "decision_id": "synthetic-decision-ordering",
+              "title": "Synthetic ordering guarantee",
+              "component_ids": [
+                "beta",
+                "gamma"
+              ],
+              "section_key": "high_level_design"
+            },
+            {
+              "decision_id": "synthetic-decision-caching",
+              "title": "Synthetic caching",
+              "component_ids": [
+                "alpha",
+                "beta"
+              ],
+              "section_key": "high_level_design"
             }
           ],
           "comparisons": [
@@ -2767,6 +2801,42 @@
               "serves": "Protects synthetic latency.",
               "costs": "Some synthetic requests are declined.",
               "better_when": "Queueing is better only when every synthetic request must complete."
+            },
+            {
+              "comparison_id": "synthetic-compare-retries",
+              "decision_id": "synthetic-decision-retries",
+              "chosen": "Retry synthetic work with backoff.",
+              "alternative": "Never retry synthetic work.",
+              "serves": "Recovers from transient synthetic failure.",
+              "costs": "Some synthetic attempts repeat.",
+              "better_when": "Skipping retries is better only when synthetic repetition must never happen."
+            },
+            {
+              "comparison_id": "synthetic-compare-storage",
+              "decision_id": "synthetic-decision-storage",
+              "chosen": "Store synthetic state centrally.",
+              "alternative": "Keep synthetic state in each part.",
+              "serves": "One synthetic source of truth.",
+              "costs": "A synthetic network hop on every read.",
+              "better_when": "Local state is better only when the synthetic network is untrusted."
+            },
+            {
+              "comparison_id": "synthetic-compare-ordering",
+              "decision_id": "synthetic-decision-ordering",
+              "chosen": "Order synthetic work strictly.",
+              "alternative": "Let synthetic work overtake.",
+              "serves": "Predictable synthetic ordering.",
+              "costs": "A synthetic sequencer bottleneck.",
+              "better_when": "Overtaking is better only when synthetic latency dominates correctness."
+            },
+            {
+              "comparison_id": "synthetic-compare-caching",
+              "decision_id": "synthetic-decision-caching",
+              "chosen": "Cache synthetic reads.",
+              "alternative": "Compute every synthetic read fresh.",
+              "serves": "Cheap synthetic reads.",
+              "costs": "Stale synthetic answers are possible.",
+              "better_when": "Fresh computation is better only when synthetic staleness is unacceptable."
             }
           ]
         }
