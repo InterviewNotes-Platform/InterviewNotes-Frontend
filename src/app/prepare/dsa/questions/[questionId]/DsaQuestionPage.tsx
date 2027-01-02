@@ -343,6 +343,7 @@ function ReportAndTime({ read, repository, onChanged }: { read: DsaQuestionRead;
    const [confirming, setConfirming] = useState<null | "solved" | "needs_revision">(null);
    const [editingDue, setEditingDue] = useState(false);
    const [dueChoice, setDueChoice] = useState("");
+   const [dueBounds, setDueBounds] = useState<{ min: string; max: string } | null>(null);
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState<string | null>(null);
    const [manualMinutes, setManualMinutes] = useState("");
@@ -426,6 +427,8 @@ function ReportAndTime({ read, repository, onChanged }: { read: DsaQuestionRead;
                      className="min-h-11 underline underline-offset-4 disabled:opacity-50"
                      onClick={() => {
                         setDueChoice(due.toISOString().slice(0, 10));
+                        // The input bounds are the contract's window: today at the earliest, one year out at most.
+                        setDueBounds({ min: new Date().toISOString().slice(0, 10), max: new Date(Date.now() + 366 * 86_400_000).toISOString().slice(0, 10) });
                         setEditingDue(true);
                      }}
                   >
@@ -440,8 +443,8 @@ function ReportAndTime({ read, repository, onChanged }: { read: DsaQuestionRead;
                      id="due-override"
                      type="date"
                      value={dueChoice}
-                     min={new Date().toISOString().slice(0, 10)}
-                     max={new Date(Date.now() + 366 * 86_400_000).toISOString().slice(0, 10)}
+                     min={dueBounds?.min}
+                     max={dueBounds?.max}
                      onChange={(event) => setDueChoice(event.target.value)}
                      className="min-h-11 rounded-md border border-border bg-background px-2 text-foreground"
                   />
