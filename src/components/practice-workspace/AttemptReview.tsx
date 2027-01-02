@@ -98,7 +98,7 @@ function ReferencePanel({ load, retry }: { load: ReferenceLoad; retry: () => voi
    return (
       <div className="grid gap-6">
          {load.data.sections.map((section, index) => (
-            <section key={index} aria-label={section.title}>
+            <section key={index} aria-label={section.title} className="min-w-0">
                <h3 className={`m-0 mb-2 ${SERIF} text-body font-semibold`}>{section.title}</h3>
                <PromptBlocks blocks={section.body} authored />
             </section>
