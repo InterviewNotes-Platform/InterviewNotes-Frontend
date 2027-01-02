@@ -34,6 +34,12 @@ const bankQuestion = (question: (typeof QUESTIONS)[number], state: unknown = nul
 function dsaApi() {
    const rows = new Map<string, { row: Wire; hintDepth: number; revealed: boolean; guidance: boolean }>();
    const views: { body: Wire; idempotencyKey: string | null }[] = [];
+   /* The preparation draft table, synthetic but contract-exact: CAS versions, a create from zero, a
+      missing row reading 404, and the submission transaction's exact-match consumption — so the
+      write path is exercised through the real UI, not around it. */
+   const drafts = new Map<string, { payload: Wire; schemaVersion: string; version: number }>();
+   const submissions: { problemId: string; body: Wire }[] = [];
+   let draftClock = 0;
    let failViews = false;
    let version = 1;
 
@@ -233,18 +239,78 @@ function dsaApi() {
          return json(404, { detail: "no such row" });
       }
       const submissionMatch = path.match(/\/external-coding\/problems\/([^/]+)\/submissions$/);
-      if (submissionMatch && request.method() === "POST") return json(201, {});
+      if (submissionMatch && request.method() === "POST") {
+         const body = JSON.parse(request.postData() ?? "{}") as Wire;
+         submissions.push({ problemId: submissionMatch[1], body });
+         // The contract's graduation: an exactly matching current draft version is consumed in the
+         // submission transaction; a missing or stale version consumes nothing.
+         const draftKey = `external-solution:${submissionMatch[1]}`;
+         const draft = drafts.get(draftKey);
+         if (draft && typeof body.source_draft_version === "number" && body.source_draft_version === draft.version) drafts.delete(draftKey);
+         return json(201, {});
+      }
+      const draftMatch = path.match(/\/drafts\/([^/]+)$/);
+      if (draftMatch) {
+         const key = decodeURIComponent(draftMatch[1]);
+         if (request.method() === "GET") {
+            const draft = drafts.get(key);
+            if (!draft) return json(404, { detail: "no such draft" });
+            return json(200, {
+               draft_key: key,
+               schema_version: draft.schemaVersion,
+               payload: draft.payload,
+               display_metadata: null,
+               recovery_metadata: null,
+               client_created_at: null,
+               client_updated_at: null,
+               created_at: "2026-12-31T08:00:00Z",
+               updated_at: "2026-12-31T08:30:00Z",
+               expires_at: "2027-01-30T08:30:00Z",
+               version: draft.version,
+            });
+         }
+         if (request.method() === "PUT") {
+            const body = JSON.parse(request.postData() ?? "{}") as Wire & { version: number; payload: Wire; schema_version: string };
+            const existing = drafts.get(key);
+            if (!existing && body.version !== 0) return json(404, { detail: "no such draft" });
+            if (existing && existing.version !== body.version) return json(409, { detail: "stale version" });
+            draftClock += 1;
+            const next = { payload: body.payload, schemaVersion: body.schema_version, version: 100 + draftClock };
+            drafts.set(key, next);
+            return json(existing ? 200 : 201, {
+               draft_key: key,
+               schema_version: next.schemaVersion,
+               payload: next.payload,
+               display_metadata: null,
+               recovery_metadata: null,
+               client_created_at: null,
+               client_updated_at: null,
+               created_at: "2026-12-31T08:00:00Z",
+               updated_at: "2026-12-31T08:30:00Z",
+               expires_at: "2027-01-30T08:30:00Z",
+               version: next.version,
+            });
+         }
+         if (request.method() === "DELETE") {
+            const existing = drafts.get(key);
+            if (!existing || existing.version !== Number(url.searchParams.get("version"))) return json(409, { detail: "stale version" });
+            drafts.delete(key);
+            return json(204, {});
+         }
+      }
       return json(404, { detail: `unhandled synthetic route: ${path}` });
    }
 
    return {
       attach: async (page: Page) => { await page.route(`${ITEM_API_ORIGIN}/me/prep/**`, answer); },
       views,
+      submissions,
+      drafts,
       setFailViews: (value: boolean) => { failViews = value; },
    };
 }
 
-const test = base.extend<{ dsa: { attach: (page: Page) => Promise<void>; views: { body: Wire; idempotencyKey: string | null }[]; setFailViews: (value: boolean) => void } }>({  
+const test = base.extend<{ dsa: { attach: (page: Page) => Promise<void>; views: { body: Wire; idempotencyKey: string | null }[]; submissions: { problemId: string; body: Wire }[]; drafts: Map<string, { payload: Wire; schemaVersion: string; version: number }>; setFailViews: (value: boolean) => void } }>({  
    dsa: async ({ page }, provide) => {
       const api = dsaApi();
       await api.attach(page);
@@ -274,7 +340,8 @@ test.describe("dsa practice pages", () => {
       await expect(page.getByText(/It does not tell you what Acme asks/)).toBeVisible();
    });
 
-   test("the question page starts, serves hints in ladder order once opened, and gates the reveal behind one question", async ({ page, dsa }) => {
+   test("the question page starts, serves hints in ladder order once opened, and gates the reveal behind one question", async ({ page, dsa, traffic }) => {
+      traffic.acknowledgeConsoleError({ reason: "the expected 404 when the composer first reads a missing solution draft", matches: (error) => error.includes("Failed to load resource: the server responded with a status of 404") });
       await page.goto("/prepare/dsa/questions/IN-DSA-901");
       await page.getByRole("button", { name: "Start question" }).click();
       await expect(page.getByRole("heading", { name: "Your work" })).toBeVisible();
@@ -291,7 +358,8 @@ test.describe("dsa practice pages", () => {
       await expect(page.getByText("synthetic solution")).toBeVisible();
    });
 
-   test("the solved report asks once and then shows the revision due date in words", async ({ page, dsa }) => {
+   test("the solved report asks once and then shows the revision due date in words", async ({ page, dsa, traffic }) => {
+      traffic.acknowledgeConsoleError({ reason: "the expected 404 when the composer first reads a missing solution draft", matches: (error) => error.includes("Failed to load resource: the server responded with a status of 404") });
       await page.goto("/prepare/dsa/questions/IN-DSA-901");
       await page.getByRole("button", { name: "Start question" }).click();
       await expect(page.getByRole("button", { name: "Solved" })).toBeVisible();
@@ -301,7 +369,8 @@ test.describe("dsa practice pages", () => {
       await expect(page.getByText(/Revision due/)).toBeVisible();
    });
 
-   test("opening a started question records exactly one view against its row, with the title as the label", async ({ page, dsa }) => {
+   test("opening a started question records exactly one view against its row, with the title as the label", async ({ page, dsa, traffic }) => {
+      traffic.acknowledgeConsoleError({ reason: "the expected 404 when the composer first reads a missing solution draft", matches: (error) => error.includes("Failed to load resource: the server responded with a status of 404") });
       await page.goto("/prepare/dsa/questions/IN-DSA-901");
       /* Before the start there is no row, so nothing can be recorded. */
       await expect(page.getByRole("button", { name: "Start question" })).toBeVisible();
@@ -325,11 +394,50 @@ test.describe("dsa practice pages", () => {
 
    test("a failed record never breaks the page", async ({ page, dsa, traffic }) => {
       traffic.acknowledgeConsoleError({ reason: "the deliberate resource-view write failure this test scripts", matches: (error) => error.includes("Failed to load resource: the server responded with a status of 500") });
+      traffic.acknowledgeConsoleError({ reason: "the expected 404 when the composer first reads a missing solution draft", matches: (error) => error.includes("Failed to load resource: the server responded with a status of 404") });
       dsa.setFailViews(true);
       await page.goto("/prepare/dsa/questions/IN-DSA-901");
       await page.getByRole("button", { name: "Start question" }).click();
       await expect(page.getByRole("heading", { name: "Your work" })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Help" })).toBeVisible();
+   });
+
+   test("the solution draft syncs to the server, restores across a reload and graduates into the kept attempt", async ({ page, dsa, traffic }) => {
+      traffic.acknowledgeConsoleError({ reason: "the expected 404 when the composer first reads a missing solution draft", matches: (error) => error.includes("Failed to load resource: the server responded with a status of 404") });
+      await page.goto("/prepare/dsa/questions/IN-DSA-901");
+      await page.getByRole("button", { name: "Start question" }).click();
+      const box = page.getByLabel(/your code/i);
+      await expect(box).toBeVisible();
+      await box.fill("def pairwise(items):\n    seen = {}");
+      /* The autosave lands inside its debounce: the server holds the draft with the row's own key. */
+      await expect.poll(() => dsa.drafts.get("external-solution:row-IN-DSA-901")?.payload.solution_text, { timeout: 5000 }).toBe("def pairwise(items):\n    seen = {}");
+      /* A reload restores the draft into the box — text is never lost to a refresh. */
+      await page.reload();
+      await expect(page.getByLabel(/your code/i)).toHaveValue("def pairwise(items):\n    seen = {}", { timeout: 5000 });
+      /* Keeping the attempt names the draft's exact version; the server consumes it in the transaction. */
+      const drafted = dsa.drafts.get("external-solution:row-IN-DSA-901")!;
+      await page.getByRole("button", { name: "Keep this attempt" }).click();
+      await expect(page.getByText("Kept.")).toBeVisible();
+      expect(dsa.submissions.length).toBe(1);
+      expect(dsa.submissions[0].body.source_draft_version).toBe(drafted.version);
+      expect(dsa.submissions[0].body.solution_text).toBe("def pairwise(items):\n    seen = {}");
+      expect(dsa.drafts.has("external-solution:row-IN-DSA-901")).toBe(false);
+      /* The text stays in the box for the next iteration, but nothing new syncs until the next edit. */
+      await expect(box).toHaveValue("def pairwise(items):\n    seen = {}");
+      await page.waitForTimeout(1200);
+      expect(dsa.drafts.has("external-solution:row-IN-DSA-901")).toBe(false);
+   });
+
+   test("an emptied box deletes the server draft", async ({ page, dsa, traffic }) => {
+      traffic.acknowledgeConsoleError({ reason: "the expected 404 when the composer first reads a missing solution draft", matches: (error) => error.includes("Failed to load resource: the server responded with a status of 404") });
+      await page.goto("/prepare/dsa/questions/IN-DSA-901");
+      await page.getByRole("button", { name: "Start question" }).click();
+      const box = page.getByLabel(/your code/i);
+      await expect(box).toBeVisible();
+      await box.fill("temporary work");
+      await expect.poll(() => dsa.drafts.get("external-solution:row-IN-DSA-901")?.payload.solution_text, { timeout: 5000 }).toBe("temporary work");
+      await box.fill("");
+      await expect.poll(() => dsa.drafts.has("external-solution:row-IN-DSA-901"), { timeout: 5000 }).toBe(false);
    });
 
    test("the pages render cleanly at phone, tablet and desktop widths", async ({ page, dsa }) => {

@@ -695,7 +695,7 @@ const PREP_MIXED_SEED = [
       state: "active",
       current_position: 2,
       rounds: [
-         { position: 1, mock_session_id: "mixed-harness-1-r1", category: "system_design", duration_minutes: 45, state: "completed", available: true, skipped_at: null },
+         { position: 1, mock_session_id: "mixed-harness-1-r1", category: "system_design", duration_minutes: 45, state: "completed", available: true, skipped_at: null, link: { kind: "technical_practice_attempt", id: "harness-attempt-source", created_at: "2026-12-25T09:35:00Z", available: true } },
          { position: 2, mock_session_id: "mixed-harness-1-r2", category: "behavioral", duration_minutes: 15, state: "active", available: true, skipped_at: null },
          { position: 3, mock_session_id: "mixed-harness-1-r3", category: "low_level_design", duration_minutes: 45, state: "pending", available: true, skipped_at: null },
       ],
@@ -1750,6 +1750,34 @@ function practiceApi(req, res, path) {
          }
       }
       return respond(res, 200, { id: "harness-attempt-1", content_id: practiceBodyOf(req)?.content_id ?? "", category: "system_design", mode: "self", target_seniority: practiceBodyOf(req)?.target_seniority ?? "mid", status: "active", spine: [], stages: [], diagram_version: 0, counters: { turns_used: 0, checks_used: 0, nudges_used: 0, hints_used: 0 }, limits: { ai_attempts_remaining: null, window: null, resets_at: null, checks_max: null, turns_max: null, nudges_max: null }, newer_content_available: false, evaluation: null, evaluation_waived: false, version: 1, created_at: "2026-12-25T12:30:00Z", updated_at: "2026-12-25T12:30:00Z", submitted_at: null });
+   }
+   // The stopped-drawing capture of the harness source attempt (§12): a synthetic two-node drawing, never
+   // a real problem's content. Continuation copies it into a separate new attempt under one idempotent write.
+   if (req.method === "GET" && path === "/me/practice/attempts/harness-attempt-source/mock-round-drawing") {
+      return respond(res, 200, {
+         attempt_id: "harness-attempt-source",
+         captured_at: "2026-12-25T09:45:00Z",
+         capture_reason: "mock_round_end",
+         graph: {
+            schema: "in.arch-graph/1",
+            nodes: [
+               { id: "n_0000000000000000000000000A", type: "service", subtype: null, label: "Harness service", explanation: "", boundary: null },
+               { id: "n_0000000000000000000000000C", type: "database", subtype: null, label: "Harness store", explanation: "", boundary: null },
+            ],
+            edges: [{ id: "e_0000000000000000000000000B", from: "n_0000000000000000000000000A", to: "n_0000000000000000000000000C", kind: "request", tag: "", explanation: "" }],
+            boundaries: [],
+         },
+         layout: { schema: "in.arch-layout/1", nodes: { n_0000000000000000000000000A: { x: 40, y: 60, w: 140, h: 56 }, n_0000000000000000000000000C: { x: 320, y: 60, w: 124, h: 72 } }, edges: {} },
+         tombstones: [],
+         graph_hash: "harness-graph-hash",
+         topology_hash: "harness-topology-hash",
+      });
+   }
+   if (req.method === "POST" && path === "/me/practice/attempts/harness-attempt-source/mock-round-drawing/continue") {
+      return respond(res, 201, {
+         copied_from_attempt_id: "harness-attempt-source",
+         attempt: { id: "harness-attempt-copy", content_id: "harness-content", category: "system_design", mode: "self", target_seniority: "mid", status: "active", spine: [], stages: [], diagram_version: 0, counters: { turns_used: 0, checks_used: 0, nudges_used: 0, hints_used: 0 }, limits: { ai_attempts_remaining: null, window: null, resets_at: null, checks_max: null, turns_max: null, nudges_max: null }, newer_content_available: false, evaluation: null, evaluation_waived: false, version: 1, created_at: "2026-12-25T12:30:00Z", updated_at: "2026-12-25T12:30:00Z", submitted_at: null },
+      });
    }
    if (req.method === "GET" && path === "/me/practice/attempts") return respond(res, 200, B1_ATTEMPT_LIST);
    if (req.method === "GET" && path === `/me/practice/attempts/${B1_EARLIER}`) return respond(res, 200, B1_EARLIER_DETAIL);

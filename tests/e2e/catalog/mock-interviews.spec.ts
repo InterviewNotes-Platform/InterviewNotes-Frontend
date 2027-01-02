@@ -73,6 +73,33 @@ test.describe("signed in", () => {
       await expect(main.getByText(/You have a mock open/)).toHaveCount(0);
    });
 
+   test("the stopped drawing of an ended design round reads read-only and continues as a separate new attempt", async ({ page }) => {
+      await page.goto("/practice/mocks/mixed-harness-1");
+      const main = page.getByRole("main");
+      await expect(main.getByRole("heading", { level: 1, name: "Harness rehearsal" })).toBeVisible();
+
+      // End the mock so the rounds read in their ended states.
+      await main.getByRole("button", { name: "End the mock" }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "End the mock" }).click();
+      await expect(main.getByText(/ended early/)).toBeVisible();
+
+      // The design round that ran offers its stopped drawing; the behavioral round never does.
+      const drawingButtons = main.getByRole("button", { name: "The drawing you stopped with" });
+      await expect(drawingButtons).toHaveCount(1);
+      await drawingButtons.click();
+
+      // The capture renders read-only and labels itself as never the answer.
+      await expect(main.getByText(/cannot be edited here, and it is not the answer/)).toBeVisible();
+      await expect(main.getByText("Harness service", { exact: true })).toBeVisible();
+      await expect(main.getByText("Harness store", { exact: true })).toBeVisible();
+
+      // Continuation asks first and then lands on the separate new attempt.
+      await main.getByRole("button", { name: "Continue as new practice" }).click();
+      await expect(main.getByText(/nothing about the mock or its evaluation carries over/)).toBeVisible();
+      await main.getByRole("button", { name: "Start the new attempt" }).click();
+      await expect(page).toHaveURL(/\/practice\/attempts\/harness-attempt-copy/);
+   });
+
    test("deleting asks first, says the practice work is kept, and removes only the mock", async ({ page }) => {
       await page.goto("/practice/mocks/mixed-harness-1");
       const main = page.getByRole("main");

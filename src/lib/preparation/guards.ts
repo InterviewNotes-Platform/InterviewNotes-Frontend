@@ -775,3 +775,27 @@ export function isMockLookbackLineList(value: unknown): value is MockLookbackLin
    if (!isObj(value) || !Array.isArray(value.items) || !isNum(value.total)) return false;
    return value.items.every(isMockLookbackLine);
 }
+
+/* ===== mock round stopped drawings (§12) ===== */
+
+const isGraphV1Shape = (value: unknown): boolean =>
+   isObj(value) && value.schema === "in.arch-graph/1" && Array.isArray(value.nodes) && Array.isArray(value.edges) && Array.isArray(value.boundaries) && [value.nodes, value.edges, value.boundaries].every((list) => (list as unknown[]).every(isObj));
+
+export function isMockRoundDrawingRead(value: unknown): value is import("./types").MockRoundDrawingRead {
+   if (!isObj(value)) return false;
+   return (
+      isStr(value.attempt_id) &&
+      isStr(value.captured_at) &&
+      value.capture_reason === "mock_round_end" &&
+      isGraphV1Shape(value.graph) &&
+      (value.layout === null || isObj(value.layout)) &&
+      Array.isArray(value.tombstones) &&
+      isStr(value.graph_hash) &&
+      isStr(value.topology_hash)
+   );
+}
+
+export function isMockRoundDrawingContinueResult(value: unknown): value is import("./types").MockRoundDrawingContinueResult {
+   if (!isObj(value)) return false;
+   return isStr(value.copied_from_attempt_id) && isObj(value.attempt) && isStr(value.attempt.id);
+}

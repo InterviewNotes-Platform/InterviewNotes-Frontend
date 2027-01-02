@@ -73,6 +73,12 @@ describe("CatalogBody markdown", () => {
       expect(screen.getByText("kv_cache").tagName).toBe("CODE");
    });
 
+   it("lets long unbroken prose tokens wrap in paragraphs and list items", () => {
+      renderText("Before alpha/beta/gamma/delta/epsilon/zeta/eta/theta after.\n\n- Claim alpha/beta/gamma/delta/epsilon/zeta/eta/theta state.");
+      expect(screen.getByText(/^Before alpha\/beta/)).toHaveClass("wrap-break-word");
+      expect(screen.getByRole("listitem")).toHaveClass("wrap-break-word");
+   });
+
    it("renders nothing for a body format it does not know", () => {
       const { container } = render(
          <CatalogBody body={{ format: "blocks@1" as "markdown@1", text: "# raw" }} />

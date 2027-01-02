@@ -115,6 +115,18 @@ function attach(page: Page) {
             mistakes: [],
          });
       }
+      const patchMatch = path.match(/\/external-coding\/problems\/row-1$/);
+      if (patchMatch && request.method() === "PATCH") {
+         const entry = rows.get("IN-DSA-901");
+         const patchBody = request.postDataJSON() as Record<string, unknown>;
+         // The server computes the ladder: a solved report lands the first due date seven days out.
+         if (patchBody.status === "solved" && entry && !patchBody.next_revision_due_at) {
+            patchBody.revision_step = 0;
+            patchBody.next_revision_due_at = new Date(Date.now() + 7 * 86_400_000).toISOString();
+         }
+         if (entry) Object.assign(entry.row, patchBody, { version: (entry.row.version as number) + 1 });
+         return json(200, entry ? { ...entry.row } : {});
+      }
       const hintMatch = path.match(/\/dsa\/questions\/IN-DSA-901\/hints\/(\d+)\/open$/);
       if (hintMatch) {
          const entry = rows.get("IN-DSA-901");
@@ -159,5 +171,19 @@ test("screenshots of both pages at the three widths in light and dark", async ({
          await expect(page.getByRole("heading", { name: "Your report" })).toBeVisible();
          await page.screenshot({ path: testInfo.outputPath(`question-${width}-${scheme}.png`), fullPage: true });
       }
+   }
+   // The due-date override editor: the row reports solved first, then the editor opens at each width.
+   await page.goto("/prepare/dsa/questions/IN-DSA-901");
+   await page.getByRole("button", { name: "Solved" }).click();
+   await page.getByRole("button", { name: "Confirm" }).click();
+   await expect(page.getByText(/Revision due/)).toBeVisible();
+   for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.emulateMedia({ colorScheme: "light" });
+      await page.goto("/prepare/dsa/questions/IN-DSA-901");
+      await expect(page.getByText(/Revision due/)).toBeVisible();
+      await page.getByRole("button", { name: "Change" }).click();
+      await expect(page.getByLabel("Revision due")).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath(`question-due-override-${width}-light.png`), fullPage: true });
    }
 });
