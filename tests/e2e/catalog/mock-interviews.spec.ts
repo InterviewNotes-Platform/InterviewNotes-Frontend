@@ -305,7 +305,7 @@ test.describe("signed in", () => {
          const main = page.getByRole("main");
          await main.getByRole("button", { name: "End the mock" }).click();
          await page.getByRole("alertdialog").getByRole("button", { name: "End the mock" }).click();
-         await expect(main.getByText(/ended early/)).toBeVisible();
+         await expect(main.getByText(/Ended early/)).toBeVisible();
 
          await main.getByRole("button", { name: "The drawing you stopped with" }).click();
          await expect(main.getByText(/cannot be edited here, and it is not the answer/)).toBeVisible();
