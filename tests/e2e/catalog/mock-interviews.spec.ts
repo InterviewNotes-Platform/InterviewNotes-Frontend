@@ -60,7 +60,7 @@ test.describe("signed in", () => {
       // started, the one that ran stays Done — and the mock is still here, not deleted.
       await main.getByRole("button", { name: "End the mock" }).click();
       await page.getByRole("alertdialog").getByRole("button", { name: "End the mock" }).click();
-      await expect(main.getByText(/ended early/)).toBeVisible();
+      await expect(main.getByText(/Ended early/)).toBeVisible();
       await expect(main.getByText("Never started", { exact: true })).toBeVisible();
       await expect(main.getByText("Stopped", { exact: true })).toBeVisible();
       await expect(main.getByText("Done", { exact: true }).first()).toBeVisible();
@@ -81,7 +81,7 @@ test.describe("signed in", () => {
       // End the mock so the rounds read in their ended states.
       await main.getByRole("button", { name: "End the mock" }).click();
       await page.getByRole("alertdialog").getByRole("button", { name: "End the mock" }).click();
-      await expect(main.getByText(/ended early/)).toBeVisible();
+      await expect(main.getByText(/Ended early/)).toBeVisible();
 
       // The design round that ran offers its stopped drawing; the behavioral round never does.
       const drawingButtons = main.getByRole("button", { name: "The drawing you stopped with" });

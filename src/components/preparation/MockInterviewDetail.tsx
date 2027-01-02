@@ -121,8 +121,7 @@ function MixedDetail({ mock, repository, onEnded }: { mock: MixedMock; repositor
       <>
          <h1 className="m-0 mt-2.5 text-title text-balance">{mock.title ?? "A mock interview"}</h1>
          <p className="mt-3 mb-0 text-body text-muted-foreground">
-            {dateOf(mock.created_at)} · {MIXED_MOCK_STATE_TEXT[mock.state]}
-            {mock.state === "abandoned" ? " — ended early" : ""} · {mockPlannedMinutes(mock.rounds)} min planned
+            {dateOf(mock.created_at)} · {MIXED_MOCK_STATE_TEXT[mock.state]} · {mockPlannedMinutes(mock.rounds)} min planned
          </p>
          {!openMock ? (
          <ol className="m-0 mt-8 list-none p-0">
