@@ -125,13 +125,68 @@ export function inlineMathSource(text: string): string | null {
    }
 }
 
-const parse = (text: string) => (countParse(), parser.parse(protectInlineMath(text)));
+/**
+ * The tree of one markdown text across renders. Parsing is a pure function of the text, so a tree is correct for every
+ * later render of the same text — a republished body is a new key, never a stale hit — while a render that re-parses it
+ * pays the full cost again. React's request-scoped `cache` cannot help across requests: the catalogue's pages render
+ * dynamically on every visit, so without this store each visit re-parses every block, the largest cost of one render.
+ * The key is the text itself: no hash collision can ever serve another text's tree, and the string is already in memory.
+ * `globalThis` because the framework may load this module into more than one bundle — two stores would double the memory
+ * and halve the hit rate, never corrupt: entries are write-once for one exact text.
+ */
+const TREE_CACHE_TEXT_BUDGET = 16 * 1024 * 1024;
+
+interface TreeStore {
+   entries: Map<string, Root>;
+   bytes: number;
+}
+
+const treeSlot = globalThis as { __markdownTreeStore?: TreeStore };
+const treeStore: TreeStore = treeSlot.__markdownTreeStore ?? { entries: new Map(), bytes: 0 };
+treeSlot.__markdownTreeStore = treeStore;
+
+function treeFor(text: string): Root | undefined {
+   const held = treeStore.entries.get(text);
+   if (!held) return undefined;
+   // Most-recently-used ordering: a hot block survives, a body read once in a burst does not crowd it out.
+   treeStore.entries.delete(text);
+   treeStore.entries.set(text, held);
+   return held;
+}
+
+function storeTree(text: string, tree: Root): void {
+   if (treeStore.entries.has(text)) return;
+   treeStore.entries.set(text, tree);
+   treeStore.bytes += text.length;
+   while (treeStore.bytes > TREE_CACHE_TEXT_BUDGET && treeStore.entries.size > 1) {
+      const oldest = treeStore.entries.keys().next().value!;
+      treeStore.bytes -= oldest.length;
+      treeStore.entries.delete(oldest);
+   }
+}
+
+/** Test seam: drop every tree the store holds, so one test's parsing never answers for another's. */
+export function forgetMarkdownTrees(): void {
+   treeStore.entries.clear();
+   treeStore.bytes = 0;
+}
+
+const parse = (text: string) => {
+   if (parseOnce()) {
+      const held = treeFor(text);
+      if (held) return held;
+   }
+   countParse();
+   const tree = parser.parse(protectInlineMath(text));
+   if (parseOnce()) storeTree(text, tree);
+   return tree;
+};
 const parsedThisRender = cache(parse);
 
 /** `BODY_PARSE_ONCE=off` restores a fresh parse at every use, with no reuse and no early parse. */
 export const parseOnce = () => process.env.BODY_PARSE_ONCE !== "off";
 
-/** The tree of one markdown block, parsed once per render (React's request-scoped `cache`, never kept across requests). */
+/** The tree of one markdown block, parsed once per render and once across renders for one exact text. */
 export const parseMarkdown = (text: string) => (parseOnce() ? parsedThisRender(text) : parse(text));
 
 /** A react-markdown remark plugin: take the tree `parseMarkdown` holds, or a fresh normalized parse when sharing is off. */
