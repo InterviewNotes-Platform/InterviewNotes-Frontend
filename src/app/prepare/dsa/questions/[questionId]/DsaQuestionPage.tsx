@@ -785,26 +785,47 @@ function YourWork({
             release = resolve;
          });
          setDraftState("saving");
+         // The device copy's keys go only once nothing anywhere needs them: a successful write, an
+         // accounted erasure — or the learner's own choice, handled at the choice itself.
+         const clearLegacyKeys = () => {
+            if (legacyKeysRef.current) {
+               for (const key of legacyKeysRef.current) removeStored(key);
+               legacyKeysRef.current = null;
+            }
+         };
+         // The one success tail for every write that lands, normal or conflict-retried alike: the
+         // version is the truth, the content is this composer's own knowledge now, and the device
+         // copy has everywhere it needs to be.
+         const succeeded = (version: number): number => {
+            draftVersionRef.current = version;
+            syncedFingerprintRef.current = fingerprint;
+            draftShownRef.current = true;
+            clearLegacyKeys();
+            setDraftState("ready");
+            return version;
+         };
          try {
             // An emptied box deletes the draft rather than storing an empty one: nothing is kept that
             // the learner erased — but only when the learner emptied text this composer itself
             // showed or wrote. An empty box that never had the draft's words is no instruction about
-            // the draft at all: the write simply does not happen.
+            // the draft at all: the write simply does not happen. Either way the erasure itself is
+            // real — a device copy among the erased words goes with them, or it would return on the
+            // next open.
             if (!values.code.trim()) {
                if (!draftShownRef.current) {
+                  clearLegacyKeys();
                   return null;
                }
                if (draftVersionRef.current !== 0) {
                   try {
                      await preparation.deleteDraft(draftKey, draftVersionRef.current);
-                     syncedFingerprintRef.current = fingerprint;
                   } catch {
                      // already gone or rewritten elsewhere: either way there is nothing empty left to keep
                   }
                   draftVersionRef.current = 0;
-               } else {
-                  syncedFingerprintRef.current = fingerprint;
                }
+               syncedFingerprintRef.current = fingerprint;
+               clearLegacyKeys();
                setDraftState("ready");
                return 0;
             }
@@ -820,16 +841,7 @@ function YourWork({
                if (!(write instanceof PreparationReadError && write.status === 404 && draftVersionRef.current !== 0)) throw write;
                row0 = await preparation.putDraft(draftKey, { ...input, version: 0 });
             }
-            draftVersionRef.current = row0.version;
-            syncedFingerprintRef.current = fingerprint;
-            draftShownRef.current = true;
-            // The server now holds everything the device copy held: its keys go only now, never before.
-            if (legacyKeysRef.current) {
-               for (const key of legacyKeysRef.current) removeStored(key);
-               legacyKeysRef.current = null;
-            }
-            setDraftState("ready");
-            return row0.version;
+            return succeeded(row0.version);
          } catch (write) {
             if (write instanceof PreparationReadError && write.conflict) {
                // The two-tabs rule: adopt the server's current version and write this composer's text
@@ -843,18 +855,17 @@ function YourWork({
                      payload: newSolutionDraftPayload({ language: values.language, solution_text: values.code }) as Record<string, unknown>,
                      version: latest.version,
                   });
-                  draftVersionRef.current = retry.version;
-                  syncedFingerprintRef.current = fingerprint;
-                  setDraftState("ready");
-                  return retry.version;
+                  return succeeded(retry.version);
                } catch {
                   setDraftState("failed");
-                  return draftVersionRef.current || null;
+                  return null;
                }
             }
             if (write instanceof PreparationReadError && (write.status === 400 || write.code === "validation_error")) setDraftState("unsupported");
             else setDraftState("failed");
-            return draftVersionRef.current || null;
+            // A failed flush names no version: the draft still holds whatever it held, and consuming
+            // it with the submission would destroy unsubmitted work the keep never contained.
+            return null;
          } finally {
             draftSavingRef.current = false;
             release();
@@ -881,28 +892,47 @@ function YourWork({
       return () => window.clearTimeout(timer);
    }, [preparation, fingerprint, draftState, writeDraft]);
 
-   // Client navigation can happen inside the autosave debounce: flush the current composer on unmount,
-   // never racing a save already in flight — a written draft is what a refresh restores.
+   // The one flush for every way out — client navigation, a full reload, a closed tab. There is no
+   // fingerprint pre-check here on purpose: a write still in flight is about to store older text,
+   // so skipping on a match with the last acknowledged draft would strand the undone state — the
+   // write inside awaits what is in flight first and compares only then.
+   const flushDraft = useCallback(() => {
+      if (!preparation) return;
+      // A composer the learner never typed in flushes nothing at all — no write, no delete —
+      // whatever state the read behind it lands in. The fingerprints cannot say this: a blank
+      // box never matches the initial synced fingerprint, yet nothing happened worth keeping.
+      if (!dirtyRef.current) return;
+      // An account switch remounts this composer: the flush must not run, because the shared
+      // client authenticates per request and the write would land under the new session — one
+      // account's unsaved words never cross into another. A sign-out (live owner gone) is safe to
+      // flush through: the write still authenticates as this composer's own account or not at all.
+      if (ownerId && liveOwnerRef.current && liveOwnerRef.current !== ownerId) return;
+      if (draftStateRef.current === "unsupported" || draftStateRef.current === "held") return;
+      if (!draftSeenRef.current && !draftReadingRef.current) return;
+      void writeDraftRef.current(formRef.current, true);
+   }, [preparation, ownerId, liveOwnerRef]);
+
    useEffect(() => {
-      return () => {
-         if (!preparation) return;
-         // A composer the learner never typed in flushes nothing at all — no write, no delete —
-         // whatever state the read behind it lands in. The fingerprints cannot say this: a blank
-         // box never matches the initial synced fingerprint, yet nothing happened worth keeping.
+      return () => flushDraft();
+   }, [flushDraft]);
+
+   // A reload or a closed tab runs no unmount effect: pagehide carries the flush instead, and while
+   // anything is genuinely unsynced the browser's own leave warning says so — the never-lose rule
+   // does not depend on how the learner leaves.
+   useEffect(() => {
+      const onPageHide = () => flushDraft();
+      const onBeforeUnload = (event: BeforeUnloadEvent) => {
          if (!dirtyRef.current) return;
-         // An account switch remounts this composer: the flush must not run, because the shared
-         // client authenticates per request and the write would land under the new session — one
-         // account's unsaved words never cross into another. A sign-out (live owner gone) is safe to
-         // flush through: the write still authenticates as this composer's own account or not at all.
-         // eslint-disable-next-line react-hooks/exhaustive-deps -- the live value at cleanup time is exactly what the guard needs: a stale capture could never detect the swap
-         if (ownerId && liveOwnerRef.current && liveOwnerRef.current !== ownerId) return;
-         if (draftStateRef.current === "unsupported" || draftStateRef.current === "held") return;
-         if (!draftSeenRef.current && !draftReadingRef.current) return;
-         if (syncedFingerprintRef.current === solutionDraftFingerprint({ language: formRef.current.language, solution_text: formRef.current.code })) return;
-         void writeDraftRef.current(formRef.current, true);
+         const current = solutionDraftFingerprint({ language: formRef.current.language, solution_text: formRef.current.code });
+         if (draftSavingRef.current || syncedFingerprintRef.current !== current) event.preventDefault();
       };
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount-only flush
-   }, [preparation]);
+      window.addEventListener("pagehide", onPageHide);
+      window.addEventListener("beforeunload", onBeforeUnload);
+      return () => {
+         window.removeEventListener("pagehide", onPageHide);
+         window.removeEventListener("beforeunload", onBeforeUnload);
+      };
+   }, [flushDraft]);
 
    // The held composer's choice, the integrator's re-review rule: the learner decides what happens
    // next, and the hold lifts because they have chosen. Loading adopts the saved draft — the typed

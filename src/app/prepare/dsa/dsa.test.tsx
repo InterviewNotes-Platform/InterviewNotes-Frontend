@@ -914,4 +914,183 @@ describe("question page — unseen-draft protection (integrator review 830044846
       expect(screen.getByRole("button", { name: "Replace the saved draft with what is here" })).toBeInTheDocument();
    });
 
+
+   it("a failed flush names no version — the keep never consumes a draft whose text it does not hold", async () => {
+      const fixture = await startQuestion();
+      const base = fixturePreparationRepository();
+      await seedDraft(base, "the older draft text");
+      const preparation: PreparationRepository = {
+         ...base,
+         putDraft: async () => {
+            throw new PreparationReadError("write failed: network", {});
+         },
+      };
+      const inputs: Parameters<typeof fixture.createSubmission>[1][] = [];
+      const original = fixture.createSubmission.bind(fixture);
+      fixture.createSubmission = (async (rowId: string, input: never) => {
+         inputs.push(input);
+         return original(rowId, input);
+      }) as never;
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toHaveValue("the older draft text"));
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "rewritten from scratch" } });
+      fireEvent.click(screen.getByRole("button", { name: "Keep this attempt" }));
+      await waitFor(() => expect(screen.getByText("Kept.")).toBeInTheDocument());
+      expect(inputs.length).toBe(1);
+      /* The flush failed, so the draft never held the submitted text: consuming it would destroy
+         unsubmitted work the keep never contained. No version is named. */
+      expect((inputs[0] as { source_draft_version?: number }).source_draft_version).toBeUndefined();
+      expect((await base.readDraft("external-solution:row-in-dsa-901")).payload.solution_text).toBe("the older draft text");
+   });
+
+   it("a reload inside the debounce still keeps the latest text — the pagehide flush lands it", async () => {
+      const fixture = await startQuestion();
+      const preparation = fixturePreparationRepository();
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      /* Wait for the initial read to settle, then type and fire pagehide inside the debounce. */
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const puts: unknown[] = [];
+      const realPut = preparation.putDraft.bind(preparation);
+      preparation.putDraft = async (key, input) => {
+         puts.push(input);
+         return realPut(key, input);
+      };
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "the very latest" } });
+      window.dispatchEvent(new Event("pagehide"));
+      /* 300ms on — far inside the 700ms debounce — the flush has already written: without the
+         pagehide listener nothing at all would have fired yet. */
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(puts.length).toBe(1);
+      expect(((puts[0] as { payload: { solution_text: string } }).payload).solution_text).toBe("the very latest");
+   });
+
+   it("the leave warning sounds only while text is genuinely unsynced", async () => {
+      const fixture = await startQuestion();
+      const preparation = fixturePreparationRepository();
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      /* Never typed: silent. */
+      let event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+      /* Typed inside the debounce: the warning sounds. */
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "unsynced words" } });
+      event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      /* Synced: silent again. */
+      await waitFor(
+         async () => {
+            const drafted = await preparation.readDraft("external-solution:row-in-dsa-901").catch(() => null);
+            expect(drafted?.payload.solution_text).toBe("unsynced words");
+         },
+         { timeout: 3000 }
+      );
+      event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+   });
+
+   it("undoing back to the synced text during an in-flight write does not leave the pre-undo text stored", async () => {
+      const fixture = await startQuestion();
+      const base = fixturePreparationRepository();
+      /* The second write is held at the gate — the in-flight write of the pre-undo text. */
+      let writes = 0;
+      const texts: string[] = [];
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         release = resolve;
+      });
+      const preparation: PreparationRepository = {
+         ...base,
+         putDraft: async (key, input) => {
+            writes += 1;
+            texts.push(typeof input.payload.solution_text === "string" ? input.payload.solution_text : "");
+            if (writes === 2) await gate;
+            return base.putDraft(key, input);
+         },
+      };
+      const { unmount } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "abc" } });
+      await waitFor(
+         async () => {
+            expect((await base.readDraft("external-solution:row-in-dsa-901").catch(() => null))?.payload.solution_text).toBe("abc");
+         },
+         { timeout: 3000 }
+      );
+      /* The edit starts its write, the undo returns to exactly the synced text — and the learner leaves. */
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "abcd" } });
+      await waitFor(() => expect(writes).toBe(2), { timeout: 3000 });
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "abc" } });
+      unmount();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      release();
+      /* The in-flight write stores the pre-undo abcd; a write after it must carry the true current
+         abc. Without one the sequence ends at abcd and the undo is lost. */
+      await waitFor(() => expect(texts.length).toBeGreaterThanOrEqual(3), { timeout: 3000 });
+      expect(texts).toEqual(["abc", "abcd", "abc"]);
+      await waitFor(
+         async () => {
+            expect((await base.readDraft("external-solution:row-in-dsa-901")).payload.solution_text).toBe("abc");
+         },
+         { timeout: 3000 }
+      );
+   });
+
+   it("an erased device copy does not return on reopening", async () => {
+      const fixture = await startQuestion();
+      const preparation = fixturePreparationRepository();
+      window.localStorage.setItem("in-dsa-draft:test-owner:IN-DSA-901", "device era work");
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toHaveValue("device era work"));
+      /* Erased before the first sync could land: the erasure itself is real, so the keys go with it. */
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "" } });
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      expect(window.localStorage.getItem("in-dsa-draft:test-owner:IN-DSA-901")).toBeNull();
+   });
+
+   it("emptying the box after a conflict-retried write still deletes the draft", async () => {
+      const fixture = await startQuestion();
+      const base = fixturePreparationRepository();
+      /* The composer's first write is held; a second tab's draft appears underneath it — the conflict. */
+      let writes = 0;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         release = resolve;
+      });
+      const preparation: PreparationRepository = {
+         ...base,
+         putDraft: async (key, input) => {
+            writes += 1;
+            if (writes === 1) await gate;
+            return base.putDraft(key, input);
+         },
+      };
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "first tab work" } });
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      await seedDraft(base, "other tab work");
+      release();
+      /* The conflict-retried write lands this tab's text — with the full bookkeeping of any success. */
+      await waitFor(
+         async () => {
+            expect((await base.readDraft("external-solution:row-in-dsa-901")).payload.solution_text).toBe("first tab work");
+         },
+         { timeout: 3000 }
+      );
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "" } });
+      await waitFor(
+         async () => {
+            expect(await base.readDraft("external-solution:row-in-dsa-901").catch(() => null)).toBeNull();
+         },
+         { timeout: 3000 }
+      );
+   });
+
 });
