@@ -13,6 +13,7 @@ import type { MixedMock, MockSession } from "@/lib/preparation/types";
 import { isOpenMixedMock, MIXED_MOCK_STATE_TEXT, MOCK_ROUND_STATE_TEXT, MOCK_ROUND_TYPE_TEXT, mockPlannedMinutes } from "@/lib/preparation/mock-display";
 import { MockRoundCockpit } from "./MockRoundCockpit";
 import { MockLookingBack } from "./MockLookingBack";
+import { MockRoundDrawing } from "./MockRoundDrawing";
 import type { MockInterviewRoundGuidance } from "@/lib/preparation/types";
 import { PreparationUnavailable } from "./PreparationUnavailable";
 import { useSigninIdentity, SignInState } from "./reads";
@@ -133,6 +134,10 @@ function MixedDetail({ mock, repository, onEnded }: { mock: MixedMock; repositor
                      </p>
                      <p className="m-0 text-supporting text-muted-foreground">{MOCK_ROUND_STATE_TEXT[round.state]}</p>
                   </div>
+                  {(round.category === "system_design" || round.category === "ml_system_design" || round.category === "low_level_design") &&
+                  (round.state === "completed" || round.state === "abandoned") ? (
+                     <MockRoundDrawing repository={repository} mockSessionId={round.mock_session_id} />
+                  ) : null}
                </li>
             ))}
          </ol>

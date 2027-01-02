@@ -6,6 +6,8 @@
  */
 
 import {
+   isMockRoundDrawingContinueResult,
+   isMockRoundDrawingRead,
    isConversationPlan,
    isConversationPlanList,
    isFlashcardDeck,
@@ -80,7 +82,7 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
       for (const [key, value] of Object.entries(query ?? {})) {
          if (value !== undefined) params.set(key, String(value));
       }
-      const url = `${base}/me/prep/preparation${path}${params.size ? `?${params.toString()}` : ""}`;
+      const url = `${base}${path.startsWith("/me/") ? "" : "/me/prep/preparation"}${path}${params.size ? `?${params.toString()}` : ""}`;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
@@ -112,7 +114,7 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
    async function write<T>(method: "POST" | "PATCH" | "PUT", path: string, body: unknown, validate: (body: unknown) => body is T, idempotencyKey?: string): Promise<T> {
       const token = await config.getAccessToken();
       if (!token) throw new PreparationReadError("not signed in", { unauthenticated: true });
-      const url = `${base}/me/prep/preparation${path}`;
+      const url = `${base}${path.startsWith("/me/") ? "" : "/me/prep/preparation"}${path}`;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
@@ -151,7 +153,7 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
       for (const [key, value] of Object.entries(query ?? {})) {
          if (value !== undefined) params.set(key, String(value));
       }
-      const url = `${base}/me/prep/preparation${path}${params.size ? `?${params.toString()}` : ""}`;
+      const url = `${base}${path.startsWith("/me/") ? "" : "/me/prep/preparation"}${path}${params.size ? `?${params.toString()}` : ""}`;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
@@ -225,6 +227,8 @@ export function createPreparationClient(config: PreparationClientConfig): Prepar
       deleteMockSession: (mockSessionId, version) => remove(`/mock-sessions/${encodeURIComponent(mockSessionId)}`, { version }),
       completeMockSession: (mockSessionId) => write("POST", `/mock-sessions/${encodeURIComponent(mockSessionId)}/complete`, {}, isMockSession),
       stopMockSession: (mockSessionId) => write("POST", `/mock-sessions/${encodeURIComponent(mockSessionId)}/abandon`, {}, isMockSession),
+      readMockRoundDrawing: (attemptId) => read(`/me/practice/attempts/${encodeURIComponent(attemptId)}/mock-round-drawing`, isMockRoundDrawingRead),
+      continueMockRoundDrawing: (attemptId, options) => write("POST", `/me/practice/attempts/${encodeURIComponent(attemptId)}/mock-round-drawing/continue`, {}, isMockRoundDrawingContinueResult, options?.idempotencyKey ?? newPreparationWriteKey("mrd")),
       listMockLookbackLines: (options) =>
          read("/mock-lookback-lines", isMockLookbackLineList, {
             kind: options?.kind,
@@ -307,7 +311,7 @@ export function flashcardIdempotencyKey(itemId: string, cardId: string, expected
  * A fresh write key inside the backend's `^[A-Za-z0-9_-]{16,64}$` rule. The caller keeps one key for every retry
  * of the same user action, so an uncertain network answer can be retried without becoming a second record.
  */
-export function newPreparationWriteKey(prefix: "mc" | "rc" | "cf" | "je" | "cp" | "rv" | "mi" | "lb"): string {
+export function newPreparationWriteKey(prefix: "mc" | "rc" | "cf" | "je" | "cp" | "rv" | "mi" | "lb" | "mrd"): string {
    const bytes = new Uint8Array(16);
    if (globalThis.crypto?.getRandomValues) {
       globalThis.crypto.getRandomValues(bytes);
