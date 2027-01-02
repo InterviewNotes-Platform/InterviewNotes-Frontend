@@ -53,7 +53,8 @@ describe("one mock's own page", () => {
       const confirm = Array.from(again.querySelectorAll("button")).find((button) => button.textContent === "End the mock");
       fireEvent.click(confirm!);
       await waitFor(async () => expect((await repository.readMixedMock(id)).state).toBe("abandoned"));
-      await waitFor(() => expect(screen.getByText(/ended early/)).toBeTruthy());
+      await waitFor(() => expect(screen.getByText(/Ended early ·/)).toBeTruthy());
+      expect(screen.queryByText(/Ended early — ended early/)).toBeNull();
       expect(screen.getAllByText("Never started").length).toBe(2);
    });
 
