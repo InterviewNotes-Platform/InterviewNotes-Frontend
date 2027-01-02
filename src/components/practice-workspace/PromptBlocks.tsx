@@ -119,27 +119,27 @@ function anchor({ node, href, children }: ComponentPropsWithoutRef<"a"> & ExtraP
    void node;
    if (!href) return <span>{children}</span>;
    return (
-      <a href={href} target="_blank" rel="noopener noreferrer" className="wrap-break-word text-primary underline underline-offset-4 decoration-primary/40 transition-micro hover:decoration-primary">
+      <a href={href} target="_blank" rel="noopener noreferrer" className="wrap-anywhere text-primary underline underline-offset-4 decoration-primary/40 transition-micro hover:decoration-primary">
          {children}
       </a>
    );
 }
 
 const authoredComponents: Components = {
-   p: styled("p", "my-3 wrap-break-word"),
+   p: styled("p", "my-3 wrap-anywhere"),
    ul: styled("ul", "my-3 list-disc space-y-1 pl-5"),
    ol: styled("ol", "my-3 list-decimal space-y-1 pl-5"),
    li: followupLi,
-   blockquote: styled("blockquote", "my-4 border-l-2 border-border pl-4 text-muted-foreground wrap-break-word"),
-   h1: shiftedHeading("h4", "mt-6 mb-2 text-subsection font-semibold wrap-break-word"),
-   h2: shiftedHeading("h4", "mt-6 mb-2 text-subsection font-semibold wrap-break-word"),
-   h3: shiftedHeading("h4", "mt-6 mb-2 text-subsection font-semibold wrap-break-word"),
-   h4: shiftedHeading("h5", "mt-5 mb-2 text-body font-semibold wrap-break-word"),
-   h5: shiftedHeading("h6", "mt-4 mb-2 text-body font-semibold wrap-break-word"),
-   h6: shiftedHeading("h6", "mt-4 mb-2 text-body font-semibold wrap-break-word"),
+   blockquote: styled("blockquote", "my-4 border-l-2 border-border pl-4 text-muted-foreground wrap-anywhere"),
+   h1: shiftedHeading("h4", "mt-6 mb-2 text-subsection font-semibold wrap-anywhere"),
+   h2: shiftedHeading("h4", "mt-6 mb-2 text-subsection font-semibold wrap-anywhere"),
+   h3: shiftedHeading("h4", "mt-6 mb-2 text-subsection font-semibold wrap-anywhere"),
+   h4: shiftedHeading("h5", "mt-5 mb-2 text-body font-semibold wrap-anywhere"),
+   h5: shiftedHeading("h6", "mt-4 mb-2 text-body font-semibold wrap-anywhere"),
+   h6: shiftedHeading("h6", "mt-4 mb-2 text-body font-semibold wrap-anywhere"),
    a: anchor,
    pre: styled("pre", "my-4 max-w-full overflow-x-auto rounded-md bg-code-surface p-3 text-sm"),
-   code: styled("code", "rounded-sm bg-code-surface px-1.5 py-0.5 font-mono text-[0.875em] wrap-break-word"),
+   code: styled("code", "rounded-sm bg-code-surface px-1.5 py-0.5 font-mono text-[0.875em] wrap-anywhere"),
    table: ({ node, ...props }) => {
       void node;
       return (
@@ -148,8 +148,8 @@ const authoredComponents: Components = {
          </div>
       );
    },
-   th: styled("th", "border-b border-border bg-surface px-3 py-2 text-left align-bottom font-semibold wrap-break-word"),
-   td: styled("td", "border-b border-border px-3 py-2 align-top wrap-break-word"),
+   th: styled("th", "border-b border-border bg-surface px-3 py-2 text-left align-bottom font-semibold wrap-anywhere"),
+   td: styled("td", "border-b border-border px-3 py-2 align-top wrap-anywhere"),
    img: () => null,
 };
 
@@ -177,5 +177,5 @@ function render(blocks: Block[], keyBase: string, authored: boolean): ReactNode[
  */
 export function PromptBlocks({ blocks, authored = false }: { blocks: readonly object[]; authored?: boolean }) {
    // Read defensively whatever the typed contract says: an unknown block shape renders nothing rather than markup.
-   return <div className="wrap-break-word text-body text-foreground">{render(blocks as Block[], "p", authored)}</div>;
+   return <div className="wrap-anywhere text-body text-foreground">{render(blocks as Block[], "p", authored)}</div>;
 }

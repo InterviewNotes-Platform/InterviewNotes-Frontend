@@ -18,7 +18,7 @@ describe("PromptBlocks", () => {
    it("lets long unbroken plain-text tokens wrap", () => {
       const longToken = `[Guide](https://example.com/${"very-long-segment/".repeat(12)})`;
       const { container } = render(<PromptBlocks blocks={[{ type: "markdown", text: `${longToken}\n\n- ${longToken}` }]} />);
-      expect(container.firstChild).toHaveClass("wrap-break-word");
+      expect(container.firstChild).toHaveClass("wrap-anywhere");
       expect(screen.getByRole("listitem")).toBeInTheDocument();
    });
 
