@@ -9,6 +9,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDsaFixture } from "@/lib/preparation/dsa-fixture";
 import { fixturePreparationRepository } from "@/lib/preparation/fixture";
+import { PreparationReadError } from "@/lib/preparation/real-client";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import type { ResourceViewInput } from "@/lib/preparation/types";
 import { DsaHome } from "./DsaHome";
@@ -506,5 +507,196 @@ describe("question page — the recorded view", () => {
       await new Promise((resolve) => setTimeout(resolve, 200));
       expect(screen.getByRole("heading", { name: "Your work" })).toBeInTheDocument();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+   });
+});
+
+describe("question page — unseen-draft protection (integrator review 8300448461)", () => {
+   const seedDraft = async (preparation: PreparationRepository, text = "the saved solution", payload?: Record<string, unknown>) => {
+      await preparation.putDraft("external-solution:row-in-dsa-901", {
+         schema_version: "in.prep-draft/1",
+         payload: payload ?? { language: "python", solution_text: text },
+         version: 0,
+      });
+   };
+
+   it("a saved draft is never overwritten when the first read fails — editing retries the read instead", async () => {
+      const fixture = await startQuestion();
+      const base = fixturePreparationRepository();
+      await seedDraft(base);
+      /* The first read fails as a transient outage would; every later one succeeds, so a blind write
+         that reached the conflict path would re-read successfully and overwrite — the review's exact
+         reproduction. */
+      let reads = 0;
+      const preparation: PreparationRepository = {
+         ...base,
+         readDraft: async (key) => {
+            reads += 1;
+            if (reads === 1) throw new PreparationReadError("read failed: 503", { status: 503 });
+            return base.readDraft(key);
+         },
+      };
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "x" } });
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      /* The review's reproduction: one blind character must not touch the saved draft. */
+      expect((await base.readDraft("external-solution:row-in-dsa-901")).payload.solution_text).toBe("the saved solution");
+      /* The retried read lands on the existing draft while the box holds blind keystrokes, and the
+         composer holds — the draft is still never overwritten. */
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "xy" } });
+      await waitFor(() => expect(screen.getByText(/not restored over the words already typed/)).toBeInTheDocument(), { timeout: 3000 });
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      expect((await base.readDraft("external-solution:row-in-dsa-901")).payload.solution_text).toBe("the saved solution");
+   });
+
+   it("an unreadable draft is never deleted or overwritten — opening and leaving are both safe", async () => {
+      const fixture = await startQuestion();
+      const preparation = fixturePreparationRepository();
+      /* A payload this build cannot parse — the shape a newer build might write. */
+      await seedDraft(preparation, "unreadable", { language: 42, solution_text: "the saved solution" });
+      const { unmount } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByText(/could not be read/)).toBeInTheDocument());
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      /* Opening the page deleted nothing — the review's second reproduction. */
+      expect((await preparation.readDraft("external-solution:row-in-dsa-901")).payload.solution_text).toBe("the saved solution");
+      unmount();
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      /* Leaving it deletes nothing either. */
+      expect((await preparation.readDraft("external-solution:row-in-dsa-901")).payload.solution_text).toBe("the saved solution");
+   });
+
+   it("words typed before the first read lands never overwrite the saved draft", async () => {
+      const fixture = await startQuestion();
+      const base = fixturePreparationRepository();
+      await seedDraft(base);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         release = resolve;
+      });
+      const preparation: PreparationRepository = {
+         ...base,
+         readDraft: async (key) => {
+            await gate;
+            return base.readDraft(key);
+         },
+      };
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "blind keystrokes" } });
+      release();
+      await waitFor(() => expect(screen.getByText(/not restored over the words already typed/)).toBeInTheDocument());
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      expect((await base.readDraft("external-solution:row-in-dsa-901")).payload.solution_text).toBe("the saved solution");
+      /* The typed words stay in the box — nothing of the learner's is lost either. */
+      expect(screen.getByLabelText(/your code/i)).toHaveValue("blind keystrokes");
+   });
+
+   it("the flush behind a read that lands after unmount writes only what the read makes safe", async () => {
+      const fixture = await startQuestion();
+      const base = fixturePreparationRepository();
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         release = resolve;
+      });
+      const preparation: PreparationRepository = {
+         ...base,
+         readDraft: async (key) => {
+            await gate;
+            return base.readDraft(key);
+         },
+      };
+      const { unmount } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "fast words" } });
+      unmount();
+      release();
+      /* The server holds no draft: once the read lands empty, the flush's create is safe and lands. */
+      await waitFor(async () => {
+         const drafted = await base.readDraft("external-solution:row-in-dsa-901").catch(() => null);
+         expect(drafted?.payload.solution_text).toBe("fast words");
+      });
+   });
+
+   it("the flush behind a read that lands after unmount never overwrites a draft it then finds", async () => {
+      const fixture = await startQuestion();
+      const base = fixturePreparationRepository();
+      await seedDraft(base);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         release = resolve;
+      });
+      const preparation: PreparationRepository = {
+         ...base,
+         readDraft: async (key) => {
+            await gate;
+            return base.readDraft(key);
+         },
+      };
+      const { unmount } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "fast words" } });
+      unmount();
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      expect((await base.readDraft("external-solution:row-in-dsa-901")).payload.solution_text).toBe("the saved solution");
+   });
+
+   it("an account switch never carries unsaved words across — the old composer's flush is suppressed", async () => {
+      const fixture = await startQuestion();
+      const preparationA = fixturePreparationRepository();
+      const preparationB = fixturePreparationRepository();
+      const { rerender } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="owner-a" preparation={preparationA} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "owner a secret" } });
+      rerender(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="owner-b" preparation={preparationB} />);
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      /* The shared client authenticates per request, so a flush after the swap would write under the
+         new account; the composer suppresses it entirely rather than risk the crossing. */
+      expect(await preparationB.readDraft("external-solution:row-in-dsa-901").catch(() => null)).toBeNull();
+      expect(await preparationA.readDraft("external-solution:row-in-dsa-901").catch(() => null)).toBeNull();
+   });
+
+   it("a same-account navigation still flushes — the suppression is only for a real owner change", async () => {
+      const fixture = await startQuestion();
+      const preparation = fixturePreparationRepository();
+      const { unmount } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="owner-a" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "in progress" } });
+      unmount();
+      await waitFor(async () => {
+         const drafted = await preparation.readDraft("external-solution:row-in-dsa-901").catch(() => null);
+         expect(drafted?.payload.solution_text).toBe("in progress");
+      });
+   });
+
+   it("a device copy written before the server draft syncs up once, and its keys are removed", async () => {
+      const fixture = await startQuestion();
+      const preparation = fixturePreparationRepository();
+      window.localStorage.setItem("in-dsa-draft:test-owner:IN-DSA-901", "device era work");
+      window.localStorage.setItem("in-dsa-language:test-owner:IN-DSA-901", "java");
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toHaveValue("device era work"));
+      expect(screen.getByRole("combobox", { name: /^language$/i })).toHaveValue("java");
+      expect(window.localStorage.getItem("in-dsa-draft:test-owner:IN-DSA-901")).toBeNull();
+      expect(window.localStorage.getItem("in-dsa-language:test-owner:IN-DSA-901")).toBeNull();
+      await waitFor(
+         async () => {
+            const drafted = await preparation.readDraft("external-solution:row-in-dsa-901").catch(() => null);
+            expect(drafted?.payload.solution_text).toBe("device era work");
+         },
+         { timeout: 3000 }
+      );
+   });
+
+   it("a device copy never overwrites a server draft — the server draft is the newer work", async () => {
+      const fixture = await startQuestion();
+      const preparation = fixturePreparationRepository();
+      await seedDraft(preparation, "server work");
+      window.localStorage.setItem("in-dsa-draft:test-owner:IN-DSA-901", "device era work");
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByText(/not restored over the words already typed/)).toBeInTheDocument());
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      expect((await preparation.readDraft("external-solution:row-in-dsa-901")).payload.solution_text).toBe("server work");
+      expect(window.localStorage.getItem("in-dsa-draft:test-owner:IN-DSA-901")).toBeNull();
    });
 });

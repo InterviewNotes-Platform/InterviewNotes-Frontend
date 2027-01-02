@@ -35,6 +35,18 @@ function readStored(key: string): string | null {
    }
 }
 
+function removeStored(key: string): void {
+   try {
+      localStorage.removeItem(key);
+   } catch {
+      // storage unavailable: nothing to clean
+   }
+}
+
+/* The device copies the pre-server-draft composer wrote. They are migrated up once — never left behind. */
+const legacyDraftKey = (ownerId: string, questionId: string) => `in-dsa-draft:${ownerId}:${questionId}`;
+const legacyLanguageKey = (ownerId: string, questionId: string) => `in-dsa-language:${ownerId}:${questionId}`;
+
 export function DsaQuestionPage({
    questionId,
    repository: injected,
@@ -48,6 +60,11 @@ export function DsaQuestionPage({
 }) {
    const sessionOwner = useOwnerId();
    const ownerId = injectedOwner ?? sessionOwner;
+   // The live owner as of the latest committed render: an unmounting composer compares the owner it
+   // mounted with against this before its flush, so one account's unsaved words can never land under
+   // another account (the shared client authenticates each request with whatever session is current).
+   const liveOwnerRef = useRef<string | null>(ownerId);
+   liveOwnerRef.current = ownerId; // eslint-disable-line react-hooks/refs -- commit-order accuracy matters more than purity here: the ref must already hold the new owner when the old composer's unmount cleanup runs in the same commit
    const signin = useSignin();
    const [load, setLoad] = useState<LoadState>("loading");
    const [read, setRead] = useState<DsaQuestionRead | null>(null);
@@ -229,6 +246,7 @@ export function DsaQuestionPage({
          repository={repository()}
          preparation={preparation}
          ownerId={ownerId}
+         liveOwnerRef={liveOwnerRef}
          helpHidden={helpHidden}
          onHelpHidden={setHelpHidden}
          mobileTab={mobileTab}
@@ -244,6 +262,7 @@ function StartedQuestion({
    repository,
    preparation,
    ownerId,
+   liveOwnerRef,
    helpHidden,
    onHelpHidden,
    mobileTab,
@@ -255,6 +274,7 @@ function StartedQuestion({
    repository: DsaRepository | null;
    preparation: PreparationRepository | null;
    ownerId: string | null;
+   liveOwnerRef: { current: string | null };
    helpHidden: boolean;
    onHelpHidden: (hidden: boolean) => void;
    mobileTab: "work" | "help";
@@ -308,7 +328,7 @@ function StartedQuestion({
 
          <div className="mt-6 grid gap-8 md:grid-cols-2">
             <div className={mobileTab === "help" ? "hidden md:block" : ""}>
-               <YourWork key={ownerId ?? "signed-out"} read={read} repository={repository} preparation={preparation} onChanged={onChanged} />
+               <YourWork key={ownerId ?? "signed-out"} read={read} repository={repository} preparation={preparation} ownerId={ownerId} liveOwnerRef={liveOwnerRef} onChanged={onChanged} />
             </div>
             <div className={mobileTab === "work" ? "hidden md:block" : ""}>
                {helpHidden ? (
@@ -529,12 +549,42 @@ function ReportButton({
  * the next edit retries. The two-open-tabs rule is converge-on-conflict — a rejected write re-reads
  * the server's version and writes this composer's text over it, because the keystrokes in flight are
  * always the newest work; simultaneous typing in two tabs converges on whoever types last.
+ *
+ * The overwrite rule underneath all of it (integrator review 8300448461): this composer writes over
+ * or deletes a server draft only when its own box descends from having seen that draft — restored
+ * from it, or created by this composer's own writes. Text typed before the first read landed is
+ * blind keystrokes, not an edit of a draft the learner never saw, so when the read then lands on an
+ * existing draft the composer holds: the draft is never overwritten or deleted, a notice says why
+ * nothing was restored, and the typed words stay in the box for the attempt itself. A draft the
+ * server holds but this composer never read — a failed first read, a payload that does not parse as
+ * the shape this build wrote — is equally untouchable: opening or leaving the page must never
+ * destroy it, and a failed read retries on the next edit until the learner's words can sync
+ * informed. The empty-box delete fires only for a draft this composer itself knows, so a page open
+ * can never erase text nobody here ever had.
  */
-function YourWork({ read, repository, preparation, onChanged }: { read: DsaQuestionRead; repository: DsaRepository | null; preparation: PreparationRepository | null; onChanged: () => void }) {
+function YourWork({
+   read,
+   repository,
+   preparation,
+   ownerId,
+   liveOwnerRef,
+   onChanged,
+}: {
+   read: DsaQuestionRead;
+   repository: DsaRepository | null;
+   preparation: PreparationRepository | null;
+   ownerId: string | null;
+   liveOwnerRef: { current: string | null };
+   onChanged: () => void;
+}) {
    const row = read.row!;
    const draftKey = solutionDraftKey(row.id);
-   const [code, setCode] = useState("");
-   const [language, setLanguage] = useState("python");
+   // A device copy written before the server-draft sync existed is adopted as the box's initial
+   // content exactly as if typed, and the keys are removed on mount: the normal sync then carries it
+   // up when the server holds nothing newer, and a server draft (always the newer work) is never
+   // overwritten by it — the typed-words hold covers that case as it does any other.
+   const [code, setCode] = useState(() => (ownerId ? (readStored(legacyDraftKey(ownerId, read.question.id)) ?? "") : ""));
+   const [language, setLanguage] = useState(() => (ownerId ? (readStored(legacyLanguageKey(ownerId, read.question.id)) ?? "python") : "python"));
    const [result, setResult] = useState<"unrun" | "passed" | "failed" | "partial">("unrun");
    const [note, setNote] = useState("");
    const [busy, setBusy] = useState(false);
@@ -543,9 +593,16 @@ function YourWork({ read, repository, preparation, onChanged }: { read: DsaQuest
    const [confirmingEmpty, setConfirmingEmpty] = useState(false);
    const [draftNotice, setDraftNotice] = useState<string | null>(null);
 
-   type DraftState = "loading" | "ready" | "saving" | "failed" | "unsupported";
+   type DraftState = "loading" | "ready" | "saving" | "failed" | "unsupported" | "held";
    const [draftState, setDraftState] = useState<DraftState>(preparation ? "loading" : "unsupported");
    const draftVersionRef = useRef(0); // 0 — the server holds no draft of this row as far as this composer knows
+   // Seen means this composer completed a read of the server state with a parseable outcome — a
+   // well-formed draft, or the certain knowledge that none exists. Nothing unseen is ever written
+   // over or deleted; the ref updates even after unmount so the flush's write is as informed as the
+   // read that lands behind it.
+   const draftSeenRef = useRef(false);
+   const draftReadingRef = useRef(false);
+   const [readRetry, setReadRetry] = useState(0);
    // Two fingerprints: the attempted one throttles the autosave (a failed write retries on the next
    // edit, never in a loop), the synced one records only what the server is known to hold — the
    // unmount flush writes whenever they would diverge, so a failed autosave cannot strand text.
@@ -562,58 +619,86 @@ function YourWork({ read, repository, preparation, onChanged }: { read: DsaQuest
       formRef.current = { code, language };
    }, [code, language]);
 
+   // The device copies migrate exactly once: adopted into the initial state above, removed here.
+   useEffect(() => {
+      if (!ownerId) return;
+      removeStored(legacyDraftKey(ownerId, read.question.id));
+      removeStored(legacyLanguageKey(ownerId, read.question.id));
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- one removal per mount; ownerId and row never change within one
+   }, []);
+
    useEffect(() => {
       draftStateRef.current = draftState;
    }, [draftState]);
 
-   // The one-shot restore: a well-formed draft whose text or language differs from the blank composer
-   // is adopted, unless the learner already typed into the box before the read landed — typed words
-   // are never overwritten by a restore, exactly the mistake composer's protection.
+   // The restore read — once per mount, and again per retry after a failure. The knowledge it lands
+   // (seen, version, fingerprints, held) goes into refs even when the component has already
+   // unmounted, so the flush's write behind it is always as informed as the read; only the rendered
+   // state is gated on the component still being alive. A draft in a box that already has typed
+   // words is held, not overwritten and not overwritten-by: the learner never saw it, so nothing
+   // here may destroy it.
    useEffect(() => {
       if (!preparation) return;
       let live = true;
+      draftReadingRef.current = true;
+      const settle = (state: DraftState) => {
+         draftStateRef.current = state;
+         draftReadingRef.current = false;
+         if (live) setDraftState(state);
+      };
       const load = (async () => {
          try {
             const row0 = await preparation.readDraft(draftKey);
-            if (!live) return;
-            draftVersionRef.current = row0.version;
             const payload = solutionDraftPayload(row0);
             if (payload) {
+               draftSeenRef.current = true;
+               draftVersionRef.current = row0.version;
                draftFingerprintRef.current = solutionDraftFingerprint(payload);
                syncedFingerprintRef.current = solutionDraftFingerprint(payload);
                const typed = formRef.current.code !== "";
                if (typed) {
-                  setDraftNotice("A saved draft was not restored over the words already typed here.");
+                  if (live) setDraftNotice("A saved draft was not restored over the words already typed here. The draft itself is kept untouched.");
+                  settle("held");
                } else {
-                  if (payload.solution_text) setCode(payload.solution_text); // eslint-disable-line react-hooks/set-state-in-effect -- one-shot adoption of the server draft once the read lands, the preparation hydration precedent
-                  if (payload.language) setLanguage(payload.language);
+                  if (live) {
+                     if (payload.solution_text) setCode(payload.solution_text);
+                     if (payload.language) setLanguage(payload.language);
+                  }
                   formRef.current = {
                      code: payload.solution_text ?? "",
                      language: payload.language ?? "python",
                   };
+                  settle("ready");
                }
             } else {
-               setDraftNotice("A saved draft could not be read, so it was not restored.");
+               if (live) setDraftNotice("A saved draft could not be read, so it was not restored. The draft itself is kept untouched.");
+               settle("held");
             }
-            if (live) setDraftState("ready");
          } catch (failure) {
-            if (!live) return;
-            if (failure instanceof PreparationReadError && failure.status === 404) setDraftState("ready");
-            else setDraftState("failed");
+            if (failure instanceof PreparationReadError && failure.status === 404) {
+               draftSeenRef.current = true;
+               settle("ready");
+            } else {
+               settle("failed");
+            }
          }
       })();
       draftReadyRef.current = load;
       return () => {
          live = false;
       };
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- one load per row per mount; a remount is the reset
-   }, [preparation, draftKey]);
+   }, [preparation, draftKey, readRetry]);
 
    const writeDraft = useCallback(
       async (values: { code: string; language: string }, force = false): Promise<number | null> => {
          if (!preparation) return null;
          await draftReadyRef.current;
-         if ((draftSavingRef.current && !force) || draftStateRef.current === "unsupported") return null;
+         // Never write blind: nothing overwrites or deletes a server draft this composer has not
+         // seen, and a held composer — blind keystrokes ahead of an existing draft, or a draft that
+         // would not parse — writes nothing at all. The learner's words wait in the box; they are
+         // never the reason somebody else's or an unreadable draft dies.
+         if (!draftSeenRef.current) return null;
+         if ((draftSavingRef.current && !force) || draftStateRef.current === "unsupported" || draftStateRef.current === "held") return null;
          if (force) await draftIdleRef.current;
          if (draftSavingRef.current) return null;
          draftSavingRef.current = true;
@@ -703,7 +788,14 @@ function YourWork({ read, repository, preparation, onChanged }: { read: DsaQuest
 
    const fingerprint = solutionDraftFingerprint({ language, solution_text: code });
    useEffect(() => {
-      if (!preparation || draftState === "loading" || draftState === "unsupported" || draftFingerprintRef.current === fingerprint) return;
+      if (!preparation || draftState === "loading" || draftState === "unsupported" || draftState === "held") return;
+      // A composer that never saw the server state cannot write — editing retries the read instead,
+      // so a transient failure costs nothing but time: the read lands, and the sync follows it.
+      if (draftState === "failed" && !draftSeenRef.current) {
+         if (!draftReadingRef.current) setReadRetry((retry) => retry + 1);
+         return;
+      }
+      if (draftFingerprintRef.current === fingerprint) return;
       const timer = window.setTimeout(() => void writeDraft(formRef.current), 700);
       return () => window.clearTimeout(timer);
    }, [preparation, fingerprint, draftState, writeDraft]);
@@ -713,7 +805,14 @@ function YourWork({ read, repository, preparation, onChanged }: { read: DsaQuest
    useEffect(() => {
       return () => {
          if (!preparation) return;
-         if (draftStateRef.current === "unsupported") return;
+         // An account switch remounts this composer: the flush must not run, because the shared
+         // client authenticates per request and the write would land under the new session — one
+         // account's unsaved words never cross into another. A sign-out (live owner gone) is safe to
+         // flush through: the write still authenticates as this composer's own account or not at all.
+         // eslint-disable-next-line react-hooks/exhaustive-deps -- the live value at cleanup time is exactly what the guard needs: a stale capture could never detect the swap
+         if (ownerId && liveOwnerRef.current && liveOwnerRef.current !== ownerId) return;
+         if (draftStateRef.current === "unsupported" || draftStateRef.current === "held") return;
+         if (!draftSeenRef.current && !draftReadingRef.current) return;
          if (syncedFingerprintRef.current === solutionDraftFingerprint({ language: formRef.current.language, solution_text: formRef.current.code })) return;
          void writeDraftRef.current(formRef.current, true);
       };
