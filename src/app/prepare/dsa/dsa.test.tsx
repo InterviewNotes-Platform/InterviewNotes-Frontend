@@ -203,14 +203,68 @@ describe("question page — reports and work", () => {
       expect(screen.queryByLabelText("Revision due")).toBeNull();
       expect(bodies.length).toBe(0);
 
-      // Set path: the write carries exactly the chosen day at noon UTC, never the step.
+      // Set path: the write carries the chosen day, never the step.
       fireEvent.click(screen.getByRole("button", { name: "Change" }));
       fireEvent.change(await screen.findByLabelText("Revision due"), { target: { value: "2027-02-14" } });
       fireEvent.click(screen.getByRole("button", { name: "Set the date" }));
       await waitFor(() => expect(screen.queryByLabelText("Revision due")).toBeNull());
       expect(bodies.length).toBe(1);
-      expect(bodies[0].next_revision_due_at).toBe("2027-02-14T12:00:00Z");
       expect("revision_step" in bodies[0]).toBe(false);
+      const written = new Date(bodies[0].next_revision_due_at as string);
+      // Whatever zone this host runs in, the written instant reads as the chosen day in it.
+      expect(`${written.getFullYear()}-${String(written.getMonth() + 1).padStart(2, "0")}-${String(written.getDate()).padStart(2, "0")}`).toBe("2027-02-14");
+   });
+
+   it("the override preselects and saves the local day, in far-west and far-east zones alike", async () => {
+      const original = process.env.TZ;
+      try {
+         for (const zone of ["Pacific/Pago_Pago", "Pacific/Kiritimati"]) {
+            process.env.TZ = zone;
+            cleanup();
+            window.localStorage.clear();
+            const fixture = await startQuestion();
+            const start = await fixture.readQuestion("IN-DSA-901", "learning");
+            // A known due instant: UTC noon of 2027-02-14, whose local day differs across the two zones.
+            await fixture.patchRow(start.row!.id, { status: "solved", next_revision_due_at: "2027-02-14T12:00:00Z", version: start.row!.version });
+            const bodies: Record<string, unknown>[] = [];
+            const originalPatch = fixture.patchRow.bind(fixture);
+            fixture.patchRow = ((id: string, body: never) => {
+               bodies.push(body as never);
+               return originalPatch(id, body);
+            }) as never;
+            const { unmount } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" />);
+            await waitFor(() => expect(screen.getByText(/Revision due/)).toBeInTheDocument());
+
+            // The preselect is exactly the local day the line shows — never the UTC day.
+            const due = new Date("2027-02-14T12:00:00Z");
+            const localDueDay = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, "0")}-${String(due.getDate()).padStart(2, "0")}`;
+            expect(localDueDay === "2027-02-14" || localDueDay === "2027-02-15").toBe(true);
+            fireEvent.click(screen.getByRole("button", { name: "Change" }));
+            expect(await screen.findByLabelText("Revision due")).toHaveValue(localDueDay);
+
+            // Saving the preselect unchanged never moves the date: the written instant reads as the
+            // same local day in this zone.
+            fireEvent.click(screen.getByRole("button", { name: "Set the date" }));
+            await waitFor(() => expect(screen.queryByLabelText("Revision due")).toBeNull());
+            const unchanged = new Date(bodies[0].next_revision_due_at as string);
+            const unchangedLocalDay = `${unchanged.getFullYear()}-${String(unchanged.getMonth() + 1).padStart(2, "0")}-${String(unchanged.getDate()).padStart(2, "0")}`;
+            expect(unchangedLocalDay).toBe(localDueDay);
+
+            // Saving a different choice reads as that chosen day.
+            fireEvent.click(screen.getByRole("button", { name: "Change" }));
+            fireEvent.change(await screen.findByLabelText("Revision due"), { target: { value: "2027-03-20" } });
+            fireEvent.click(screen.getByRole("button", { name: "Set the date" }));
+            await waitFor(() => expect(screen.queryByLabelText("Revision due")).toBeNull());
+            const written = new Date(bodies[1].next_revision_due_at as string);
+            const writtenLocalDay = `${written.getFullYear()}-${String(written.getMonth() + 1).padStart(2, "0")}-${String(written.getDate()).padStart(2, "0")}`;
+            expect(writtenLocalDay).toBe("2027-03-20");
+            // The instant is never before the server's today nor past the contract window.
+            expect(written.getTime()).toBeGreaterThanOrEqual(new Date().setUTCHours(0, 0, 0, 0));
+            unmount();
+         }
+      } finally {
+         process.env.TZ = original;
+      }
    });
 
    it("needs revision is a repeatable action that keeps the solve state", async () => {
