@@ -239,7 +239,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
    // Merely restoring an old draft is not a fresh edit: it must not churn the draft version before the learner types.
    const dirty = touched;
    const fingerprint = draftFingerprint({ title, detail, topics, bringBack }, draftContext);
-   useUnloadWarning(fingerprint !== syncedFingerprint);
+   useUnloadWarning(fingerprint !== syncedFingerprint || draftState === "saving");
    useEffect(() => {
       if (!repository || !draftLoaded || saved || !dirty || draftState === "unsupported" || draftState === "conflict" || draftFingerprintRef.current === fingerprint) return;
       const timer = window.setTimeout(() => void writeDraft(formRef.current), 700);
