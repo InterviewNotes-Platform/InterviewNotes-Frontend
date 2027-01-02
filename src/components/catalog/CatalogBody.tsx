@@ -141,10 +141,11 @@ function leadInNodes(children: ReactNode): ReactNode | null {
    ];
 }
 
-function followupLi({ node, children, ...props }: ComponentPropsWithoutRef<"li"> & ExtraProps) {
+function followupLi({ node, children, className, ...props }: ComponentPropsWithoutRef<"li"> & ExtraProps) {
    void node;
+   const style = cn("wrap-break-word", className);
    const direct = leadInNodes(children);
-   if (direct) return <li {...props}>{direct}</li>;
+   if (direct) return <li className={style} {...props}>{direct}</li>;
    // The loose form: markdown wraps the item's text in a paragraph — rendered here by the styled component,
    // so the type is never the literal tag. The first element child of the item is that paragraph whichever
    // component renders it; an item beginning with anything else simply never matches.
@@ -157,11 +158,11 @@ function followupLi({ node, children, ...props }: ComponentPropsWithoutRef<"li">
       done = true;
       return cloneElement(child as ReactElement<{ children?: ReactNode }>, undefined, inside);
    });
-   return <li {...props}>{rewritten}</li>;
+   return <li className={style} {...props}>{rewritten}</li>;
 }
 
 const components: Components = {
-   p: styled("p", "mb-5 text-body text-pretty"),
+   p: styled("p", "mb-5 text-body text-pretty wrap-break-word"),
    ul: styled("ul", "mb-5 ml-6 list-disc space-y-2 text-body marker:text-muted-foreground"),
    ol: styled("ol", "mb-5 ml-6 list-decimal space-y-2 text-body marker:text-muted-foreground"),
    li: followupLi,
