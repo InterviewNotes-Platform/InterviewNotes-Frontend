@@ -726,7 +726,8 @@ test.describe("flow part and decision views", () => {
       await expect(decision).toHaveAttribute("aria-pressed", "true");
       await expect(page.getByText("Key decision", { exact: true })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Synthetic admission control" })).toBeVisible();
-      await expect(page.getByRole("paragraph").filter({ hasText: "Admit only feasible synthetic work." })).toBeVisible();
+      // The pin view's summary, not the card's inline chosen line — the text now appears in both by design.
+      await expect(page.getByRole("paragraph").filter({ hasText: "Admit only feasible synthetic work." }).first()).toBeVisible();
    });
 
    test("show all parts toggles the all view with aria-pressed", async ({ page }) => {
@@ -764,7 +765,7 @@ for (const colorScheme of ["light", "dark"] as const) {
          await expect(page.getByRole("heading", { name: "Beta admission" })).toBeVisible();
          await page.screenshot({ path: testInfo.outputPath(`interaction-part-1440-${colorScheme}.png`) });
          await page.getByRole("button", { name: "Synthetic admission control" }).click();
-         await expect(page.getByRole("paragraph").filter({ hasText: "Admit only feasible synthetic work." })).toBeVisible();
+         await expect(page.getByRole("paragraph").filter({ hasText: "Admit only feasible synthetic work." }).first()).toBeVisible();
          await page.screenshot({ path: testInfo.outputPath(`interaction-decision-1440-${colorScheme}.png`) });
       });
    });
@@ -809,15 +810,20 @@ test.describe("the §6c extras in the reader", () => {
       await expect(page.getByRole("button", { name: "Next" })).toBeVisible();
    });
 
-   test("the compare details sit closed under the key decision with the five rows", async ({ page }) => {
+   test("the first decision card carries the comparison inline: Used here with Serves and Costs beside the alternative with Pick it when", async ({ page }) => {
       await gotoCore(page, route);
-      const details = page.locator("[data-flow-compare]").first();
-      await expect(details).toBeVisible();
-      await expect(details).not.toHaveAttribute("open", "");
-      await expect(details.getByText("When the other option wins")).toBeHidden();
-      await details.locator("summary").first().click();
-      await expect(details).toHaveAttribute("open", "");
-      await expect(details.getByText("When the other option wins")).toBeVisible();
+      const card = page.locator("[data-decision-card]").first();
+      await expect(card).toBeVisible();
+      await expect(card.getByText("Used here", { exact: true })).toBeVisible();
+      await expect(card.getByText("Admit only feasible synthetic work.")).toBeVisible();
+      await expect(card.getByText("Serves", { exact: true })).toBeVisible();
+      await expect(card.getByText("Protects synthetic latency.")).toBeVisible();
+      await expect(card.getByText("Costs", { exact: true })).toBeVisible();
+      await expect(card.getByText("Some synthetic requests are declined.")).toBeVisible();
+      await expect(card.getByText("The other option")).toBeVisible();
+      await expect(card.getByText("Queue every synthetic request.")).toBeVisible();
+      await expect(card.getByText("Pick it when")).toBeVisible();
+      await expect(card.getByText("Queueing is better only when every synthetic request must complete.")).toBeVisible();
    });
 
 for (const colorScheme of ["light", "dark"] as const) {
@@ -836,11 +842,12 @@ for (const colorScheme of ["light", "dark"] as const) {
             if (!box) continue;
             expect(box.height, `${await choice.textContent()} at least 44 px`).toBeGreaterThanOrEqual(44);
          }
-         // The compare summary is a 44 px target.
-         const compare = page.locator("[data-flow-compare] summary").first();
-         const compareBox = await compare.boundingBox();
-         expect(compareBox, "compare summary measurable").not.toBeNull();
-         expect(compareBox!.height, "compare summary at least 44 px").toBeGreaterThanOrEqual(44);
+         // The decision tier switch choices are 44 px targets.
+         for (const choice of await page.locator("[data-decision-tier-switch] button").all()) {
+            const box = await choice.boundingBox();
+            if (!box) continue;
+            expect(box.height, `tier choice ${await choice.textContent()} at least 44 px`).toBeGreaterThanOrEqual(44);
+         }
          // The answer summaries in What if… are 44 px targets.
          await extras.getByRole("button", { name: "What if…" }).click();
          for (const summary of await page.locator("[data-flow-whatif-answer] summary").all()) {
@@ -1046,7 +1053,7 @@ test.describe("the practice card steps aside for a broad diagram", () => {
                   asideRight: a ? a.right : 0,
                   legend: inside(document.querySelector("[data-flow-root] [data-flow-legend], [data-flow-root] figure figcaption")),
                   whatMoves: inside(Array.from(document.querySelectorAll("[data-flow-root] h3, [data-flow-root] summary, [data-flow-root] button")).find((el) => /What moves/i.test(el.textContent ?? "")) ?? null),
-                  decisions: inside(Array.from(document.querySelectorAll("[data-flow-root] h3, [data-flow-root] summary, [data-flow-root] button")).find((el) => /Key decisions/i.test(el.textContent ?? "")) ?? null),
+                  decisions: inside(Array.from(document.querySelectorAll("[data-flow-root] h3, [data-flow-root] h4, [data-flow-root] summary, [data-flow-root] button")).find((el) => /Decisions in this design/i.test(el.textContent ?? "")) ?? null),
                };
             });
             expect(measure, "the broad block exists").not.toBeNull();
@@ -1054,7 +1061,7 @@ test.describe("the practice card steps aside for a broad diagram", () => {
             expect(measure!.right, "the block ends 32 inside the window").toBeLessThanOrEqual(measure!.width - 32 + 1);
             expect(measure!.legend, "the legend lies inside the window").toBe(true);
             expect(measure!.whatMoves, "'What moves in this step' lies inside").toBe(true);
-            expect(measure!.decisions, "'Key decisions' lies inside").toBe(true);
+            expect(measure!.decisions, "'Decisions in this design' lies inside").toBe(true);
          });
       }
    }

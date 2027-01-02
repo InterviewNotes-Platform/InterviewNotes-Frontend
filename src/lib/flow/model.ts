@@ -102,7 +102,7 @@ export interface FlowDecisionModel {
    title: string;
    summary: string | null;
    litNodes: string[];
-   /** The comparison row behind "Compare with the other option" (§6c item 4), when the payload carries one. */
+   /** The comparison row the decision card shows inline (VT-1 P9), when the payload carries one. */
    comparison: { chosen: string; alternative: string; serves: string; costs: string; betterWhen: string } | null;
 }
 
