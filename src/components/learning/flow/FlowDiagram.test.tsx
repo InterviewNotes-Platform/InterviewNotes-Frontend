@@ -585,10 +585,12 @@ describe("FlowDiagram — the §6c extras", () => {
       // One card visible, four hidden, the count copy exact.
       expect(document.querySelectorAll("[data-decision-card]")).toHaveLength(1);
       expect(screen.getByText("4 more decisions. Choose Standard or All, here or at the top.")).toBeInTheDocument();
-      // Standard from the bottom switch: three cards, both switches in step.
+      // Standard from the bottom switch: three cards, both switches in step — and the count line names
+      // only the choice that shows more, never the one already chosen.
       fireEvent.click(within(switches[1]).getByRole("button", { name: "Standard" }));
       expect(document.querySelectorAll("[data-decision-card]")).toHaveLength(3);
-      expect(screen.getByText("2 more decisions. Choose Standard or All, here or at the top.")).toBeInTheDocument();
+      expect(screen.getByText("2 more decisions. Choose All, here or at the top.")).toBeInTheDocument();
+      expect(screen.queryByText(/Choose Standard or All/)).not.toBeInTheDocument();
       for (const group of screen.getAllByRole("group", { name: "How many decisions" })) {
          expect(within(group).getByRole("button", { name: "Standard" })).toHaveAttribute("aria-pressed", "true");
       }

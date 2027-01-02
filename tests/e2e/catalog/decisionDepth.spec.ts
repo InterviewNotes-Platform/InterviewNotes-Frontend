@@ -77,7 +77,7 @@ test.describe("the decision-cards depth switch (VT-1 P9)", () => {
       const top = page.locator('[data-decision-tier-switch="top"]');
       await top.getByRole("button", { name: "Standard" }).click();
       await expect(page.locator("[data-decision-card]")).toHaveCount(3);
-      await expect(page.locator("[data-decision-hidden-count]")).toHaveText("2 more decisions. Choose Standard or All, here or at the top.");
+      await expect(page.locator("[data-decision-hidden-count]")).toHaveText("2 more decisions. Choose All, here or at the top.");
       // In step: the bottom switch reads Standard too.
       const bottom = page.locator('[data-decision-tier-switch="bottom"]');
       await expect(bottom.getByRole("button", { name: "Standard" })).toHaveAttribute("aria-pressed", "true");

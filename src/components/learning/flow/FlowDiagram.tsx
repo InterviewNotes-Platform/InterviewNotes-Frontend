@@ -1494,11 +1494,8 @@ export function FlowDiagram({
          ) : null}
 
          {/* Decisions in this design (VT-1 P9, specs#479 comment 8106979735): one card per decision
-             that carries a comparison — the question, the chosen option marked Used here with Serves
-             and Costs, beside the alternative with Pick it when. The depth switch sits above the first
-             card and after the last one; with a single card the switch would change nothing, so it is
-             absent. The question keeps the decision-pin behaviour of the former list, so the decisions
-             appear once on the page. */}
+             that carries a comparison, the depth switch above the first card and after the last one.
+             The question keeps the decision-pin behaviour, so the decisions appear once on the page. */}
          {(() => {
             const cards = model.decisions.filter((decision): decision is typeof decision & { comparison: NonNullable<typeof decision.comparison> } => decision.comparison !== null);
             // A decision without a comparison earns no card (the approved demo joins on decision_id);
@@ -1561,7 +1558,7 @@ export function FlowDiagram({
                       the approval is exact, not approximate. */}
                   {hiddenCount > 0 ? (
                      <p className="mt-3 text-body-sm text-muted-foreground" data-decision-hidden-count="">
-                        {hiddenCount} more decision{hiddenCount === 1 ? "" : "s"}. Choose Standard or All, here or at the top.
+                        {hiddenCount} more decision{hiddenCount === 1 ? "" : "s"}. Choose {decisionTier === "essentials" ? "Standard or All" : "All"}, here or at the top.
                      </p>
                   ) : null}
                   {pinsOnly.length > 0 ? (
