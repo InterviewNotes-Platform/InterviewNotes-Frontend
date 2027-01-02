@@ -51,11 +51,13 @@ function DecisionTierSwitch({
    onPick,
    position,
    switchRef,
+   markKeyboardIntent,
 }: {
    tier: DecisionTier;
    onPick: (next: DecisionTier, position: "top" | "bottom") => void;
    position: "top" | "bottom";
    switchRef?: RefObject<HTMLDivElement | null>;
+   markKeyboardIntent?: () => void;
 }) {
    return (
       <div role="group" aria-label="How many decisions" className="flex flex-wrap gap-2" data-decision-tier-switch={position} ref={switchRef}>
@@ -64,6 +66,9 @@ function DecisionTierSwitch({
                key={choice.key}
                type="button"
                aria-pressed={tier === choice.key}
+               onKeyDown={(event) => {
+                  if ((event.key === "Enter" || event.key === " ") && markKeyboardIntent) markKeyboardIntent();
+               }}
                onClick={() => onPick(choice.key, position)}
                className={`min-h-11 rounded-md border px-3 py-2 text-body-sm font-medium ${
                   tier === choice.key ? "border-foreground font-semibold" : "border-border hover:bg-muted"
@@ -446,19 +451,45 @@ export function FlowDiagram({
    // construction. The default is Essentials — the first card only.
    const [decisionTier, setDecisionTier] = useState<DecisionTier>("essentials");
    const bottomTierSwitchRef = useRef<HTMLDivElement>(null);
+   const decisionsBlockRef = useRef<HTMLDivElement>(null);
    const centerBottomTierSwitch = useRef(false);
+   const focusNewCardAt = useRef<number | null>(null);
+   const keyboardTierPick = useRef(false);
+   // A decision without a comparison earns no card (the approved demo joins on decision_id); the cards
+   // list is computed once here because the tier picker must know which decisions a reduction hides.
+   const decisionCards = model.decisions.filter((decision) => decision.comparison !== null);
    const pickDecisionTier = useCallback(
       (next: DecisionTier, position: "top" | "bottom") => {
+         const keyboard = keyboardTierPick.current;
+         keyboardTierPick.current = false;
          if (next === decisionTier) return;
          // Picking fewer from the bottom switch brings that switch to the middle of the screen (the
          // removal otherwise yanks it out of view). Picking more needs no correction at all: the new
          // cards insert exactly where the switch was, so nothing already read moves.
          if (position === "bottom" && decisionTierCount(next) < decisionTierCount(decisionTier)) centerBottomTierSwitch.current = true;
+         // A reduction can hide the card of the selected decision while its pin view is open; the toggle
+         // control disappears with the card, so the view closes with it exactly as a toggle-off would.
+         if (view.kind === "decision" && decisionTierCount(next) < decisionTierCount(decisionTier)) {
+            const hidden = decisionCards.slice(Math.min(decisionCards.length, decisionTierCount(next) === Number.POSITIVE_INFINITY ? decisionCards.length : decisionTierCount(next)));
+            if (hidden.some((decision) => decision.decisionId === view.decisionId)) setView(backToStep());
+         }
+         // Keyboard expansion from the bottom switch inserts the new cards before the focus position, so
+         // the next Tab would skip them all: move focus to the first newly revealed card instead. Mouse
+         // picks keep the scroll-only behavior.
+         if (keyboard && position === "bottom" && decisionTierCount(next) > decisionTierCount(decisionTier)) {
+            focusNewCardAt.current = Math.min(decisionCards.length, decisionTierCount(decisionTier));
+         }
          setDecisionTier(next);
       },
-      [decisionTier],
+      [decisionTier, decisionCards, view, backToStep],
    );
    useLayoutEffect(() => {
+      if (focusNewCardAt.current !== null) {
+         const index = focusNewCardAt.current;
+         focusNewCardAt.current = null;
+         const card = decisionsBlockRef.current?.querySelectorAll("[data-decision-card]")[index];
+         card?.querySelector("button")?.focus();
+      }
       if (!centerBottomTierSwitch.current) return;
       centerBottomTierSwitch.current = false;
       const el = bottomTierSwitchRef.current;
@@ -1497,7 +1528,7 @@ export function FlowDiagram({
              that carries a comparison, the depth switch above the first card and after the last one.
              The question keeps the decision-pin behaviour, so the decisions appear once on the page. */}
          {(() => {
-            const cards = model.decisions.filter((decision): decision is typeof decision & { comparison: NonNullable<typeof decision.comparison> } => decision.comparison !== null);
+            const cards = decisionCards as (typeof model.decisions[number] & { comparison: NonNullable<typeof model.decisions[number]["comparison"]> })[];
             // A decision without a comparison earns no card (the approved demo joins on decision_id);
             // it keeps the former plain pin button so the decision view stays reachable.
             const pinsOnly = model.decisions.filter((decision) => decision.comparison === null);
@@ -1507,7 +1538,7 @@ export function FlowDiagram({
             const hiddenCount = cards.length - visibleCount;
             const switchNeeded = cards.length > 1;
             return (
-               <div className="mt-6" data-flow-decisions="">
+               <div className="mt-6" data-flow-decisions="" ref={decisionsBlockRef}>
                   <h4 className="text-body-sm font-semibold">Decisions in this design</h4>
                   {switchNeeded ? (
                      <div className="mt-2">
@@ -1550,7 +1581,7 @@ export function FlowDiagram({
                   </div>
                   {switchNeeded ? (
                      <div className="mt-3">
-                        <DecisionTierSwitch tier={decisionTier} onPick={pickDecisionTier} position="bottom" switchRef={bottomTierSwitchRef} />
+                        <DecisionTierSwitch tier={decisionTier} onPick={pickDecisionTier} position="bottom" switchRef={bottomTierSwitchRef} markKeyboardIntent={() => { keyboardTierPick.current = true; }} />
                      </div>
                   ) : null}
                   {/* The count line sits under the bottom switch, never between the cards and it: picking

@@ -604,6 +604,53 @@ describe("FlowDiagram — the §6c extras", () => {
       expect(screen.getByRole("button", { name: "Decision one" })).toBeInTheDocument();
    });
 
+   it("hiding the selected decision's card closes its view exactly as a toggle-off would", () => {
+      render(<FlowDiagram model={modelWithDecisionCards(5)} />);
+      const bottomSwitch = screen.getAllByRole("group", { name: "How many decisions" })[1];
+      fireEvent.click(within(bottomSwitch).getByRole("button", { name: "All" }));
+      expect(document.querySelectorAll("[data-decision-card]")).toHaveLength(5);
+      // Select the fourth decision: its view opens.
+      fireEvent.click(screen.getByRole("button", { name: "Decision four" }));
+      expect(screen.getByText("Key decision")).toBeInTheDocument();
+      // Reduce to Essentials: the card disappears, and the view closes with it — no lit selection
+      // is left open without its toggle control.
+      fireEvent.click(within(bottomSwitch).getByRole("button", { name: "Essentials" }));
+      expect(document.querySelectorAll("[data-decision-card]")).toHaveLength(1);
+      expect(screen.queryByText("Key decision")).not.toBeInTheDocument();
+   });
+
+   it("a visible selected decision survives a reduction that does not hide it", () => {
+      render(<FlowDiagram model={modelWithDecisionCards(5)} />);
+      const bottomSwitch = screen.getAllByRole("group", { name: "How many decisions" })[1];
+      fireEvent.click(within(bottomSwitch).getByRole("button", { name: "All" }));
+      fireEvent.click(screen.getByRole("button", { name: "Decision one" }));
+      expect(screen.getByText("Key decision")).toBeInTheDocument();
+      fireEvent.click(within(bottomSwitch).getByRole("button", { name: "Essentials" }));
+      expect(screen.getByText("Key decision")).toBeInTheDocument();
+   });
+
+   it("keyboard expansion from the bottom switch moves focus to the first newly revealed card; mouse expansion does not", () => {
+      render(<FlowDiagram model={modelWithDecisionCards(5)} />);
+      const bottomSwitch = screen.getAllByRole("group", { name: "How many decisions" })[1];
+      const allButton = within(bottomSwitch).getByRole("button", { name: "All" });
+      // Keyboard: Enter on All, then the click the key causes — focus lands in the second card
+      // (the first newly revealed one), never skipping the inserted cards.
+      fireEvent.keyDown(allButton, { key: "Enter" });
+      fireEvent.click(allButton);
+      expect(document.querySelectorAll("[data-decision-card]")).toHaveLength(5);
+      const focused = document.activeElement;
+      expect(focused).not.toBeNull();
+      const secondCard = document.querySelectorAll("[data-decision-card]")[1];
+      expect(secondCard.contains(focused)).toBe(true);
+      // Mouse: collapse and expand again without a keypress — focus is not moved.
+      fireEvent.click(within(bottomSwitch).getByRole("button", { name: "Essentials" }));
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      fireEvent.click(within(bottomSwitch).getByRole("button", { name: "All" }));
+      const afterMouse = document.activeElement;
+      const cards = document.querySelectorAll("[data-decision-card]");
+      expect([...cards].some((card) => card.contains(afterMouse))).toBe(false);
+   });
+
    it("a decision without a comparison keeps its plain pin button, earning no card", () => {
       render(<FlowDiagram model={makeModel()} />);
       expect(screen.getByText("Decisions in this design")).toBeInTheDocument();
