@@ -64,7 +64,7 @@ describe("the stopped drawing of an ended round", () => {
    });
 
    it("continuation asks first, then navigates to the new separate attempt", async () => {
-      const continued = vi.fn(() => Promise.resolve({ copied_from_attempt_id: "attempt-1", attempt: { id: "attempt-2" } }));
+      const continued = vi.fn((_attemptId: string) => Promise.resolve({ copied_from_attempt_id: "attempt-1", attempt: { id: "attempt-2" } }));
       render(<MockRoundDrawing repository={repository({ continueMockRoundDrawing: continued })} mockSessionId="ms-1" />);
       fireEvent.click(screen.getByRole("button", { name: "The drawing you stopped with" }));
       await waitFor(() => expect(screen.getByRole("button", { name: "Continue as new practice" })).toBeInTheDocument());
