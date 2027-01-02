@@ -148,8 +148,8 @@ const authoredComponents: Components = {
          </div>
       );
    },
-   th: styled("th", "border-b border-border bg-surface px-3 py-2 text-left align-bottom font-semibold wrap-anywhere"),
-   td: styled("td", "border-b border-border px-3 py-2 align-top wrap-anywhere"),
+   th: styled("th", "border-b border-border bg-surface px-3 py-2 text-left align-bottom font-semibold wrap-break-word [&_code]:wrap-break-word"),
+   td: styled("td", "border-b border-border px-3 py-2 align-top wrap-break-word [&_code]:wrap-break-word"),
    img: () => null,
 };
 

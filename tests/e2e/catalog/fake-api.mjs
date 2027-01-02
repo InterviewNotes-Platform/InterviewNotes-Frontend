@@ -1704,7 +1704,7 @@ const B1_REFERENCE = {
       title: "Harness reference",
       body: [{
          type: "markdown",
-         text: `### Harness sources\n\nA synthetic unbroken token exercises narrow widths: ${"alpha/".repeat(80)}\n\n[Harness guide](https://example.com/harness-reference-guide)`,
+         text: `### Harness sources\n\nA synthetic unbroken token exercises narrow widths: ${"alpha/".repeat(80)}\n\n[Harness guide](https://example.com/harness-reference-guide)\n\n| First column | Second column | Third column | Fourth column |\n| --- | --- | --- | --- |\n| alphabetically ordinary | benchmarking ordinary | configuration ordinary | deterministically ordinary |\n| estimation ordinary | factorization ordinary | granularity ordinary | \`codealphabet\` ordinary |`,
       }],
    }],
    plan: "premium",

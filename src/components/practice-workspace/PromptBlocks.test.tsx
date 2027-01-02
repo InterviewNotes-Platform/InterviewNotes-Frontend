@@ -48,6 +48,14 @@ describe("PromptBlocks", () => {
       expect(container.querySelector("button")).toBeNull();
    });
 
+   it("uses whole-word wrapping in authored table cells and their inline code", () => {
+      render(<PromptBlocks authored blocks={[{ type: "markdown", text: "| First | Second |\n| --- | --- |\n| `codealphabet` ordinary | value |" }]} />);
+      const cell = screen.getByRole("cell", { name: /codealphabet ordinary/ });
+      expect(cell).toHaveClass("wrap-break-word");
+      expect(cell.className).toContain("[&_code]:wrap-break-word");
+      expect(screen.getByRole("columnheader", { name: "First" })).toHaveClass("wrap-break-word");
+   });
+
    it("keeps the follow-up lead-in rule in authored markdown lists", () => {
       render(<PromptBlocks authored blocks={[{ type: "markdown", text: "- After follow-up fu-3: the cache key carries the tenant" }]} />);
       const item = screen.getByRole("listitem");
