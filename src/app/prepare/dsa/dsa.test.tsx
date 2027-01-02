@@ -523,15 +523,19 @@ describe("question page — unseen-draft protection (integrator review 830044846
       const fixture = await startQuestion();
       const base = fixturePreparationRepository();
       await seedDraft(base);
-      /* The first read fails as a transient outage would; every later one succeeds, so a blind write
-         that reached the conflict path would re-read successfully and overwrite — the review's exact
-         reproduction. */
+      /* The first read fails as a transient outage would; the retry is held at the gate so the
+         keystroke is certainly blind when it lands — the review's exact reproduction shape. */
       let reads = 0;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         release = resolve;
+      });
       const preparation: PreparationRepository = {
          ...base,
          readDraft: async (key) => {
             reads += 1;
             if (reads === 1) throw new PreparationReadError("read failed: 503", { status: 503 });
+            await gate;
             return base.readDraft(key);
          },
       };
@@ -539,11 +543,11 @@ describe("question page — unseen-draft protection (integrator review 830044846
       await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
       fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "x" } });
       await new Promise((resolve) => setTimeout(resolve, 1100));
-      /* The review's reproduction: one blind character must not touch the saved draft. */
+      /* One blind character must not touch the saved draft — no write, no delete, only the retried read. */
       expect((await base.readDraft("external-solution:row-in-dsa-901")).payload.solution_text).toBe("the saved solution");
       /* The retried read lands on the existing draft while the box holds blind keystrokes, and the
-         composer holds — the draft is still never overwritten. */
-      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "xy" } });
+         composer holds — the draft is still never overwritten, and the copy says so plainly. */
+      release();
       await waitFor(() => expect(screen.getByText(/not restored over the words already typed/)).toBeInTheDocument(), { timeout: 3000 });
       await new Promise((resolve) => setTimeout(resolve, 900));
       expect((await base.readDraft("external-solution:row-in-dsa-901")).payload.solution_text).toBe("the saved solution");
@@ -677,8 +681,6 @@ describe("question page — unseen-draft protection (integrator review 830044846
       render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
       await waitFor(() => expect(screen.getByLabelText(/your code/i)).toHaveValue("device era work"));
       expect(screen.getByRole("combobox", { name: /^language$/i })).toHaveValue("java");
-      expect(window.localStorage.getItem("in-dsa-draft:test-owner:IN-DSA-901")).toBeNull();
-      expect(window.localStorage.getItem("in-dsa-language:test-owner:IN-DSA-901")).toBeNull();
       await waitFor(
          async () => {
             const drafted = await preparation.readDraft("external-solution:row-in-dsa-901").catch(() => null);
@@ -686,6 +688,9 @@ describe("question page — unseen-draft protection (integrator review 830044846
          },
          { timeout: 3000 }
       );
+      /* The keys go only once the server holds the text — before that they are the only copy there is. */
+      expect(window.localStorage.getItem("in-dsa-draft:test-owner:IN-DSA-901")).toBeNull();
+      expect(window.localStorage.getItem("in-dsa-language:test-owner:IN-DSA-901")).toBeNull();
    });
 
    it("a device copy never overwrites a server draft — the server draft is the newer work", async () => {
@@ -697,6 +702,185 @@ describe("question page — unseen-draft protection (integrator review 830044846
       await waitFor(() => expect(screen.getByText(/not restored over the words already typed/)).toBeInTheDocument());
       await new Promise((resolve) => setTimeout(resolve, 1000));
       expect((await preparation.readDraft("external-solution:row-in-dsa-901")).payload.solution_text).toBe("server work");
-      expect(window.localStorage.getItem("in-dsa-draft:test-owner:IN-DSA-901")).toBeNull();
+      /* Nothing synced the device copy anywhere, so its key stays — it is still the only copy of those words. */
+      expect(window.localStorage.getItem("in-dsa-draft:test-owner:IN-DSA-901")).toBe("device era work");
    });
+
+   it("opening the page and leaving before the draft loads never touches it — the re-review reproduction", async () => {
+      const fixture = await startQuestion();
+      const base = fixturePreparationRepository();
+      await seedDraft(base);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         release = resolve;
+      });
+      const preparation: PreparationRepository = {
+         ...base,
+         readDraft: async (key) => {
+            await gate;
+            return base.readDraft(key);
+         },
+      };
+      const { unmount } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      /* The learner never typed: the composer flushes nothing, and the read landing behind the
+         unmount cannot turn a blank composer into an instruction to delete. */
+      unmount();
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      expect((await base.readDraft("external-solution:row-in-dsa-901")).payload.solution_text).toBe("the saved solution");
+   });
+
+   it("a blank composer leaving early creates nothing either", async () => {
+      const fixture = await startQuestion();
+      const preparation = fixturePreparationRepository();
+      const { unmount } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      unmount();
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      expect(await preparation.readDraft("external-solution:row-in-dsa-901").catch(() => null)).toBeNull();
+   });
+
+   it("words typed blind and then erased before leaving are no instruction about the draft", async () => {
+      const fixture = await startQuestion();
+      const base = fixturePreparationRepository();
+      await seedDraft(base);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         release = resolve;
+      });
+      const preparation: PreparationRepository = {
+         ...base,
+         readDraft: async (key) => {
+            await gate;
+            return base.readDraft(key);
+         },
+      };
+      const { unmount } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "typed blind" } });
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "" } });
+      unmount();
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      /* The typing netted to nothing and the learner never saw the draft: it must survive exactly. */
+      expect((await base.readDraft("external-solution:row-in-dsa-901")).payload.solution_text).toBe("the saved solution");
+   });
+
+   it("an emptied box still deletes the draft when the learner emptied what the composer showed", async () => {
+      const fixture = await startQuestion();
+      const preparation = fixturePreparationRepository();
+      await seedDraft(preparation);
+      const { unmount } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toHaveValue("the saved solution"));
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "" } });
+      /* Leaving inside the debounce: the flush carries the deletion — the learner erased what they saw. */
+      unmount();
+      await waitFor(async () => {
+         expect(await preparation.readDraft("external-solution:row-in-dsa-901").catch(() => null)).toBeNull();
+      });
+   });
+
+   it("the held composer says plainly that the new text is not being saved, and offers the choice", async () => {
+      const fixture = await startQuestion();
+      const base = fixturePreparationRepository();
+      await seedDraft(base);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         release = resolve;
+      });
+      const preparation: PreparationRepository = {
+         ...base,
+         readDraft: async (key) => {
+            await gate;
+            return base.readDraft(key);
+         },
+      };
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "blind keystrokes" } });
+      release();
+      await waitFor(() => expect(screen.getByText(/not being saved as a draft/)).toBeInTheDocument());
+      expect(screen.getByRole("button", { name: "Load the saved draft instead" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Replace the saved draft with what is here" })).toBeInTheDocument();
+   });
+
+   it("choosing to load the saved draft adopts it, and later edits sync again", async () => {
+      const fixture = await startQuestion();
+      const base = fixturePreparationRepository();
+      await seedDraft(base);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         release = resolve;
+      });
+      const preparation: PreparationRepository = {
+         ...base,
+         readDraft: async (key) => {
+            await gate;
+            return base.readDraft(key);
+         },
+      };
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "blind keystrokes" } });
+      release();
+      await waitFor(() => expect(screen.getByRole("button", { name: "Load the saved draft instead" })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Load the saved draft instead" }));
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toHaveValue("the saved solution"));
+      /* The hold has lifted: the next edit syncs as a normal informed write over the adopted draft. */
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "the saved solution, extended" } });
+      await waitFor(
+         async () => {
+            expect((await base.readDraft("external-solution:row-in-dsa-901")).payload.solution_text).toBe("the saved solution, extended");
+         },
+         { timeout: 3000 }
+      );
+   });
+
+   it("choosing to replace writes the box over the saved draft, and later edits sync again", async () => {
+      const fixture = await startQuestion();
+      const base = fixturePreparationRepository();
+      await seedDraft(base);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         release = resolve;
+      });
+      const preparation: PreparationRepository = {
+         ...base,
+         readDraft: async (key) => {
+            await gate;
+            return base.readDraft(key);
+         },
+      };
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "my new start" } });
+      release();
+      await waitFor(() => expect(screen.getByRole("button", { name: "Replace the saved draft with what is here" })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Replace the saved draft with what is here" }));
+      await waitFor(
+         async () => {
+            expect((await base.readDraft("external-solution:row-in-dsa-901")).payload.solution_text).toBe("my new start");
+         },
+         { timeout: 3000 }
+      );
+      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "my new start, continued" } });
+      await waitFor(
+         async () => {
+            expect((await base.readDraft("external-solution:row-in-dsa-901")).payload.solution_text).toBe("my new start, continued");
+         },
+         { timeout: 3000 }
+      );
+   });
+
+   it("an unreadable draft offers only the replace, never the load", async () => {
+      const fixture = await startQuestion();
+      const preparation = fixturePreparationRepository();
+      await seedDraft(preparation, "unreadable", { language: 42, solution_text: "the saved solution" });
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByText(/not being saved as a draft/)).toBeInTheDocument());
+      expect(screen.queryByRole("button", { name: "Load the saved draft instead" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Replace the saved draft with what is here" })).toBeInTheDocument();
+   });
+
 });
