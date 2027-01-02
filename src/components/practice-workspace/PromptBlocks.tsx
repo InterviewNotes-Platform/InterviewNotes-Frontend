@@ -78,5 +78,5 @@ function render(blocks: Block[], keyBase: string): ReactNode[] {
  */
 export function PromptBlocks({ blocks }: { blocks: readonly object[] }) {
    // Read defensively whatever the typed contract says: an unknown block shape renders nothing rather than markup.
-   return <div className="text-body text-foreground">{render(blocks as Block[], "p")}</div>;
+   return <div className="wrap-break-word text-body text-foreground">{render(blocks as Block[], "p")}</div>;
 }

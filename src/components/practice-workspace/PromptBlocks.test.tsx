@@ -14,4 +14,19 @@ describe("PromptBlocks, the follow-up display rule (owner decision 2026-12-27)",
       render(<PromptBlocks blocks={[{ type: "markdown", text: "- The cache key carries the tenant" }]} />);
       expect(screen.getByRole("listitem").textContent).toBe("The cache key carries the tenant");
    });
+
+   it("lets long unbroken plain-text tokens wrap", () => {
+      const longToken = `[Guide](https://example.com/${"very-long-segment/".repeat(12)})`;
+      const { container } = render(<PromptBlocks blocks={[{ type: "markdown", text: `${longToken}\n\n- ${longToken}` }]} />);
+      expect(container.firstChild).toHaveClass("wrap-break-word");
+      expect(screen.getByRole("listitem")).toBeInTheDocument();
+   });
+
+   it("keeps heading and link-looking text inert plain text", () => {
+      render(<PromptBlocks blocks={[{ type: "markdown", text: "### Sources\n\n[Guide](https://example.com/path)" }]} />);
+      expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+      expect(screen.queryByRole("link")).not.toBeInTheDocument();
+      expect(screen.getByText(/### Sources/)).toBeInTheDocument();
+      expect(screen.getByText(/\[Guide\]\(https:\/\/example\.com\/path\)/)).toBeInTheDocument();
+   });
 });
