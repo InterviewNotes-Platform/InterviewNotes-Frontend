@@ -76,6 +76,32 @@ describe("the stopped drawing of an ended round", () => {
       expect(continued.mock.calls[0][0]).toBe("attempt-1");
    });
 
+   it("a lost answer is honestly ambiguous and the retry reuses the one key", async () => {
+      let calls = 0;
+      const continued = vi.fn((_attemptId: string, _options?: { idempotencyKey?: string }) => {
+         calls += 1;
+         if (calls === 1) return Promise.reject(Object.assign(new Error("network dropped"), {}));
+         return Promise.resolve({ copied_from_attempt_id: "attempt-1", attempt: { id: "attempt-2" } });
+      });
+      render(<MockRoundDrawing repository={repository({ continueMockRoundDrawing: continued })} mockSessionId="ms-1" />);
+      fireEvent.click(screen.getByRole("button", { name: "The drawing you stopped with" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Continue as new practice" })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Continue as new practice" }));
+      fireEvent.click(screen.getByRole("button", { name: "Start the new attempt" }));
+      // An unknown failure never claims nothing was created.
+      await waitFor(() => expect(screen.getByText(/may already exist/)).toBeInTheDocument());
+      expect(screen.queryByText(/not created/)).toBeNull();
+      // The retry goes through the same confirm and reuses the one minted key.
+      fireEvent.click(screen.getByRole("button", { name: "Continue as new practice" }));
+      fireEvent.click(screen.getByRole("button", { name: "Start the new attempt" }));
+      await waitFor(() => expect(push).toHaveBeenCalledWith("/practice/attempts/attempt-2"));
+      expect(continued).toHaveBeenCalledTimes(2);
+      const first = continued.mock.calls[0][1] as { idempotencyKey?: string };
+      const second = continued.mock.calls[1][1] as { idempotencyKey?: string };
+      expect(first.idempotencyKey).toBeTruthy();
+      expect(second.idempotencyKey).toBe(first.idempotencyKey);
+   });
+
    it("a refused continuation says so and creates nothing", async () => {
       render(
          <MockRoundDrawing

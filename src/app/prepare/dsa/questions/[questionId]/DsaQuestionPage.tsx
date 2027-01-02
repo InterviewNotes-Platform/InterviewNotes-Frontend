@@ -427,8 +427,8 @@ function ReportAndTime({ read, repository, onChanged }: { read: DsaQuestionRead;
                      className="min-h-11 underline underline-offset-4 disabled:opacity-50"
                      onClick={() => {
                         setDueChoice(due.toISOString().slice(0, 10));
-                        // The input bounds are the contract's window: today at the earliest, one year out at most.
-                        setDueBounds({ min: new Date().toISOString().slice(0, 10), max: new Date(Date.now() + 366 * 86_400_000).toISOString().slice(0, 10) });
+                        // The input bounds stay inside the contract's window: noon UTC of the last selectable day is never later than now + 366 days.
+                        setDueBounds({ min: new Date().toISOString().slice(0, 10), max: new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10) });
                         setEditingDue(true);
                      }}
                   >

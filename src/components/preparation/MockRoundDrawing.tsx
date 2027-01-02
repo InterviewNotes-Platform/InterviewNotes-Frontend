@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { draftFromServer } from "@/lib/practice-graph/model";
 import type { PreparationRepository } from "@/lib/preparation/repository";
+import { newPreparationWriteKey } from "@/lib/preparation/real-client";
 import type { MockRoundDrawingRead } from "@/lib/preparation/types";
 import { StaticLearnerGraph } from "@/components/memory-diagrams/StaticLearnerGraph";
 
@@ -52,10 +53,15 @@ export function MockRoundDrawing({ repository, mockSessionId }: { repository: Pr
       );
    };
 
+   // One key per confirmed action, minted once and reused on every retry: the route is idempotent per
+   // key, so a retry after a lost answer cannot create a second attempt.
+   const keyRef = useRef<string | null>(null);
+
    const continuePractice = (attemptId: string) => {
+      keyRef.current ??= newPreparationWriteKey("mrd");
       setContinuing(true);
       setContinueError(null);
-      repository.continueMockRoundDrawing(attemptId).then(
+      repository.continueMockRoundDrawing(attemptId, { idempotencyKey: keyRef.current }).then(
          (result) => router.push(`/practice/attempts/${encodeURIComponent(result.attempt.id)}`),
          (failure: { code?: string }) => {
             setContinuing(false);
@@ -65,7 +71,9 @@ export function MockRoundDrawing({ repository, mockSessionId }: { repository: Pr
             } else if (failure?.code === "practice_not_ready" || failure?.code === "practice_disabled") {
                setContinueError("Practice is not open for you right now. Nothing was created.");
             } else {
-               setContinueError("The new attempt was not created — try again. Your original drawing is exactly as it was.");
+               setContinueError(
+                  "The answer did not come back, so the new attempt may already exist — check your practice attempts before trying again. Trying again here is safe: it cannot create a duplicate."
+               );
             }
          }
       );
