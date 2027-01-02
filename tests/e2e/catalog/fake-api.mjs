@@ -1699,7 +1699,14 @@ const b1AttemptDetail = (id, submitted, feedbackId) => ({
 const B1_EARLIER_DETAIL = b1AttemptDetail(B1_EARLIER, "2026-12-09T09:20:00Z", B1_FB1);
 const B1_LATER_DETAIL = b1AttemptDetail(B1_LATER, "2026-12-21T09:20:00Z", B1_FB2);
 const B1_REFERENCE = {
-   sections: [],
+   sections: [{
+      kind: "reference_design",
+      title: "Harness reference",
+      body: [{
+         type: "markdown",
+         text: `### Harness sources\n\nA synthetic unbroken token exercises narrow widths: ${"alpha/".repeat(80)}\n\n[Harness guide](https://example.com/harness-reference-guide)`,
+      }],
+   }],
    plan: "premium",
    rubric: [{
       dimension_id: "rubric-architecture",
