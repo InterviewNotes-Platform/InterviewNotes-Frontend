@@ -149,6 +149,7 @@ export function AccountMenu({ user, loading, onSignOut, premium }: AccountMenuPr
             ) : (
                 <Link
                     href="/login"
+                    prefetch={false}
                     className="inline-flex h-8 items-center rounded-md bg-foreground px-3 text-sm font-medium text-background transition-micro hover:bg-foreground/90"
                 >
                     Sign in
