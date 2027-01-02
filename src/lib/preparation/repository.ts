@@ -92,4 +92,12 @@ export type PreparationRepository = {
     * never stored anywhere.
     */
    reviewFlashcard(itemId: string, cardId: string, outcome: FlashcardOutcome, expectedVersion: number): Promise<void>;
+   /** `GET /me/practice/attempts/{id}/mock-round-drawing` (§12) — the read-only historical capture of a
+       design round's drawing. Practice-artifact route keyed by the source practice attempt, so it survives
+       the mock wrapper's deletion. A 404 means no capture exists — never a substitute empty drawing. */
+   readMockRoundDrawing(attemptId: string): Promise<import("./types").MockRoundDrawingRead>;
+   /** `POST .../mock-round-drawing/continue` — continuation as a separate new practice attempt. Guided
+       self practice with the source's seniority: the body is empty because the empty-defaults create is
+       the only shape the round screens offer. */
+   continueMockRoundDrawing(attemptId: string, options?: PreparationWriteOptions): Promise<import("./types").MockRoundDrawingContinueResult>;
 };

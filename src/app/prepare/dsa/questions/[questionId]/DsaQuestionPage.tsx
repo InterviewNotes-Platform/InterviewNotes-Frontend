@@ -341,6 +341,8 @@ function StartedQuestion({
 function ReportAndTime({ read, repository, onChanged }: { read: DsaQuestionRead; repository: DsaRepository | null; onChanged: () => void }) {
    const row = read.row!;
    const [confirming, setConfirming] = useState<null | "solved" | "needs_revision">(null);
+   const [editingDue, setEditingDue] = useState(false);
+   const [dueChoice, setDueChoice] = useState("");
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState<string | null>(null);
    const [manualMinutes, setManualMinutes] = useState("");
@@ -413,10 +415,51 @@ function ReportAndTime({ read, repository, onChanged }: { read: DsaQuestionRead;
             {solved ? (
                <ReportButton active={false} label="Back to practicing" busy={busy} confirming={false} confirmText="" onClick={() => patch({ status: "active" })} onCancel={() => undefined} />
             ) : null}
-            {due ? (
+            {due && !editingDue ? (
                <span className="ml-auto text-sm text-muted-foreground">
                   Revision due {due.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
                   {row.revision_step != null ? ` · step ${row.revision_step}` : ""}
+                  {" · "}
+                  <button
+                     type="button"
+                     disabled={busy || !repository}
+                     className="min-h-11 underline underline-offset-4 disabled:opacity-50"
+                     onClick={() => {
+                        setDueChoice(due.toISOString().slice(0, 10));
+                        setEditingDue(true);
+                     }}
+                  >
+                     Change
+                  </button>
+               </span>
+            ) : null}
+            {editingDue ? (
+               <span className="ml-auto inline-flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                  <label htmlFor="due-override">Revision due</label>
+                  <input
+                     id="due-override"
+                     type="date"
+                     value={dueChoice}
+                     min={new Date().toISOString().slice(0, 10)}
+                     max={new Date(Date.now() + 366 * 86_400_000).toISOString().slice(0, 10)}
+                     onChange={(event) => setDueChoice(event.target.value)}
+                     className="min-h-11 rounded-md border border-border bg-background px-2 text-foreground"
+                  />
+                  <button
+                     type="button"
+                     disabled={busy || !dueChoice}
+                     className="min-h-11 rounded-md border border-border px-3 disabled:opacity-50"
+                     onClick={() => {
+                        // Noon UTC of the chosen day: inside the day in every timezone and never before the
+                        // server's today, which the contract refuses. The step is never the override's business.
+                        patch({ next_revision_due_at: `${dueChoice}T12:00:00Z` }, () => setEditingDue(false));
+                     }}
+                  >
+                     Set the date
+                  </button>
+                  <button type="button" disabled={busy} className="min-h-11 px-2 underline underline-offset-4 disabled:opacity-50" onClick={() => setEditingDue(false)}>
+                     Cancel
+                  </button>
                </span>
             ) : null}
          </div>

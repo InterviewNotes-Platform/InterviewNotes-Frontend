@@ -181,6 +181,37 @@ describe("question page — reports and work", () => {
       await waitFor(() => expect(screen.getByText(/Revision due/)).toBeInTheDocument());
    });
 
+   it("the due date override writes the chosen day at noon UTC and closes; cancel writes nothing", async () => {
+      const fixture = await startQuestion();
+      const start = await fixture.readQuestion("IN-DSA-901", "learning");
+      await fixture.patchRow(start.row!.id, { status: "solved", version: start.row!.version });
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" />);
+      await waitFor(() => expect(screen.getByText(/Revision due/)).toBeInTheDocument());
+
+      // Cancel path first: the editor opens and closes without a write.
+      const original = fixture.patchRow.bind(fixture);
+      const bodies: Record<string, unknown>[] = [];
+      fixture.patchRow = ((id: string, body: never) => {
+         bodies.push(body as never);
+         return original(id, body);
+      }) as never;
+      fireEvent.click(screen.getByRole("button", { name: "Change" }));
+      const input = await screen.findByLabelText("Revision due");
+      fireEvent.change(input, { target: { value: "2027-02-14" } });
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByLabelText("Revision due")).toBeNull();
+      expect(bodies.length).toBe(0);
+
+      // Set path: the write carries exactly the chosen day at noon UTC, never the step.
+      fireEvent.click(screen.getByRole("button", { name: "Change" }));
+      fireEvent.change(await screen.findByLabelText("Revision due"), { target: { value: "2027-02-14" } });
+      fireEvent.click(screen.getByRole("button", { name: "Set the date" }));
+      await waitFor(() => expect(screen.queryByLabelText("Revision due")).toBeNull());
+      expect(bodies.length).toBe(1);
+      expect(bodies[0].next_revision_due_at).toBe("2027-02-14T12:00:00Z");
+      expect("revision_step" in bodies[0]).toBe(false);
+   });
+
    it("needs revision is a repeatable action that keeps the solve state", async () => {
       const fixture = await startQuestion();
       const start = await fixture.readQuestion("IN-DSA-901", "learning");

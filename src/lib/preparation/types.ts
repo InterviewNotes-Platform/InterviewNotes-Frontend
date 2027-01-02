@@ -983,3 +983,26 @@ export type MockLookbackLinePatchInput = {
    ticked: boolean;
    version: number;
 };
+
+/* ===== Mock round stopped drawings (mock-rounds contract amendment §12) =====
+   The read-only historical capture of a design round's drawing and the continue-as-new-practice result.
+   The graph and layout reuse the practice workspace wire shapes; the frontend only ever meets v1 graphs
+   because the editor writes nothing else. */
+
+/** `GET /me/practice/attempts/{attempt_id}/mock-round-drawing` — `in.practice-mock-round-drawing-read/1`. */
+export type MockRoundDrawingRead = {
+   attempt_id: string;
+   captured_at: string;
+   capture_reason: "mock_round_end";
+   graph: import("@/lib/practice-workspace/types").ArchGraph;
+   layout: import("@/lib/practice-workspace/types").ArchLayout | null;
+   tombstones: import("@/lib/practice-workspace/types").TombstoneOut[];
+   graph_hash: string;
+   topology_hash: string;
+};
+
+/** `POST .../mock-round-drawing/continue` 201 — the new editable attempt and the source it copied from. */
+export type MockRoundDrawingContinueResult = {
+   copied_from_attempt_id: string;
+   attempt: import("@/lib/practice-workspace/types").AttemptOut;
+};

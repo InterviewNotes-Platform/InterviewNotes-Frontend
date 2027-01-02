@@ -1501,6 +1501,34 @@ export function fixturePreparationRepository(persona: "active" | "new" = "active
          }
          throw new Error("not_found");
       },
+      readMockRoundDrawing: async (attemptId) => {
+         if (attemptId !== "synthetic-attempt-1") throw new Error("not_found");
+         return {
+            attempt_id: attemptId,
+            captured_at: "2026-12-21T11:45:00Z",
+            capture_reason: "mock_round_end",
+            graph: {
+               schema: "in.arch-graph/1",
+               nodes: [
+                  { id: "n_0000000000000000000000000A", type: "service", subtype: null, label: "Web service", explanation: "", boundary: null },
+                  { id: "n_0000000000000000000000000C", type: "database", subtype: null, label: "Primary store", explanation: "", boundary: null },
+               ],
+               edges: [{ id: "e_0000000000000000000000000B", from: "n_0000000000000000000000000A", to: "n_0000000000000000000000000C", kind: "request", tag: "", explanation: "" }],
+               boundaries: [],
+            },
+            layout: { schema: "in.arch-layout/1", nodes: { n_0000000000000000000000000A: { x: 40, y: 60, w: 160, h: 80 }, n_0000000000000000000000000C: { x: 320, y: 60, w: 160, h: 80 } }, edges: {} },
+            tombstones: [],
+            graph_hash: "synthetic-graph-hash",
+            topology_hash: "synthetic-topology-hash",
+         };
+      },
+      continueMockRoundDrawing: async (attemptId) => {
+         if (attemptId !== "synthetic-attempt-1") throw new Error("not_found");
+         return {
+            copied_from_attempt_id: attemptId,
+            attempt: { id: "synthetic-attempt-continued" } as never,
+         };
+      },
       listMockLookbackLines: async (options) => {
          let rows = [...lookbackRows];
          if (options?.kind) rows = rows.filter((row) => row.kind === options.kind);
