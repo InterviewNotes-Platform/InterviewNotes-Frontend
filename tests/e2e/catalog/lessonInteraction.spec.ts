@@ -70,7 +70,7 @@ test.describe("lesson concept_flow surface", () => {
    test("no decision or core controls render for concept_flow, however much the payload offers", async ({ page }) => {
       await page.goto(route);
       // The design ruling: concept_flow has no decision view and no core view — those controls never render.
-      await expect(page.getByText("Key decisions")).toHaveCount(0);
+      await expect(page.getByText("Decisions in this design")).toHaveCount(0);
    });
 
    test("a lesson without a payload renders exactly as static markdown: no diagram anywhere", async ({ page }) => {

@@ -9,6 +9,7 @@ import { mistakeDraftPayload, newMistakeDraftPayload } from "@/lib/preparation/m
 import { newPreparationWriteKey, PreparationReadError } from "@/lib/preparation/real-client";
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import type { MistakeCreateInput, MistakeDraftPayload, PreparationConfidence, PrepMistake, PrepResourceRef } from "@/lib/preparation/types";
+import { useUnloadWarning } from "../useUnloadWarning";
 import { ConfidenceScale } from "./ConfidenceScale";
 import { topicPresentation } from "./presentation";
 import { TrailStop } from "./Trail";
@@ -73,6 +74,10 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
    const [detail, setDetail] = useState("");
    const [topics, setTopics] = useState("");
    const [bringBack, setBringBack] = useState(true);
+   /* The fingerprint of the form content the server is known to hold, as a draft or as the saved mistake;
+      the tab-close warning arms while the form differs from it. */
+   const emptyFingerprint = useMemo(() => draftFingerprint({ title: "", detail: "", topics: "", bringBack: true }, defaultDraftContext), [defaultDraftContext]);
+   const [syncedFingerprint, setSyncedFingerprint] = useState(emptyFingerprint);
    const [touched, setTouched] = useState(false);
    const [draftState, setDraftState] = useState<DraftState>("ready");
    const [draftRestored, setDraftRestored] = useState(false);
@@ -140,6 +145,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
             setTopics(restored.topics);
             setBringBack(restored.bringBack);
             draftFingerprintRef.current = draftFingerprint(restored, context);
+            setSyncedFingerprint(draftFingerprint(restored, context));
          }
          setDraftState("ready");
       } catch (error) {
@@ -194,6 +200,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
             }
             draftVersionRef.current = row.version;
             setDraftState("ready");
+            setSyncedFingerprint(draftFingerprint(values, context));
             return row.version;
          } catch (error) {
             if (error instanceof PreparationReadError && error.conflict) setDraftState("conflict");
@@ -232,6 +239,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
    // Merely restoring an old draft is not a fresh edit: it must not churn the draft version before the learner types.
    const dirty = touched;
    const fingerprint = draftFingerprint({ title, detail, topics, bringBack }, draftContext);
+   useUnloadWarning(fingerprint !== syncedFingerprint || draftState === "saving");
    useEffect(() => {
       if (!repository || !draftLoaded || saved || !dirty || draftState === "unsupported" || draftState === "conflict" || draftFingerprintRef.current === fingerprint) return;
       const timer = window.setTimeout(() => void writeDraft(formRef.current), 700);
@@ -362,6 +370,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
          mistakeKeyRef.current = null;
          pendingMistakeCreateRef.current = null;
          draftVersionRef.current = 0;
+         setSyncedFingerprint(draftFingerprint(valid.values, draftContext));
          setSaved(mistake);
          setSaveState("idle");
       } catch (error) {
@@ -388,6 +397,7 @@ export function AfterAttemptPreparation({ attemptId, contentId, repository: inje
       setDraftRestored(false);
       setSaveState("idle");
       setFormError(null);
+      setSyncedFingerprint(draftFingerprint({ title: "", detail: "", topics: "", bringBack: true }, defaultDraftContext));
       draftVersionRef.current = 0;
       draftFingerprintRef.current = null;
       setDraftState("ready");

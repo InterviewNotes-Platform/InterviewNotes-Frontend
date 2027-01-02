@@ -60,7 +60,7 @@ test.describe("signed in", () => {
       // started, the one that ran stays Done — and the mock is still here, not deleted.
       await main.getByRole("button", { name: "End the mock" }).click();
       await page.getByRole("alertdialog").getByRole("button", { name: "End the mock" }).click();
-      await expect(main.getByText(/ended early/)).toBeVisible();
+      await expect(main.getByText(/Ended early/)).toBeVisible();
       await expect(main.getByText("Never started", { exact: true })).toBeVisible();
       await expect(main.getByText("Stopped", { exact: true })).toBeVisible();
       await expect(main.getByText("Done", { exact: true }).first()).toBeVisible();
@@ -81,7 +81,7 @@ test.describe("signed in", () => {
       // End the mock so the rounds read in their ended states.
       await main.getByRole("button", { name: "End the mock" }).click();
       await page.getByRole("alertdialog").getByRole("button", { name: "End the mock" }).click();
-      await expect(main.getByText(/ended early/)).toBeVisible();
+      await expect(main.getByText(/Ended early/)).toBeVisible();
 
       // The design round that ran offers its stopped drawing; the behavioral round never does.
       const drawingButtons = main.getByRole("button", { name: "The drawing you stopped with" });
@@ -298,6 +298,35 @@ test.describe("signed in", () => {
          await expect(pane.getByRole("button", { name: "Create the mock" })).toBeVisible();
          const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
          expect(overflow).toBeLessThanOrEqual(1);
+      });
+
+      test("the open stopped-drawing panel stays inside the phone width", async ({ page }, testInfo) => {
+         await page.goto("/practice/mocks/mixed-harness-1");
+         const main = page.getByRole("main");
+         await main.getByRole("button", { name: "End the mock" }).click();
+         await page.getByRole("alertdialog").getByRole("button", { name: "End the mock" }).click();
+         await expect(main.getByText(/Ended early/)).toBeVisible();
+
+         await main.getByRole("button", { name: "The drawing you stopped with" }).click();
+         await expect(main.getByText(/cannot be edited here, and it is not the answer/)).toBeVisible();
+         await expect(main.getByText("Harness service", { exact: true })).toBeVisible();
+         await expect(main.getByRole("button", { name: "Continue as new practice" })).toBeVisible();
+
+         // The panel, its drawing and the continuation control all render inside 390px.
+         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+         expect(overflow).toBeLessThanOrEqual(1);
+         const panel = await main.getByTestId("mock-round-drawing").boundingBox();
+         expect(panel, "drawing panel measurable").not.toBeNull();
+         expect(panel!.x, "panel inside the viewport on the left").toBeGreaterThanOrEqual(-1);
+         expect(panel!.x + panel!.width, "panel inside the viewport on the right").toBeLessThanOrEqual(390 + 1);
+
+         // The confirmation row and its buttons stay inside the width as well.
+         await main.getByRole("button", { name: "Continue as new practice" }).click();
+         await expect(main.getByText(/nothing about the mock or its evaluation carries over/)).toBeVisible();
+         await expect(main.getByRole("button", { name: "Start the new attempt" })).toBeVisible();
+         const confirmOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+         expect(confirmOverflow).toBeLessThanOrEqual(1);
+         await page.screenshot({ path: testInfo.outputPath("mock-round-drawing-390.png"), fullPage: false });
       });
    });
 

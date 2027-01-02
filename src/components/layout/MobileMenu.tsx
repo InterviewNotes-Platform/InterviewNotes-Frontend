@@ -129,7 +129,7 @@ export function MobileMenu({ active, user, loading, onSignOut, entitlement }: Mo
                             </button>
                         </>
                     ) : (
-                        <Link href="/login" onClick={close} className={accountRow}>Sign in</Link>
+                        <Link href="/login" prefetch={false} onClick={close} className={accountRow}>Sign in</Link>
                     )}
                 </div>
                 <div className="flex items-center justify-between border-t px-6 py-3">

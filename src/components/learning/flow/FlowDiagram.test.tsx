@@ -251,6 +251,25 @@ describe("FlowDiagram interaction", () => {
 });
 
 describe("FlowDiagram — the §6c extras", () => {
+   function modelWithDecisionCards(count: number): ReturnType<typeof makeModel> {
+      const base = makeModel();
+      const names = ["Decision one", "Decision two", "Decision three", "Decision four", "Decision five", "Decision six"];
+      base.decisions = Array.from({ length: count }, (_, index) => ({
+         decisionId: `d-card-${index}`,
+         title: names[index] ?? `Decision ${index + 1}`,
+         summary: `Chosen ${index}.`,
+         litNodes: ["b"],
+         comparison: {
+            chosen: `Chosen option ${index}.`,
+            alternative: `Alternative option ${index}.`,
+            serves: `Serves ${index}.`,
+            costs: `Costs ${index}.`,
+            betterWhen: `Better when ${index}.`,
+         },
+      }));
+      return base;
+   }
+
    function modelWithExtras(): ReturnType<typeof makeModel> {
       const base = makeModel();
       base.howItWorks = [
@@ -515,7 +534,7 @@ describe("FlowDiagram — the §6c extras", () => {
       expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
    });
 
-   it("the compare details sit under their decision, closed by default, with the five rows", () => {
+   it("a decision with a comparison renders as a card: Used here with Serves and Costs beside the alternative with Pick it when", () => {
       const model = modelWithExtras();
       model.decisions[0].comparison = {
          chosen: "A queue absorbs bursts.",
@@ -525,10 +544,121 @@ describe("FlowDiagram — the §6c extras", () => {
          betterWhen: "Even load.",
       };
       render(<FlowDiagram model={model} />);
-      const summary = screen.getByText("Compare with the other option");
-      expect(summary.closest("details")).not.toHaveAttribute("open");
-      expect(screen.getByText("When the other option wins")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Why queues" })).toBeInTheDocument();
+      expect(screen.getByText("Used here")).toBeInTheDocument();
+      expect(screen.getByText("A queue absorbs bursts.")).toBeInTheDocument();
+      expect(screen.getByText("Serves")).toBeInTheDocument();
+      expect(screen.getByText("Spikes.")).toBeInTheDocument();
+      expect(screen.getByText("Costs")).toBeInTheDocument();
+      expect(screen.getByText("A moving part.")).toBeInTheDocument();
+      expect(screen.getByText("The other option")).toBeInTheDocument();
+      expect(screen.getByText("Direct calls.")).toBeInTheDocument();
+      expect(screen.getByText("Pick it when")).toBeInTheDocument();
       expect(screen.getByText("Even load.")).toBeInTheDocument();
+      // The disclosure presentation is gone: the comparison is the card's own content, shown once.
+      expect(screen.queryByText("Compare with the other option")).not.toBeInTheDocument();
+   });
+
+   it("the depth switch is absent when a single card would leave it changing nothing", () => {
+      const model = modelWithExtras();
+      model.decisions[0].comparison = {
+         chosen: "A queue absorbs bursts.",
+         alternative: "Direct calls.",
+         serves: "Spikes.",
+         costs: "A moving part.",
+         betterWhen: "Even load.",
+      };
+      render(<FlowDiagram model={model} />);
+      expect(screen.getByText("Decisions in this design")).toBeInTheDocument();
+      expect(screen.queryByRole("group", { name: "How many decisions" })).not.toBeInTheDocument();
+   });
+
+   it("the depth switch defaults to Essentials — the first card only, the hidden count named — and both switches stay in step", () => {
+      render(<FlowDiagram model={modelWithDecisionCards(5)} />);
+      // Two switches, both reading Essentials.
+      const switches = screen.getAllByRole("group", { name: "How many decisions" });
+      expect(switches).toHaveLength(2);
+      for (const group of switches) {
+         expect(within(group).getByRole("button", { name: "Essentials" })).toHaveAttribute("aria-pressed", "true");
+         expect(within(group).getByRole("button", { name: "Standard" })).toHaveAttribute("aria-pressed", "false");
+      }
+      // One card visible, four hidden, the count copy exact.
+      expect(document.querySelectorAll("[data-decision-card]")).toHaveLength(1);
+      expect(screen.getByText("4 more decisions. Choose Standard or All, here or at the top.")).toBeInTheDocument();
+      // Standard from the bottom switch: three cards, both switches in step — and the count line names
+      // only the choice that shows more, never the one already chosen.
+      fireEvent.click(within(switches[1]).getByRole("button", { name: "Standard" }));
+      expect(document.querySelectorAll("[data-decision-card]")).toHaveLength(3);
+      expect(screen.getByText("2 more decisions. Choose All, here or at the top.")).toBeInTheDocument();
+      expect(screen.queryByText(/Choose Standard or All/)).not.toBeInTheDocument();
+      for (const group of screen.getAllByRole("group", { name: "How many decisions" })) {
+         expect(within(group).getByRole("button", { name: "Standard" })).toHaveAttribute("aria-pressed", "true");
+      }
+      // All from the top switch: every card, no hidden count.
+      fireEvent.click(within(screen.getAllByRole("group", { name: "How many decisions" })[0]).getByRole("button", { name: "All" }));
+      expect(document.querySelectorAll("[data-decision-card]")).toHaveLength(5);
+      expect(screen.queryByText(/more decision/)).not.toBeInTheDocument();
+      // Fewer again: the authored order holds — the first card is the same decision throughout.
+      fireEvent.click(within(screen.getAllByRole("group", { name: "How many decisions" })[1]).getByRole("button", { name: "Essentials" }));
+      expect(document.querySelectorAll("[data-decision-card]")).toHaveLength(1);
+      expect(screen.getByRole("button", { name: "Decision one" })).toBeInTheDocument();
+   });
+
+   it("hiding the selected decision's card closes its view exactly as a toggle-off would", () => {
+      render(<FlowDiagram model={modelWithDecisionCards(5)} />);
+      const bottomSwitch = screen.getAllByRole("group", { name: "How many decisions" })[1];
+      fireEvent.click(within(bottomSwitch).getByRole("button", { name: "All" }));
+      expect(document.querySelectorAll("[data-decision-card]")).toHaveLength(5);
+      // Select the fourth decision: its view opens.
+      fireEvent.click(screen.getByRole("button", { name: "Decision four" }));
+      expect(screen.getByText("Key decision")).toBeInTheDocument();
+      // Reduce to Essentials: the card disappears, and the view closes with it — no lit selection
+      // is left open without its toggle control.
+      fireEvent.click(within(bottomSwitch).getByRole("button", { name: "Essentials" }));
+      expect(document.querySelectorAll("[data-decision-card]")).toHaveLength(1);
+      expect(screen.queryByText("Key decision")).not.toBeInTheDocument();
+   });
+
+   it("a visible selected decision survives a reduction that does not hide it", () => {
+      render(<FlowDiagram model={modelWithDecisionCards(5)} />);
+      const bottomSwitch = screen.getAllByRole("group", { name: "How many decisions" })[1];
+      fireEvent.click(within(bottomSwitch).getByRole("button", { name: "All" }));
+      fireEvent.click(screen.getByRole("button", { name: "Decision one" }));
+      expect(screen.getByText("Key decision")).toBeInTheDocument();
+      fireEvent.click(within(bottomSwitch).getByRole("button", { name: "Essentials" }));
+      expect(screen.getByText("Key decision")).toBeInTheDocument();
+   });
+
+   it("keyboard expansion from the bottom switch moves focus to the first newly revealed card; mouse expansion does not", () => {
+      render(<FlowDiagram model={modelWithDecisionCards(5)} />);
+      const bottomSwitch = screen.getAllByRole("group", { name: "How many decisions" })[1];
+      const allButton = within(bottomSwitch).getByRole("button", { name: "All" });
+      // Keyboard: Enter on All, then the click the key causes — focus lands in the second card
+      // (the first newly revealed one), never skipping the inserted cards.
+      fireEvent.keyDown(allButton, { key: "Enter" });
+      fireEvent.click(allButton);
+      expect(document.querySelectorAll("[data-decision-card]")).toHaveLength(5);
+      const focused = document.activeElement;
+      expect(focused).not.toBeNull();
+      const secondCard = document.querySelectorAll("[data-decision-card]")[1];
+      expect(secondCard.contains(focused)).toBe(true);
+      // Mouse: collapse and expand again without a keypress — focus is not moved.
+      fireEvent.click(within(bottomSwitch).getByRole("button", { name: "Essentials" }));
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      fireEvent.click(within(bottomSwitch).getByRole("button", { name: "All" }));
+      const afterMouse = document.activeElement;
+      const cards = document.querySelectorAll("[data-decision-card]");
+      expect([...cards].some((card) => card.contains(afterMouse))).toBe(false);
+   });
+
+   it("a decision without a comparison keeps its plain pin button, earning no card", () => {
+      render(<FlowDiagram model={makeModel()} />);
+      expect(screen.getByText("Decisions in this design")).toBeInTheDocument();
+      expect(document.querySelectorAll("[data-decision-card]")).toHaveLength(0);
+      const pin = screen.getByRole("button", { name: "Why queues" });
+      fireEvent.click(pin);
+      expect(pin).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByText("Key decision")).toBeInTheDocument();
    });
    it("a withheld capability hides the choice completely — nothing of it enters the rendered page data", () => {
       // The Free-reader shape (integrator 8078435537): the server computed no what-if model at all, so the

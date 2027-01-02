@@ -14,6 +14,7 @@ import { newPreparationWriteKey, PreparationReadError } from "@/lib/preparation/
 import type { PreparationRepository } from "@/lib/preparation/repository";
 import type { MistakeCreateInput, MistakeDraftPayload, MistakePatchInput, PrepMistake, RevisionScheduleEntry } from "@/lib/preparation/types";
 import { PreparationUnavailable } from "./PreparationUnavailable";
+import { useUnloadWarning } from "./useUnloadWarning";
 import { ListFooter, SectionFailed, SignInState, usePaginatedRead, usePreparationRead, useSignin } from "./reads";
 import { TOPIC_PRESENTATIONS, topicPresentation } from "./trail/presentation";
 import { REVISION_GAPS, revisitWhen } from "./trail/revision";
@@ -232,6 +233,9 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
    const mountedRef = useRef(true);
    const draftKey = `mistake:${mistake.id}`;
    const [draftBase] = useState({ version: mistake.version, status: mistake.status, resource: mistake.resource, source_kind: mistake.source_kind, title: mistake.title, detail: mistake.detail, topic_keys: mistake.topic_keys });
+   /* The fingerprint of the form content the server is known to hold — the row itself at first, then each
+      acknowledged draft write or restore. The tab-close warning arms while the form differs from it. */
+   const [syncedFingerprint, setSyncedFingerprint] = useState(() => editDraftFingerprint({ title: mistake.title, detail: mistake.detail, topics: mistake.topic_keys.join(", ") }, { version: mistake.version, status: mistake.status, resource: mistake.resource, source_kind: mistake.source_kind, title: mistake.title, detail: mistake.detail, topic_keys: mistake.topic_keys }));
    const draftVersionRef = useRef(0);
    const draftFingerprintRef = useRef<string | null>(null);
    const draftSavingRef = useRef(false);
@@ -297,6 +301,7 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
                   setDetail(restored.detail);
                   setTopics(restored.topics);
                   draftFingerprintRef.current = editDraftFingerprint(restored, draftBase);
+                  setSyncedFingerprint(editDraftFingerprint(restored, draftBase));
                }
             } else if (payload) {
                setDraftNotice("A draft from an older version is still saved; it was not restored over this newer mistake.");
@@ -340,6 +345,7 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
             }
             draftVersionRef.current = row.version;
             setDraftState("ready");
+            setSyncedFingerprint(editDraftFingerprint(values, draftBase));
             return row.version;
          } catch (write) {
             if (write instanceof PreparationReadError && write.conflict) setDraftState("conflict");
@@ -379,6 +385,7 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
    }, [state]);
 
    const fingerprint = editDraftFingerprint({ title, detail, topics }, draftBase);
+   useUnloadWarning(fingerprint !== syncedFingerprint || draftState === "saving");
    const dirty = touched;
    useEffect(() => {
       if (!dirty || draftState === "loading" || draftState === "unsupported" || draftState === "conflict" || draftFingerprintRef.current === fingerprint) return;
@@ -436,6 +443,7 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
       try {
          const draftVersion = draftState === "unsupported" || draftState === "conflict" ? null : await writeDraft(formRef.current, true);
          await repository.patchMistake(mistake.id, { ...patch, ...(draftVersion ? { source_draft_version: draftVersion } : {}) });
+         setSyncedFingerprint(editDraftFingerprint(formRef.current, draftBase));
          setState("saved");
       } catch (write) {
          setState(write instanceof PreparationReadError && write.conflict ? "conflict" : "fail");
@@ -714,6 +722,9 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
    const [draftContext, setDraftContext] = useState<CreateDraftContext>(MANUAL_CREATE_CONTEXT);
    const [draftNotice, setDraftNotice] = useState<string | null>(null);
    const [draftLinkRestored, setDraftLinkRestored] = useState(false);
+   /* The fingerprint of the form content the server is known to hold, as a draft or as the saved mistake;
+      the tab-close warning arms while the open form differs from it. */
+   const [syncedFingerprint, setSyncedFingerprint] = useState(() => createDraftFingerprint({ title: "", detail: "", topics: "", bringBack: true }, MANUAL_CREATE_CONTEXT));
    const keyRef = useRef<string | null>(null);
    const pendingCreateRef = useRef<{ key: string; core: string; body: MistakeCreateInput } | null>(null);
    const triggerRef = useRef<HTMLButtonElement>(null);
@@ -784,6 +795,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
                   setTopics(restored.topics);
                   setBringBack(restored.bringBack);
                   draftFingerprintRef.current = createDraftFingerprint(restored, context);
+                  setSyncedFingerprint(createDraftFingerprint(restored, context));
                }
             } else {
                setDraftNotice("A saved draft could not be read, so it was not restored.");
@@ -830,6 +842,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
             }
             draftVersionRef.current = row.version;
             setDraftState("ready");
+            setSyncedFingerprint(createDraftFingerprint(values, context));
             return row.version;
          } catch (write) {
             if (write instanceof PreparationReadError && write.conflict) setDraftState("conflict");
@@ -864,6 +877,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
    }, [repository]);
 
    const fingerprint = createDraftFingerprint({ title, detail, topics, bringBack }, draftContext);
+   useUnloadWarning(open && (fingerprint !== syncedFingerprint || draftState === "saving"));
    useEffect(() => {
       if (!touched || draftState === "loading" || draftState === "unsupported" || draftState === "conflict" || draftFingerprintRef.current === fingerprint) return;
       const timer = window.setTimeout(() => void writeDraft(formRef.current), 700);
@@ -949,6 +963,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
          setDetail("");
          setTopics("");
          setBringBack(true);
+         setSyncedFingerprint(createDraftFingerprint({ title: "", detail: "", topics: "", bringBack: true }, MANUAL_CREATE_CONTEXT));
          setOpen(false);
          onRefresh();
       } catch (write) {

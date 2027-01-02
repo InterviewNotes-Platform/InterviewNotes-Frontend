@@ -452,3 +452,73 @@ describe("the after-attempt reflection", () => {
       expect(creates.at(-1)?.source_kind).toBe("practice_attempt");
    });
 });
+
+describe("the tab-close warning on the after-attempt composer", () => {
+   function unloadWarning(): boolean {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+   }
+
+   it("does not warn before anything is typed, warns on typed words until the draft sync lands", async () => {
+      const repo = repository();
+      const puts: PreparationDraftPutInput[] = [];
+      const realPutDraft = repo.putDraft.bind(repo);
+      repo.putDraft = async (key, input) => {
+         puts.push(input);
+         return realPutDraft(key, input);
+      };
+      await renderAfter(repo);
+      expect(unloadWarning()).toBe(false);
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Reflection typed for the guard" } });
+      expect(unloadWarning()).toBe(true);
+      await waitFor(() => expect(puts.length).toBeGreaterThan(0), { timeout: 2500 });
+      await waitFor(() => expect(unloadWarning()).toBe(false), { timeout: 2500 });
+   });
+
+   it("keeps warning while the draft write cannot land", async () => {
+      const repo = repository();
+      repo.putDraft = async () => {
+         throw new Error("synthetic outage");
+      };
+      await renderAfter(repo);
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Reflection kept through the outage" } });
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      expect(unloadWarning()).toBe(true);
+      expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("Reflection kept through the outage");
+   });
+
+   it("clearing back to the synced empty draft does not disarm while the pre-clear write can still land", async () => {
+      const repo = repository();
+      const realPutDraft = repo.putDraft.bind(repo);
+      let writeInFlight = false;
+      let releaseWrite!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         releaseWrite = resolve;
+      });
+      repo.putDraft = async (key, input) => {
+         writeInFlight = true;
+         await gate;
+         return realPutDraft(key, input);
+      };
+      await renderAfter(repo);
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Typed then cleared" } });
+      await waitFor(() => expect(writeInFlight).toBe(true), { timeout: 2500 });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      // Clearing to exactly the last acknowledged draft while the pre-clear write is still in flight: the
+      // write can still land and save the typed words, so closing must keep warning.
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "" } });
+      expect(unloadWarning()).toBe(true);
+      releaseWrite();
+   });
+
+   it("disarms once the mistake itself is saved", async () => {
+      const repo = repository();
+      await renderAfter(repo);
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Reflection saved right away" } });
+      expect(unloadWarning()).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      expect(await screen.findByText(/Saved/)).toBeInTheDocument();
+      await waitFor(() => expect(unloadWarning()).toBe(false), { timeout: 2500 });
+   });
+});

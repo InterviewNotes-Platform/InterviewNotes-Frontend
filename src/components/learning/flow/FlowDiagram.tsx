@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useInteraction } from "@/components/learning/interactionContext";
 import { usePhoneFullscreen } from "@/lib/phoneFullscreen";
@@ -32,6 +32,54 @@ type View =
 
 const BOX_TEXT_SIZE = 13.5;
 const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+
+// VT-1 P9 (specs#479 comment 8106979735): the decision-cards depth switch. Essentials shows the first
+// card, Standard the first three, All every card, in authored order. The switch sits above the first
+// card and again after the last one, the two always in step, default Essentials.
+type DecisionTier = "essentials" | "standard" | "all";
+const DECISION_TIERS: readonly { key: DecisionTier; label: string }[] = [
+   { key: "essentials", label: "Essentials" },
+   { key: "standard", label: "Standard" },
+   { key: "all", label: "All" },
+];
+function decisionTierCount(tier: DecisionTier): number {
+   return tier === "essentials" ? 1 : tier === "standard" ? 3 : Number.POSITIVE_INFINITY;
+}
+
+function DecisionTierSwitch({
+   tier,
+   onPick,
+   position,
+   switchRef,
+   markKeyboardIntent,
+}: {
+   tier: DecisionTier;
+   onPick: (next: DecisionTier, position: "top" | "bottom") => void;
+   position: "top" | "bottom";
+   switchRef?: RefObject<HTMLDivElement | null>;
+   markKeyboardIntent?: () => void;
+}) {
+   return (
+      <div role="group" aria-label="How many decisions" className="flex flex-wrap gap-2" data-decision-tier-switch={position} ref={switchRef}>
+         {DECISION_TIERS.map((choice) => (
+            <button
+               key={choice.key}
+               type="button"
+               aria-pressed={tier === choice.key}
+               onKeyDown={(event) => {
+                  if ((event.key === "Enter" || event.key === " ") && markKeyboardIntent) markKeyboardIntent();
+               }}
+               onClick={() => onPick(choice.key, position)}
+               className={`min-h-11 rounded-md border px-3 py-2 text-body-sm font-medium ${
+                  tier === choice.key ? "border-foreground font-semibold" : "border-border hover:bg-muted"
+               }`}
+            >
+               {choice.label}
+            </button>
+         ))}
+      </div>
+   );
+}
 
 // The practice-card step-aside (design answer 8088605922): which broad frames are on screen right now,
 // keyed by element, so several diagrams on one page share one grid state correctly. Module-level because
@@ -398,6 +446,59 @@ export function FlowDiagram({
          if (decision) interaction?.pointAt({ ids: decision.litNodes, label: decision.title });
       }
    }, [interaction, model, view, backToStep]);
+
+   // VT-1 P9: the decision-cards depth. One state feeds both switches, so the two are in step by
+   // construction. The default is Essentials — the first card only.
+   const [decisionTier, setDecisionTier] = useState<DecisionTier>("essentials");
+   const bottomTierSwitchRef = useRef<HTMLDivElement>(null);
+   const decisionsBlockRef = useRef<HTMLDivElement>(null);
+   const centerBottomTierSwitch = useRef(false);
+   const focusNewCardAt = useRef<number | null>(null);
+   const keyboardTierPick = useRef(false);
+   // A decision without a comparison earns no card (the approved demo joins on decision_id); the cards
+   // list is computed once here because the tier picker must know which decisions a reduction hides.
+   const decisionCards = model.decisions.filter((decision) => decision.comparison !== null);
+   const pickDecisionTier = useCallback(
+      (next: DecisionTier, position: "top" | "bottom") => {
+         const keyboard = keyboardTierPick.current;
+         keyboardTierPick.current = false;
+         if (next === decisionTier) return;
+         // Picking fewer from the bottom switch brings that switch to the middle of the screen (the
+         // removal otherwise yanks it out of view). Picking more needs no correction at all: the new
+         // cards insert exactly where the switch was, so nothing already read moves.
+         if (position === "bottom" && decisionTierCount(next) < decisionTierCount(decisionTier)) centerBottomTierSwitch.current = true;
+         // A reduction can hide the card of the selected decision while its pin view is open; the toggle
+         // control disappears with the card, so the view closes with it exactly as a toggle-off would.
+         if (view.kind === "decision" && decisionTierCount(next) < decisionTierCount(decisionTier)) {
+            const hidden = decisionCards.slice(Math.min(decisionCards.length, decisionTierCount(next) === Number.POSITIVE_INFINITY ? decisionCards.length : decisionTierCount(next)));
+            if (hidden.some((decision) => decision.decisionId === view.decisionId)) setView(backToStep());
+         }
+         // Keyboard expansion from the bottom switch inserts the new cards before the focus position, so
+         // the next Tab would skip them all: move focus to the first newly revealed card instead. Mouse
+         // picks keep the scroll-only behavior.
+         if (keyboard && position === "bottom" && decisionTierCount(next) > decisionTierCount(decisionTier)) {
+            focusNewCardAt.current = Math.min(decisionCards.length, decisionTierCount(decisionTier));
+         }
+         setDecisionTier(next);
+      },
+      [decisionTier, decisionCards, view, backToStep],
+   );
+   useLayoutEffect(() => {
+      if (focusNewCardAt.current !== null) {
+         const index = focusNewCardAt.current;
+         focusNewCardAt.current = null;
+         const card = decisionsBlockRef.current?.querySelectorAll("[data-decision-card]")[index];
+         card?.querySelector("button")?.focus();
+      }
+      if (!centerBottomTierSwitch.current) return;
+      centerBottomTierSwitch.current = false;
+      const el = bottomTierSwitchRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const top = window.scrollY + rect.top + rect.height / 2 - window.innerHeight / 2;
+      window.scrollTo({ top: Math.max(0, top), behavior: reduced ? "instant" : "smooth" });
+   }, [decisionTier]);
 
    // lastStepIndex is state now, so this callback can never close over the first render's copy the way the
    // ref allowed: the dependency is honest or the closing "Show all parts" always returns to step 1.
@@ -1423,43 +1524,92 @@ export function FlowDiagram({
             </details>
          ) : null}
 
-         {/* Key decisions (item 8): a list of buttons in two columns at 900 px and wider. */}
-         {model.decisions.length > 0 ? (
-            <div className="mt-6" data-flow-decisions="">
-               <h4 className="text-body-sm font-semibold">Key decisions</h4>
-               <div className="mt-2 grid gap-2 min-[900px]:grid-cols-2">
-                  {model.decisions.map((decision) => (
-                     <div key={decision.decisionId}>
-                        <button
-                           type="button"
-                           aria-pressed={view.kind === "decision" && view.decisionId === decision.decisionId}
-                           onClick={() => selectDecision(decision.decisionId)}
-                           className="min-h-11 w-full rounded-md border border-border px-3 py-2 text-left text-body-sm font-medium hover:bg-muted"
-                        >
-                           {decision.title}
-                        </button>
-                        {decision.comparison ? (
-                           <details className="mt-1" data-flow-compare="">
-                              <summary className="min-h-11 cursor-pointer text-body-sm font-medium">Compare with the other option</summary>
-                              <dl className="mt-2 grid gap-x-4 gap-y-2 text-body-sm min-[640px]:grid-cols-[max-content_1fr]">
-                                 <dt className="font-semibold">Chosen</dt>
-                                 <dd className="text-muted-foreground">{decision.comparison.chosen}</dd>
-                                 <dt className="font-semibold">The other option</dt>
-                                 <dd className="text-muted-foreground">{decision.comparison.alternative}</dd>
-                                 <dt className="font-semibold">What the choice gives</dt>
-                                 <dd className="text-muted-foreground">{decision.comparison.serves}</dd>
-                                 <dt className="font-semibold">What it costs</dt>
-                                 <dd className="text-muted-foreground">{decision.comparison.costs}</dd>
-                                 <dt className="font-semibold">When the other option wins</dt>
-                                 <dd className="text-muted-foreground">{decision.comparison.betterWhen}</dd>
-                              </dl>
-                           </details>
-                        ) : null}
+         {/* Decisions in this design (VT-1 P9, specs#479 comment 8106979735): one card per decision
+             that carries a comparison, the depth switch above the first card and after the last one.
+             The question keeps the decision-pin behaviour, so the decisions appear once on the page. */}
+         {(() => {
+            const cards = decisionCards as (typeof model.decisions[number] & { comparison: NonNullable<typeof model.decisions[number]["comparison"]> })[];
+            // A decision without a comparison earns no card (the approved demo joins on decision_id);
+            // it keeps the former plain pin button so the decision view stays reachable.
+            const pinsOnly = model.decisions.filter((decision) => decision.comparison === null);
+            if (cards.length === 0 && pinsOnly.length === 0) return null;
+            const visibleCount = Math.min(cards.length, decisionTierCount(decisionTier));
+            const visibleCards = cards.slice(0, visibleCount);
+            const hiddenCount = cards.length - visibleCount;
+            const switchNeeded = cards.length > 1;
+            return (
+               <div className="mt-6" data-flow-decisions="" ref={decisionsBlockRef}>
+                  <h4 className="text-body-sm font-semibold">Decisions in this design</h4>
+                  {switchNeeded ? (
+                     <div className="mt-2">
+                        <DecisionTierSwitch tier={decisionTier} onPick={pickDecisionTier} position="top" />
                      </div>
-                  ))}
+                  ) : null}
+                  <div className="mt-3 grid gap-3">
+                     {visibleCards.map((decision) => (
+                        <div key={decision.decisionId} className="rounded-md border border-border p-3" data-decision-card="">
+                           <button
+                              type="button"
+                              aria-pressed={view.kind === "decision" && view.decisionId === decision.decisionId}
+                              onClick={() => selectDecision(decision.decisionId)}
+                              className="min-h-11 w-full rounded-md px-1 py-2 text-left text-body-sm font-medium hover:bg-muted"
+                           >
+                              {decision.title}
+                           </button>
+                           <div className="mt-1 grid gap-3 min-[640px]:grid-cols-2">
+                              <div>
+                                 <p className="text-body-sm font-semibold" data-decision-used-here="">Used here</p>
+                                 <p className="mt-1 text-body-sm">{decision.comparison.chosen}</p>
+                                 <dl className="mt-2 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-2 text-body-sm">
+                                    <dt className="font-semibold">Serves</dt>
+                                    <dd className="text-muted-foreground">{decision.comparison.serves}</dd>
+                                    <dt className="font-semibold">Costs</dt>
+                                    <dd className="text-muted-foreground">{decision.comparison.costs}</dd>
+                                 </dl>
+                              </div>
+                              <div>
+                                 <p className="text-body-sm font-semibold">The other option</p>
+                                 <p className="mt-1 text-body-sm">{decision.comparison.alternative}</p>
+                                 <dl className="mt-2 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-2 text-body-sm">
+                                    <dt className="font-semibold">Pick it when</dt>
+                                    <dd className="text-muted-foreground">{decision.comparison.betterWhen}</dd>
+                                 </dl>
+                              </div>
+                           </div>
+                        </div>
+                     ))}
+                  </div>
+                  {switchNeeded ? (
+                     <div className="mt-3">
+                        <DecisionTierSwitch tier={decisionTier} onPick={pickDecisionTier} position="bottom" switchRef={bottomTierSwitchRef} markKeyboardIntent={() => { keyboardTierPick.current = true; }} />
+                     </div>
+                  ) : null}
+                  {/* The count line sits under the bottom switch, never between the cards and it: picking
+                      more then inserts the new cards exactly where the switch was — the place-keeping of
+                      the approval is exact, not approximate. */}
+                  {hiddenCount > 0 ? (
+                     <p className="mt-3 text-body-sm text-muted-foreground" data-decision-hidden-count="">
+                        {hiddenCount} more decision{hiddenCount === 1 ? "" : "s"}. Choose {decisionTier === "essentials" ? "Standard or All" : "All"}, here or at the top.
+                     </p>
+                  ) : null}
+                  {pinsOnly.length > 0 ? (
+                     <div className="mt-3 grid gap-2 min-[900px]:grid-cols-2">
+                        {pinsOnly.map((decision) => (
+                           <button
+                              key={decision.decisionId}
+                              type="button"
+                              aria-pressed={view.kind === "decision" && view.decisionId === decision.decisionId}
+                              onClick={() => selectDecision(decision.decisionId)}
+                              className="min-h-11 w-full rounded-md border border-border px-3 py-2 text-left text-body-sm font-medium hover:bg-muted"
+                           >
+                              {decision.title}
+                           </button>
+                        ))}
+                     </div>
+                  ) : null}
                </div>
-            </div>
-         ) : null}
+            );
+         })()}
 
          {/* The request lane's own ordered text (FE-3R §5), reusing the same disclosure as the build-up
              lane. It carries the served text-equivalent row for the selected normal-flow or drill step;
