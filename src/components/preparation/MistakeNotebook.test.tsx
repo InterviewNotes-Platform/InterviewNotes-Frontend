@@ -953,3 +953,98 @@ describe("the mistakes trail", () => {
       expect(await screen.findByText(/Put-away mistakes could not be read/)).toBeInTheDocument();
    });
 });
+
+describe("the tab-close warning on the mistake composers", () => {
+   function unloadWarning(): boolean {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+   }
+
+   it("create: a clean composer does not warn, typed words warn until the draft sync lands", async () => {
+      const repository = fixturePreparationRepository("new");
+      const puts: Parameters<PreparationRepository["putDraft"]>[1][] = [];
+      const realPutDraft = repository.putDraft.bind(repository);
+      repository.putDraft = async (key, input) => {
+         puts.push(input);
+         return realPutDraft(key, input);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Record a mistake" }));
+      expect(unloadWarning()).toBe(false);
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Words typed for the guard" } });
+      expect(unloadWarning()).toBe(true);
+      await waitFor(() => expect(puts.length).toBeGreaterThan(0), { timeout: 2500 });
+      await waitFor(() => expect(unloadWarning()).toBe(false), { timeout: 2500 });
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Words typed for the guard, edited again" } });
+      expect(unloadWarning()).toBe(true);
+   });
+
+   it("create: keeps warning while a draft write has failed, and the words stay", async () => {
+      const repository = fixturePreparationRepository("new");
+      repository.putDraft = async () => {
+         throw new Error("synthetic outage");
+      };
+      render(<MistakeNotebook repository={repository} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Record a mistake" }));
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Words kept through the outage" } });
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      expect(unloadWarning()).toBe(true);
+      expect((screen.getByLabelText(/What went wrong/) as HTMLInputElement).value).toBe("Words kept through the outage");
+   });
+
+   it("create: warns while the draft is held in the conflict state", async () => {
+      const repository = fixturePreparationRepository();
+      await repository.putDraft("mistake:new", {
+         schema_version: "in.prep-mistake-draft/1",
+         payload: newMistakeDraftPayload({ base_version: null, title: "Recovered manual title", detail: "", topic_keys: [], status: "active", resource: null, source_kind: "manual" }),
+         version: 0,
+      });
+      const realReadDraft = repository.readDraft.bind(repository);
+      let releaseRead!: () => void;
+      const readGate = new Promise<void>((resolve) => {
+         releaseRead = resolve;
+      });
+      repository.readDraft = async (key) => {
+         const row = await realReadDraft(key);
+         await readGate;
+         return row;
+      };
+      render(<MistakeNotebook repository={repository} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Record a mistake" }));
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Manual words typed first" } });
+      releaseRead();
+      expect(await screen.findByText(/The draft changed somewhere else/)).toBeInTheDocument();
+      expect(unloadWarning()).toBe(true);
+   });
+
+   it("create: disarms once the mistake itself is saved", async () => {
+      const repository = fixturePreparationRepository("new");
+      render(<MistakeNotebook repository={repository} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Record a mistake" }));
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Saved right away" } });
+      expect(unloadWarning()).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "Save mistake" }));
+      expect(await screen.findByRole("button", { name: /Saved right away/ })).toBeInTheDocument();
+      expect(unloadWarning()).toBe(false);
+   });
+
+   it("edit: a pristine edit does not warn, an edit warns until the draft sync lands", async () => {
+      const repository = fixturePreparationRepository();
+      const puts: Parameters<PreparationRepository["putDraft"]>[1][] = [];
+      const realPutDraft = repository.putDraft.bind(repository);
+      repository.putDraft = async (key, input) => {
+         puts.push(input);
+         return realPutDraft(key, input);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      await expandMistake("Synthetic fixture mistake: cache invalidation");
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      expect(await screen.findByLabelText(/What went wrong/)).toBeInTheDocument();
+      expect(unloadWarning()).toBe(false);
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Synthetic fixture mistake: cache invalidation, edited" } });
+      expect(unloadWarning()).toBe(true);
+      await waitFor(() => expect(puts.length).toBeGreaterThan(0), { timeout: 2500 });
+      await waitFor(() => expect(unloadWarning()).toBe(false), { timeout: 2500 });
+   });
+});
