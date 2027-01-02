@@ -26,7 +26,7 @@ vi.mock("next/link", async () => {
 import { CatalogBody } from "@/components/catalog/CatalogBody";
 import { parseBlocks } from "@/components/catalog/blocks";
 import { knowledgeCoverage } from "@/components/catalog/knowledgeRefs";
-import { parseMarkdown, parseReleasedBodies } from "./markdownTree";
+import { forgetMarkdownTrees, parseMarkdown, parseReleasedBodies } from "./markdownTree";
 
 const TEXT = [
    "## Why [batching](ref:knowledge.batching) works",
@@ -48,6 +48,7 @@ const html = () => render(<CatalogBody body={body} reading={reading as never} />
 beforeEach(() => {
    runs.count = 0;
    runs.memos.forEach((memo) => memo.clear());
+   forgetMarkdownTrees();
    delete process.env.BODY_PARSE_ONCE;
 });
 afterEach(() => {
@@ -81,6 +82,26 @@ describe("one parse of each markdown block per render", () => {
       html();
       expect(runs.count).toBe(0);
       expect(parseMarkdown(TEXT)).not.toBe(parseMarkdown(TEXT));
+   });
+});
+
+describe("one parse of each markdown text across renders", () => {
+   it("serves the very tree of the first parse to a later render pass", () => {
+      const first = parseMarkdown(TEXT);
+      // A cleared memo is a new request: the request-scoped layer knows nothing, the cross-render store answers.
+      runs.memos.forEach((memo) => memo.clear());
+      expect(parseMarkdown(TEXT)).toBe(first);
+   });
+
+   it("keys on the exact text: one character of difference is another tree", () => {
+      expect(parseMarkdown(`${TEXT}.`)).not.toBe(parseMarkdown(TEXT));
+   });
+
+   it("holds no tree for a text when switched off, even one already parsed", () => {
+      const first = parseMarkdown(TEXT);
+      process.env.BODY_PARSE_ONCE = "off";
+      runs.memos.forEach((memo) => memo.clear());
+      expect(parseMarkdown(TEXT)).not.toBe(first);
    });
 });
 
