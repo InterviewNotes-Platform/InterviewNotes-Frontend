@@ -193,25 +193,72 @@ describe("question page — reports and work", () => {
       expect(screen.getByRole("button", { name: "Solved" })).toHaveAttribute("aria-pressed", "true");
    });
 
-   it("kept attempts save with their result and the draft clears, with failure keeping the text", async () => {
+   it("kept attempts carry their result, and the keep names the draft's exact version for the server to consume", async () => {
       const fixture = await startQuestion();
-      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" />);
+      const preparation = fixturePreparationRepository();
+      const inputs: Parameters<typeof fixture.createSubmission>[1][] = [];
+      const original = fixture.createSubmission.bind(fixture);
+      fixture.createSubmission = (async (rowId: string, input: never) => {
+         inputs.push(input);
+         return original(rowId, input);
+      }) as never;
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
       await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
       fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "def solve(): pass" } });
+      await waitFor(() => expect(screen.getByLabelText(/minutes practiced/i)).toBeInTheDocument());
+      // The autosave lands inside its debounce: the draft exists before the keep.
+      let drafted: Awaited<ReturnType<typeof preparation.readDraft>> | null = null;
+      await waitFor(
+         async () => {
+            drafted = await preparation.readDraft("external-solution:row-in-dsa-901").catch(() => null);
+            expect(drafted?.payload.solution_text).toBe("def solve(): pass");
+         },
+         { timeout: 3000 }
+      );
       fireEvent.click(screen.getByRole("button", { name: "Keep this attempt" }));
       await waitFor(() => expect(screen.getByText("Kept.")).toBeInTheDocument());
       expect(screen.getAllByText(/def solve/).length).toBeGreaterThan(0);
-      expect(window.localStorage.getItem("in-dsa-draft:test-owner:IN-DSA-901")).toBeNull();
+      expect(inputs.length).toBe(1);
+      expect((inputs[0] as { source_draft_version?: number }).source_draft_version).toBe(drafted!.version);
+      // The text stays in the box for the next iteration — what is kept is safe in the log.
+      expect(screen.getByLabelText(/your code/i)).toHaveValue("def solve(): pass");
    });
 
    it("an unsubmitted draft survives a remount — text is never lost", async () => {
       const fixture = await startQuestion();
-      const { unmount } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" />);
+      const preparation = fixturePreparationRepository();
+      const { unmount } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
       await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
       fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "partial work" } });
+      // The unmount flush lands the draft even inside the debounce window.
       unmount();
-      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" />);
+      await waitFor(async () => {
+         const drafted = await preparation.readDraft("external-solution:row-in-dsa-901").catch(() => null);
+         expect(drafted?.payload.solution_text).toBe("partial work");
+      });
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
       await waitFor(() => expect(screen.getByLabelText(/your code/i)).toHaveValue("partial work"));
+   });
+
+   it("a restored draft is not written back — restoring is not editing", async () => {
+      const fixture = await startQuestion();
+      const preparation = fixturePreparationRepository();
+      await preparation.putDraft("external-solution:row-in-dsa-901", {
+         schema_version: "in.prep-draft/1",
+         payload: { language: "java", solution_text: "class Solution {}" },
+         version: 0,
+      });
+      const puts: unknown[] = [];
+      const realPut = preparation.putDraft.bind(preparation);
+      preparation.putDraft = async (key, input) => {
+         puts.push(input);
+         return realPut(key, input);
+      };
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
+      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toHaveValue("class Solution {}"));
+      expect(screen.getByRole("combobox", { name: /^language$/i })).toHaveValue("java");
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      expect(puts.length).toBe(0);
    });
 
    it("the external link opens in a new tab", async () => {
@@ -237,52 +284,64 @@ describe("question page — integrator review round", () => {
       expect(screen.getByLabelText(/your code/i)).toHaveValue("half written");
    });
 
+   /* The draft is a server record keyed to the owner's own tracker row, so cross-account leakage is
+      impossible by construction — owner B's row for the same question is a different row with a
+      different draft, and nothing account-private lives in the browser. These tests inject one
+      preparation seam per account to model exactly that separation. */
    it("the draft is scoped to the account that wrote it", async () => {
       const fixture = await startQuestion();
-      const { unmount } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="owner-a" />);
+      const preparationA = fixturePreparationRepository();
+      const { unmount } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="owner-a" preparation={preparationA} />);
       await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
       fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "owner a work" } });
       unmount();
-      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="owner-b" />);
+      await waitFor(async () => {
+         const drafted = await preparationA.readDraft("external-solution:row-in-dsa-901").catch(() => null);
+         expect(drafted?.payload.solution_text).toBe("owner a work");
+      });
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="owner-b" preparation={fixturePreparationRepository()} />);
       await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
+      await new Promise((resolve) => setTimeout(resolve, 200));
       expect(screen.getByLabelText(/your code/i)).toHaveValue("");
       cleanup();
-      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="owner-a" />);
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="owner-a" preparation={preparationA} />);
       await waitFor(() => expect(screen.getByLabelText(/your code/i)).toHaveValue("owner a work"));
    });
 
-   it("an account switch on the mounted page never carries the draft across", async () => {
+   it("an account switch on the mounted page remounts the composer rather than carrying state across", async () => {
       const fixture = await startQuestion();
-      window.localStorage.setItem("in-dsa-draft:owner-b:IN-DSA-901", "owner b earlier work");
-      const { rerender } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="owner-a" />);
+      const preparationA = fixturePreparationRepository();
+      const { rerender } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="owner-a" preparation={preparationA} />);
       await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
       fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "owner a work in progress" } });
-      await waitFor(() => expect(window.localStorage.getItem("in-dsa-draft:owner-a:IN-DSA-901")).toBe("owner a work in progress"));
-      rerender(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="owner-b" />);
-      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toHaveValue("owner b earlier work"));
-      expect(window.localStorage.getItem("in-dsa-draft:owner-b:IN-DSA-901")).toBe("owner b earlier work");
-      expect(window.localStorage.getItem("in-dsa-draft:owner-a:IN-DSA-901")).toBe("owner a work in progress");
-   });
-
-   it("an account switch to a draftless account starts empty and untouched", async () => {
-      const fixture = await startQuestion();
-      const { rerender } = render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="owner-a" />);
+      rerender(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="owner-b" preparation={fixturePreparationRepository()} />);
       await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
-      fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "owner a private text" } });
-      await waitFor(() => expect(window.localStorage.getItem("in-dsa-draft:owner-a:IN-DSA-901")).toBe("owner a private text"));
-      rerender(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="owner-c" />);
-      await waitFor(() => expect(screen.getByLabelText(/your code/i)).toHaveValue(""));
-      expect(window.localStorage.getItem("in-dsa-draft:owner-c:IN-DSA-901")).toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      // Owner B's composer is a fresh mount against owner B's own seam: owner A's in-flight text is not in it.
+      expect(screen.getByLabelText(/your code/i)).toHaveValue("");
    });
 
-   it("an emptied box removes the draft", async () => {
+   it("an emptied box deletes the server draft — nothing erased is kept", async () => {
       const fixture = await startQuestion();
-      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" />);
+      const preparation = fixturePreparationRepository();
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
       await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
       fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "something" } });
-      await waitFor(() => expect(window.localStorage.getItem("in-dsa-draft:test-owner:IN-DSA-901")).toBe("something"));
+      await waitFor(
+         async () => {
+            const drafted = await preparation.readDraft("external-solution:row-in-dsa-901").catch(() => null);
+            expect(drafted?.payload.solution_text).toBe("something");
+         },
+         { timeout: 3000 }
+      );
       fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "" } });
-      await waitFor(() => expect(window.localStorage.getItem("in-dsa-draft:test-owner:IN-DSA-901")).toBeNull());
+      await waitFor(
+         async () => {
+            const drafted = await preparation.readDraft("external-solution:row-in-dsa-901").catch(() => null);
+            expect(drafted).toBeNull();
+         },
+         { timeout: 3000 }
+      );
    });
 
    it("the attempt result defaults to no claim, and a save records exactly the claim made", async () => {
@@ -361,8 +420,9 @@ describe("write keys", () => {
 });
 
 describe("question page — draft preservation during a save", () => {
-   it("edits typed while the save is in flight are not deleted from the device", async () => {
+   it("edits typed while the save is in flight are newer work: the server keeps their draft", async () => {
       const fixture = await startQuestion();
+      const preparation = fixturePreparationRepository();
       let release!: () => void;
       const gate = new Promise<void>((resolve) => {
          release = resolve;
@@ -372,14 +432,21 @@ describe("question page — draft preservation during a save", () => {
          await gate;
          return original(rowId, input);
       }) as never;
-      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" />);
+      render(<DsaQuestionPage questionId="IN-DSA-901" repository={fixture} ownerId="test-owner" preparation={preparation} />);
       await waitFor(() => expect(screen.getByLabelText(/your code/i)).toBeInTheDocument());
       fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "first version" } });
       fireEvent.click(screen.getByRole("button", { name: "Keep this attempt" }));
       fireEvent.change(screen.getByLabelText(/your code/i), { target: { value: "first version plus newer edits" } });
       release();
       await waitFor(() => expect(screen.getByText("Kept.")).toBeInTheDocument());
-      expect(window.localStorage.getItem("in-dsa-draft:test-owner:IN-DSA-901")).toBe("first version plus newer edits");
+      // The newer edits sync as their own draft write — the exact-match consumption can never take them.
+      await waitFor(
+         async () => {
+            const drafted = await preparation.readDraft("external-solution:row-in-dsa-901").catch(() => null);
+            expect(drafted?.payload.solution_text).toBe("first version plus newer edits");
+         },
+         { timeout: 3000 }
+      );
    });
 });
 

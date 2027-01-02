@@ -18,6 +18,10 @@ export type DsaSubmissionInput = {
    runtime?: string;
    memory?: string;
    note?: string;
+   /** The exact current version of the composer's external-solution draft when one exists: the server
+       consumes that draft in the same transaction as the submission, so a kept attempt never leaves
+       its own unsubmitted copy behind. A version that no longer matches is simply not consumed. */
+   source_draft_version?: number;
 };
 
 export type DsaRowPatch = {

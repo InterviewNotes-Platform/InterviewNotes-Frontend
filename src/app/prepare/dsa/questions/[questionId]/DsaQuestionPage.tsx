@@ -6,7 +6,9 @@ import { useOwnerId, useSignin } from "@/components/preparation/reads";
 import { dsaRepository } from "@/lib/preparation/dsa";
 import type { DsaRepository } from "@/lib/preparation/dsa-repository";
 import { preparationRepository } from "@/lib/preparation/client";
+import { PreparationReadError } from "@/lib/preparation/real-client";
 import type { PreparationRepository } from "@/lib/preparation/repository";
+import { newSolutionDraftPayload, SOLUTION_DRAFT_SCHEMA, solutionDraftFingerprint, solutionDraftKey, solutionDraftPayload } from "@/lib/preparation/solution-drafts";
 import type { DsaMode, DsaQuestionRead } from "@/lib/preparation/dsa-types";
 
 /*
@@ -23,8 +25,6 @@ type LoadState = "loading" | "ready" | "unavailable" | "signed-out" | "not-found
 
 const LANGUAGES = ["python", "java", "javascript", "typescript", "go", "cpp", "csharp"];
 
-const draftKey = (ownerId: string, questionId: string) => `in-dsa-draft:${ownerId}:${questionId}`;
-const languageKey = (ownerId: string, questionId: string) => `in-dsa-language:${ownerId}:${questionId}`;
 const MODE_KEY = "in-dsa-mode";
 
 function readStored(key: string): string | null {
@@ -32,22 +32,6 @@ function readStored(key: string): string | null {
       return localStorage.getItem(key);
    } catch {
       return null;
-   }
-}
-
-function store(key: string, value: string) {
-   try {
-      localStorage.setItem(key, value);
-   } catch {
-      // private mode: the draft simply lasts the sitting
-   }
-}
-
-function removeStored(key: string) {
-   try {
-      localStorage.removeItem(key);
-   } catch {
-      // as above
    }
 }
 
@@ -243,6 +227,7 @@ export function DsaQuestionPage({
          read={read}
          mode={mode}
          repository={repository()}
+         preparation={preparation}
          ownerId={ownerId}
          helpHidden={helpHidden}
          onHelpHidden={setHelpHidden}
@@ -257,6 +242,7 @@ function StartedQuestion({
    read,
    mode,
    repository,
+   preparation,
    ownerId,
    helpHidden,
    onHelpHidden,
@@ -267,6 +253,7 @@ function StartedQuestion({
    read: DsaQuestionRead;
    mode: DsaMode;
    repository: DsaRepository | null;
+   preparation: PreparationRepository | null;
    ownerId: string | null;
    helpHidden: boolean;
    onHelpHidden: (hidden: boolean) => void;
@@ -321,7 +308,7 @@ function StartedQuestion({
 
          <div className="mt-6 grid gap-8 md:grid-cols-2">
             <div className={mobileTab === "help" ? "hidden md:block" : ""}>
-               <YourWork key={ownerId ?? "signed-out"} read={read} repository={repository} ownerId={ownerId} onChanged={onChanged} />
+               <YourWork key={ownerId ?? "signed-out"} read={read} repository={repository} preparation={preparation} onChanged={onChanged} />
             </div>
             <div className={mobileTab === "work" ? "hidden md:block" : ""}>
                {helpHidden ? (
@@ -533,40 +520,205 @@ function ReportButton({
    );
 }
 
-function YourWork({ read, repository, ownerId, onChanged }: { read: DsaQuestionRead; repository: DsaRepository | null; ownerId: string | null; onChanged: () => void }) {
+/*
+ * The unsubmitted solution text is a server draft — `external-solution:{row_id}` in the preparation
+ * draft table, the one coding-log composer state with no authoritative record of its own — never
+ * device storage: the draft survives a refresh, a new device and a browser wipe alike, and keeping
+ * the attempt consumes it in the same transaction as the submission (the contract's graduation).
+ * Sync is best-effort and never blocks the composer: a failed write leaves the text in the box and
+ * the next edit retries. The two-open-tabs rule is converge-on-conflict — a rejected write re-reads
+ * the server's version and writes this composer's text over it, because the keystrokes in flight are
+ * always the newest work; simultaneous typing in two tabs converges on whoever types last.
+ */
+function YourWork({ read, repository, preparation, onChanged }: { read: DsaQuestionRead; repository: DsaRepository | null; preparation: PreparationRepository | null; onChanged: () => void }) {
    const row = read.row!;
-   const questionId = read.question.id;
-   // The draft and the language are keyed to the account that wrote them: another account signing
-   // into the same browser never sees them (integrator review 8262597162 point 2, the
-   // practiceDrafts owner precedent). Until the owner resolves nothing reads or writes.
-   const [code, setCode] = useState(() => (ownerId ? (readStored(draftKey(ownerId, questionId)) ?? "") : ""));
-   const [language, setLanguage] = useState(() => (ownerId ? (readStored(languageKey(ownerId, questionId)) ?? "python") : "python"));
+   const draftKey = solutionDraftKey(row.id);
+   const [code, setCode] = useState("");
+   const [language, setLanguage] = useState("python");
    const [result, setResult] = useState<"unrun" | "passed" | "failed" | "partial">("unrun");
    const [note, setNote] = useState("");
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState<string | null>(null);
    const [saved, setSaved] = useState(false);
    const [confirmingEmpty, setConfirmingEmpty] = useState(false);
+   const [draftNotice, setDraftNotice] = useState<string | null>(null);
 
-   // The owner resolves after the first paint: adopt whatever this account drafted earlier, once.
-   useEffect(() => {
-      if (!ownerId) return;
-      const storedDraft = readStored(draftKey(ownerId, questionId));
-      if (storedDraft) setCode((current) => (current ? current : storedDraft)); // eslint-disable-line react-hooks/set-state-in-effect -- one-shot adoption of this account's stored draft once the owner resolves, the preparation hydration precedent
-      const storedLanguage = readStored(languageKey(ownerId, questionId));
-      if (storedLanguage) setLanguage(storedLanguage);
-   }, [ownerId, questionId]);
+   type DraftState = "loading" | "ready" | "saving" | "failed" | "unsupported";
+   const [draftState, setDraftState] = useState<DraftState>(preparation ? "loading" : "unsupported");
+   const draftVersionRef = useRef(0); // 0 — the server holds no draft of this row as far as this composer knows
+   // Two fingerprints: the attempted one throttles the autosave (a failed write retries on the next
+   // edit, never in a loop), the synced one records only what the server is known to hold — the
+   // unmount flush writes whenever they would diverge, so a failed autosave cannot strand text.
+   const draftFingerprintRef = useRef(solutionDraftFingerprint({}));
+   const syncedFingerprintRef = useRef(solutionDraftFingerprint({}));
+   const draftStateRef = useRef<DraftState>(draftState);
+   const draftReadyRef = useRef<Promise<void>>(Promise.resolve());
+   const draftSavingRef = useRef(false);
+   const draftIdleRef = useRef<Promise<void>>(Promise.resolve());
+   const formRef = useRef({ code: "", language: "python" });
+   const writeDraftRef = useRef<(values: { code: string; language: string }, force?: boolean) => Promise<number | null>>(async () => null);
 
    useEffect(() => {
-      if (!ownerId) return;
-      // An emptied box removes the draft: nothing is kept that the learner erased.
-      if (code) store(draftKey(ownerId, questionId), code);
-      else removeStored(draftKey(ownerId, questionId));
-   }, [code, questionId, ownerId]);
+      formRef.current = { code, language };
+   }, [code, language]);
 
    useEffect(() => {
-      if (ownerId) store(languageKey(ownerId, questionId), language);
-   }, [language, questionId, ownerId]);
+      draftStateRef.current = draftState;
+   }, [draftState]);
+
+   // The one-shot restore: a well-formed draft whose text or language differs from the blank composer
+   // is adopted, unless the learner already typed into the box before the read landed — typed words
+   // are never overwritten by a restore, exactly the mistake composer's protection.
+   useEffect(() => {
+      if (!preparation) return;
+      let live = true;
+      const load = (async () => {
+         try {
+            const row0 = await preparation.readDraft(draftKey);
+            if (!live) return;
+            draftVersionRef.current = row0.version;
+            const payload = solutionDraftPayload(row0);
+            if (payload) {
+               draftFingerprintRef.current = solutionDraftFingerprint(payload);
+               syncedFingerprintRef.current = solutionDraftFingerprint(payload);
+               const typed = formRef.current.code !== "";
+               if (typed) {
+                  setDraftNotice("A saved draft was not restored over the words already typed here.");
+               } else {
+                  if (payload.solution_text) setCode(payload.solution_text); // eslint-disable-line react-hooks/set-state-in-effect -- one-shot adoption of the server draft once the read lands, the preparation hydration precedent
+                  if (payload.language) setLanguage(payload.language);
+                  formRef.current = {
+                     code: payload.solution_text ?? "",
+                     language: payload.language ?? "python",
+                  };
+               }
+            } else {
+               setDraftNotice("A saved draft could not be read, so it was not restored.");
+            }
+            if (live) setDraftState("ready");
+         } catch (failure) {
+            if (!live) return;
+            if (failure instanceof PreparationReadError && failure.status === 404) setDraftState("ready");
+            else setDraftState("failed");
+         }
+      })();
+      draftReadyRef.current = load;
+      return () => {
+         live = false;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- one load per row per mount; a remount is the reset
+   }, [preparation, draftKey]);
+
+   const writeDraft = useCallback(
+      async (values: { code: string; language: string }, force = false): Promise<number | null> => {
+         if (!preparation) return null;
+         await draftReadyRef.current;
+         if ((draftSavingRef.current && !force) || draftStateRef.current === "unsupported") return null;
+         if (force) await draftIdleRef.current;
+         if (draftSavingRef.current) return null;
+         draftSavingRef.current = true;
+         const fingerprint = solutionDraftFingerprint({ language: values.language, solution_text: values.code });
+         draftFingerprintRef.current = fingerprint;
+         // Already exactly synced: no write, no version churn — the keep's flush relies on this to
+         // name the version of the unchanged draft rather than rewriting it for nothing.
+         if (syncedFingerprintRef.current === fingerprint) {
+            draftSavingRef.current = false;
+            return draftVersionRef.current;
+         }
+         let release = () => {};
+         draftIdleRef.current = new Promise<void>((resolve) => {
+            release = resolve;
+         });
+         setDraftState("saving");
+         try {
+            // An emptied box deletes the draft rather than storing an empty one: nothing is kept that
+            // the learner erased. A draft we never knew about is not deleted — the 409 is a no-op.
+            if (!values.code.trim()) {
+               if (draftVersionRef.current !== 0) {
+                  try {
+                     await preparation.deleteDraft(draftKey, draftVersionRef.current);
+                     syncedFingerprintRef.current = fingerprint;
+                  } catch {
+                     // already gone or rewritten elsewhere: either way there is nothing empty left to keep
+                  }
+                  draftVersionRef.current = 0;
+               } else {
+                  syncedFingerprintRef.current = fingerprint;
+               }
+               setDraftState("ready");
+               return 0;
+            }
+            const input = {
+               schema_version: SOLUTION_DRAFT_SCHEMA,
+               payload: newSolutionDraftPayload({ language: values.language, solution_text: values.code }) as Record<string, unknown>,
+               version: draftVersionRef.current,
+            };
+            let row0;
+            try {
+               row0 = await preparation.putDraft(draftKey, input);
+            } catch (write) {
+               if (!(write instanceof PreparationReadError && write.status === 404 && draftVersionRef.current !== 0)) throw write;
+               row0 = await preparation.putDraft(draftKey, { ...input, version: 0 });
+            }
+            draftVersionRef.current = row0.version;
+            syncedFingerprintRef.current = fingerprint;
+            setDraftState("ready");
+            return row0.version;
+         } catch (write) {
+            if (write instanceof PreparationReadError && write.conflict) {
+               // The two-tabs rule: adopt the server's current version and write this composer's text
+               // over it — the keystrokes in flight here are the newest work. A second failure is a
+               // genuine race or outage and simply retries on the next edit.
+               try {
+                  const latest = await preparation.readDraft(draftKey);
+                  draftVersionRef.current = latest.version;
+                  const retry = await preparation.putDraft(draftKey, {
+                     schema_version: SOLUTION_DRAFT_SCHEMA,
+                     payload: newSolutionDraftPayload({ language: values.language, solution_text: values.code }) as Record<string, unknown>,
+                     version: latest.version,
+                  });
+                  draftVersionRef.current = retry.version;
+                  syncedFingerprintRef.current = fingerprint;
+                  setDraftState("ready");
+                  return retry.version;
+               } catch {
+                  setDraftState("failed");
+                  return draftVersionRef.current || null;
+               }
+            }
+            if (write instanceof PreparationReadError && (write.status === 400 || write.code === "validation_error")) setDraftState("unsupported");
+            else setDraftState("failed");
+            return draftVersionRef.current || null;
+         } finally {
+            draftSavingRef.current = false;
+            release();
+         }
+      },
+      [preparation, draftKey]
+   );
+
+   useEffect(() => {
+      writeDraftRef.current = writeDraft;
+   }, [writeDraft]);
+
+   const fingerprint = solutionDraftFingerprint({ language, solution_text: code });
+   useEffect(() => {
+      if (!preparation || draftState === "loading" || draftState === "unsupported" || draftFingerprintRef.current === fingerprint) return;
+      const timer = window.setTimeout(() => void writeDraft(formRef.current), 700);
+      return () => window.clearTimeout(timer);
+   }, [preparation, fingerprint, draftState, writeDraft]);
+
+   // Client navigation can happen inside the autosave debounce: flush the current composer on unmount,
+   // never racing a save already in flight — a written draft is what a refresh restores.
+   useEffect(() => {
+      return () => {
+         if (!preparation) return;
+         if (draftStateRef.current === "unsupported") return;
+         if (syncedFingerprintRef.current === solutionDraftFingerprint({ language: formRef.current.language, solution_text: formRef.current.code })) return;
+         void writeDraftRef.current(formRef.current, true);
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- unmount-only flush
+   }, [preparation]);
 
    const submit = () => {
       if (!repository) return;
@@ -578,23 +730,62 @@ function YourWork({ read, repository, ownerId, onChanged }: { read: DsaQuestionR
       setError(null);
       setSaved(false);
       const submittedCode = code;
-      repository.createSubmission(row.id, { language, solution_text: code, execution_result: result, note: note || undefined }).then(
-         () => {
-            setBusy(false);
-            setSaved(true);
-            setConfirmingEmpty(false);
-            // The draft is removed only when it still holds exactly what was kept: edits typed while
-            // the save was in flight are newer work and stay on the device (Devin Review on #309).
-            if (ownerId && readStored(draftKey(ownerId, questionId)) === submittedCode) removeStored(draftKey(ownerId, questionId));
-            setNote("");
-            setResult("unrun");
-            onChanged();
-         },
-         () => {
-            setBusy(false);
-            setError("The save did not complete. Your text is still here — try again.");
+      // The draft write flushes ahead of the keep so the submission can name the draft's exact version:
+      // the server then consumes it in the same transaction, and a kept attempt never leaves its own
+      // unsubmitted copy behind. A flush that fails does not block the keep — the attempt matters more
+      // than the bookkeeping — and any leftover draft is removed best-effort below.
+      void (async () => {
+         let sourceDraftVersion: number | undefined;
+         if (preparation) {
+            const flushed = await writeDraft({ code: submittedCode, language }, true);
+            if (flushed) sourceDraftVersion = flushed;
          }
-      );
+         repository.createSubmission(row.id, { language, solution_text: submittedCode, execution_result: result, note: note || undefined, source_draft_version: sourceDraftVersion }).then(
+            () => {
+               setBusy(false);
+               setSaved(true);
+               setConfirmingEmpty(false);
+               // The server consumed the draft when the version matched; when the keep went without
+               // one, the leftover is removed only while it still holds exactly what was kept — edits
+               // typed since, here or in another tab, are newer work and stay (the #309 rule, carried).
+               if (sourceDraftVersion) {
+                  // Consumption is exact-match: the draft is gone only if nothing moved it past the
+                  // flushed version. An edit that landed a newer write in flight means the server kept
+                  // the draft — truthfully, since that newer text is still unsubmitted — and the ref
+                  // stays at the version this composer actually wrote.
+                  if (draftVersionRef.current === sourceDraftVersion) {
+                     draftVersionRef.current = 0;
+                     // The kept text is safe in the immutable log now, so it counts as synced even
+                     // though no draft exists: navigating away without editing writes nothing, and
+                     // only genuinely new unsubmitted edits ever start a fresh draft.
+                     syncedFingerprintRef.current = solutionDraftFingerprint({ language, solution_text: submittedCode });
+                  }
+               } else if (preparation && draftVersionRef.current !== 0) {
+                  void preparation
+                     .readDraft(draftKey)
+                     .then(async (leftover) => {
+                        const payload = solutionDraftPayload(leftover);
+                        if (payload?.solution_text === submittedCode) {
+                           await preparation.deleteDraft(draftKey, leftover.version).catch(() => {});
+                           draftVersionRef.current = 0;
+                        }
+                     })
+                     .catch(() => {});
+               }
+               setNote("");
+               setResult("unrun");
+               // The text stays in the box — the learner iterates on it for the next attempt — and no
+               // new draft is written: what is kept is safe in the log, so nothing unsubmitted exists
+               // until the next edit, and the flush already left the fingerprint at exactly the kept
+               // text — any edit since diverges from it and syncs itself.
+               onChanged();
+            },
+            () => {
+               setBusy(false);
+               setError("The save did not complete. Your text is still here — try again.");
+            }
+         );
+      })();
    };
 
    return (
@@ -625,7 +816,8 @@ function YourWork({ read, repository, ownerId, onChanged }: { read: DsaQuestionR
                className="w-full rounded-md border border-border bg-background p-3 font-mono text-sm"
             />
          </label>
-         <p className="mt-1 text-xs text-muted-foreground">Your text stays on this device until you keep it with a report below.</p>
+         <p className="mt-1 text-xs text-muted-foreground">Your text is kept as a private draft as you type; it joins your log when you keep it with a report below.</p>
+         {draftNotice ? <p className="mt-1 text-xs text-muted-foreground">{draftNotice}</p> : null}
          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
             <label className="flex items-center gap-2">
                Result of this attempt
