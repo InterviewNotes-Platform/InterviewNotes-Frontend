@@ -426,9 +426,13 @@ function ReportAndTime({ read, repository, onChanged }: { read: DsaQuestionRead;
                      disabled={busy || !repository}
                      className="min-h-11 underline underline-offset-4 disabled:opacity-50"
                      onClick={() => {
-                        setDueChoice(due.toISOString().slice(0, 10));
-                        // The input bounds stay inside the contract's window: noon UTC of the last selectable day is never later than now + 366 days.
-                        setDueBounds({ min: new Date().toISOString().slice(0, 10), max: new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10) });
+                        // The preselect is the local day the line shows — never the UTC day, which can be
+                        // the day before or after it and would move the date on an unchanged save.
+                        setDueChoice(`${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, "0")}-${String(due.getDate()).padStart(2, "0")}`);
+                        // The input bounds are local days like the preselect, and stay inside the contract's
+                        // window: the last selectable day's write is never later than now + 366 days.
+                        const localDay = (day: Date) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+                        setDueBounds({ min: localDay(new Date()), max: localDay(new Date(Date.now() + 365 * 86_400_000)) });
                         setEditingDue(true);
                      }}
                   >
@@ -453,9 +457,16 @@ function ReportAndTime({ read, repository, onChanged }: { read: DsaQuestionRead;
                      disabled={busy || !dueChoice}
                      className="min-h-11 rounded-md border border-border px-3 disabled:opacity-50"
                      onClick={() => {
-                        // Noon UTC of the chosen day: inside the day in every timezone and never before the
-                        // server's today, which the contract refuses. The step is never the override's business.
-                        patch({ next_revision_due_at: `${dueChoice}T12:00:00Z` }, () => setEditingDue(false));
+                        // Local noon of the chosen day, so the line shows the chosen day in the learner's own
+                        // timezone, west or east. Where that instant would fall before the server's today
+                        // (the far east, where local noon of today is still yesterday in UTC), the write
+                        // clamps forward to the UTC day start — still the same local day there.
+                        let instant = new Date(`${dueChoice}T12:00:00`).getTime();
+                        const utcTodayStart = new Date();
+                        utcTodayStart.setUTCHours(0, 0, 0, 0);
+                        if (instant < utcTodayStart.getTime()) instant = utcTodayStart.getTime();
+                        // The step is never the override's business.
+                        patch({ next_revision_due_at: new Date(instant).toISOString() }, () => setEditingDue(false));
                      }}
                   >
                      Set the date
