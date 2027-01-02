@@ -100,7 +100,7 @@ function ReferencePanel({ load, retry }: { load: ReferenceLoad; retry: () => voi
          {load.data.sections.map((section, index) => (
             <section key={index} aria-label={section.title}>
                <h3 className={`m-0 mb-2 ${SERIF} text-body font-semibold`}>{section.title}</h3>
-               <PromptBlocks blocks={section.body} />
+               <PromptBlocks blocks={section.body} authored />
             </section>
          ))}
       </div>

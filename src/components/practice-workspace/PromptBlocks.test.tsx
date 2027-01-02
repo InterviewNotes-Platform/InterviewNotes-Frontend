@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { PromptBlocks } from "./PromptBlocks";
 
-describe("PromptBlocks, the follow-up display rule (owner decision 2026-12-27)", () => {
+describe("PromptBlocks", () => {
    it("a list line beginning with follow-up ids shows the weighted lead-in, never the id", () => {
       render(<PromptBlocks blocks={[{ type: "markdown", text: "- After follow-up fu-3: the cache key carries the tenant" }]} />);
       const item = screen.getByRole("listitem");
@@ -28,5 +28,30 @@ describe("PromptBlocks, the follow-up display rule (owner decision 2026-12-27)",
       expect(screen.queryByRole("link")).not.toBeInTheDocument();
       expect(screen.getByText(/### Sources/)).toBeInTheDocument();
       expect(screen.getByText(/\[Guide\]\(https:\/\/example\.com\/path\)/)).toBeInTheDocument();
+   });
+
+   it("renders authored markdown headings and HTTPS links when enabled", () => {
+      render(<PromptBlocks authored blocks={[{ type: "markdown", text: "### Sources\n\n[Guide](https://example.com/path)" }]} />);
+      const heading = screen.getByRole("heading", { name: "Sources" });
+      expect(heading.tagName).toBe("H4");
+      const link = screen.getByRole("link", { name: "Guide" });
+      expect(link).toHaveAttribute("href", "https://example.com/path");
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
+   });
+
+   it("does not link non-HTTPS destinations or render raw HTML", () => {
+      const { container } = render(
+         <PromptBlocks authored blocks={[{ type: "markdown", text: "[Guide](http://example.com/path)\n\n<button>raw html</button>" }]} />,
+      );
+      expect(screen.queryByRole("link")).not.toBeInTheDocument();
+      expect(container.querySelector("button")).toBeNull();
+   });
+
+   it("keeps the follow-up lead-in rule in authored markdown lists", () => {
+      render(<PromptBlocks authored blocks={[{ type: "markdown", text: "- After follow-up fu-3: the cache key carries the tenant" }]} />);
+      const item = screen.getByRole("listitem");
+      expect(item.textContent).toBe("After a follow-up: the cache key carries the tenant");
+      expect(item.textContent).not.toContain("fu-3");
    });
 });
