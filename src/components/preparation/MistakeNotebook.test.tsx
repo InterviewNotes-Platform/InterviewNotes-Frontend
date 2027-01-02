@@ -1029,6 +1029,59 @@ describe("the tab-close warning on the mistake composers", () => {
       expect(unloadWarning()).toBe(false);
    });
 
+   it("edit: undoing back to the synced draft does not disarm while the pre-undo write can still land", async () => {
+      const repository = fixturePreparationRepository();
+      const realPutDraft = repository.putDraft.bind(repository);
+      let writeInFlight = false;
+      let releaseWrite!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         releaseWrite = resolve;
+      });
+      repository.putDraft = async (key, input) => {
+         writeInFlight = true;
+         await gate;
+         return realPutDraft(key, input);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      await expandMistake("Synthetic fixture mistake: cache invalidation");
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      const field = await screen.findByLabelText(/What went wrong/);
+      const original = (field as HTMLInputElement).value;
+      fireEvent.change(field, { target: { value: `${original}, edited` } });
+      await waitFor(() => expect(writeInFlight).toBe(true), { timeout: 2500 });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      // Undo to exactly the last acknowledged draft while the pre-undo write is still in flight: the write
+      // can still land and save the edited words, so closing must keep warning.
+      fireEvent.change(field, { target: { value: original } });
+      expect(unloadWarning()).toBe(true);
+      releaseWrite();
+      // Once the write lands, the server holds the edited words while the form shows the undone ones — still unsaved.
+      await waitFor(() => expect(unloadWarning()).toBe(true), { timeout: 2500 });
+   });
+
+   it("create: undoing back to the synced draft does not disarm while the pre-undo write can still land", async () => {
+      const repository = fixturePreparationRepository("new");
+      const realPutDraft = repository.putDraft.bind(repository);
+      let writeInFlight = false;
+      let releaseWrite!: () => void;
+      const gate = new Promise<void>((resolve) => {
+         releaseWrite = resolve;
+      });
+      repository.putDraft = async (key, input) => {
+         writeInFlight = true;
+         await gate;
+         return realPutDraft(key, input);
+      };
+      render(<MistakeNotebook repository={repository} />);
+      fireEvent.click(await screen.findByRole("button", { name: "Record a mistake" }));
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "Typed then undone" } });
+      await waitFor(() => expect(writeInFlight).toBe(true), { timeout: 2500 });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      fireEvent.change(screen.getByLabelText(/What went wrong/), { target: { value: "" } });
+      expect(unloadWarning()).toBe(true);
+      releaseWrite();
+   });
+
    it("edit: a pristine edit does not warn, an edit warns until the draft sync lands", async () => {
       const repository = fixturePreparationRepository();
       const puts: Parameters<PreparationRepository["putDraft"]>[1][] = [];

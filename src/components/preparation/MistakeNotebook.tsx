@@ -385,7 +385,7 @@ export function MistakeEditForm({ mistake, repository, onCancel, onDone }: { mis
    }, [state]);
 
    const fingerprint = editDraftFingerprint({ title, detail, topics }, draftBase);
-   useUnloadWarning(fingerprint !== syncedFingerprint);
+   useUnloadWarning(fingerprint !== syncedFingerprint || draftState === "saving");
    const dirty = touched;
    useEffect(() => {
       if (!dirty || draftState === "loading" || draftState === "unsupported" || draftState === "conflict" || draftFingerprintRef.current === fingerprint) return;
@@ -877,7 +877,7 @@ function RecordMistake({ repository, onRefresh }: { repository: PreparationRepos
    }, [repository]);
 
    const fingerprint = createDraftFingerprint({ title, detail, topics, bringBack }, draftContext);
-   useUnloadWarning(open && fingerprint !== syncedFingerprint);
+   useUnloadWarning(open && (fingerprint !== syncedFingerprint || draftState === "saving"));
    useEffect(() => {
       if (!touched || draftState === "loading" || draftState === "unsupported" || draftState === "conflict" || draftFingerprintRef.current === fingerprint) return;
       const timer = window.setTimeout(() => void writeDraft(formRef.current), 700);
